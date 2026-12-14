@@ -76,24 +76,13 @@ fn providers(model: &Model) -> View<'_> {
         .align_y(Center)
         .spacing(gap::SM)
     });
-    let panel = column![
+    column![
         header,
         Grid::new(total.min(2)).column_gap(gap::XL).extend(services),
         muted("Отключение приостановит загрузки. Скачанные треки останутся доступны."),
-        super::account::controls(model),
     ]
-    .spacing(gap::SM);
-    #[cfg(feature = "youtube")]
-    let panel = panel.push(model.providers.find("youtube").map(|_| {
-        column![
-            Toggle::new(model.config.youtube_player)
-                .label("Если нет прямого потока, играть в браузере")
-                .on_toggle(|on| Msg::Preference(Action::YouTubePlayer(on))),
-            muted("Nightingale управляет официальным плеером YouTube в отдельной вкладке."),
-        ]
-        .spacing(gap::XS)
-    }));
-    panel.into()
+    .spacing(gap::SM)
+    .into()
 }
 
 fn menu(model: &Model) -> View<'_> {

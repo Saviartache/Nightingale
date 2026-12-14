@@ -7,7 +7,7 @@ fn old_config_preserves_playback_defaults_and_new_preferences_round_trip() {
     let mut config: super::Config = serde_json::from_str(r#"{"shuffle":true}"#).unwrap();
     assert!(config.restore_queue && config.record_history && config.show_artwork);
     assert!(config.auto_advance && config.preload_next && config.ask_quality);
-    assert!(config.auto_ffmpeg && config.youtube_player && !config.start_mini);
+    assert!(config.auto_ffmpeg && !config.start_mini);
     config.restore_queue = false;
     config.record_history = false;
     config.show_artwork = false;
@@ -15,7 +15,6 @@ fn old_config_preserves_playback_defaults_and_new_preferences_round_trip() {
     config.preload_next = false;
     config.ask_quality = false;
     config.auto_ffmpeg = false;
-    config.youtube_player = false;
     config.start_mini = true;
     storage.save_config(&config).unwrap();
     assert_eq!(storage.config().unwrap(), config);

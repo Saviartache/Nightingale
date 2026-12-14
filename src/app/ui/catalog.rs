@@ -6,27 +6,8 @@ use iced::widget::column;
 pub(super) fn view(model: &Model) -> View<'_> {
     let mut body = column![header(model)].spacing(gap::MD);
     let catalog = &model.catalog;
-    if let Page::Service(id)
-    | Page::AccountLikes(id)
-    | Page::AccountLists(id)
-    | Page::PublicPlaylist(id, _) = catalog.page
-        && model
-            .providers
-            .find(id)
-            .is_some_and(|p| p.capabilities().account)
-    {
-        body = body.push(account::tabs(model, id));
-    }
     if catalog.page == Page::Library && !catalog.playlists.is_empty() {
-        body = body.push(playlists(model, &catalog.playlists, |id, name| {
-            Page::Playlist(*id, name.to_owned())
-        }));
-    } else if let Page::AccountLists(provider) = catalog.page
-        && !catalog.online_lists.is_empty()
-    {
-        body = body.push(playlists(model, &catalog.online_lists, |id, _| {
-            Page::PublicPlaylist(provider, id.clone())
-        }));
+        body = body.push(playlists(model));
     } else if !model.rows().is_empty() || catalog.more {
         body = body.push(tracks::list(model));
     } else if catalog.show_loading {
@@ -46,10 +27,7 @@ fn header(model: &Model) -> View<'_> {
         Page::History => "Недавно слушали",
         Page::Downloaded => "Скачано",
         Page::Queue => "Очередь",
-        Page::Service(id)
-        | Page::AccountLikes(id)
-        | Page::AccountLists(id)
-        | Page::PublicPlaylist(id, _) => {
+        Page::Service(id) | Page::PublicPlaylist(id, _) => {
             model.providers.find(id).map_or("Сервис", |p| p.name())
         }
         Page::Playlist(_, name) | Page::Artist(name) | Page::Album(name) => name,
@@ -75,11 +53,7 @@ fn header(model: &Model) -> View<'_> {
     }
     if matches!(
         page,
-        Page::Service(_)
-            | Page::PublicPlaylist(..)
-            | Page::AccountLists(_)
-            | Page::AccountLikes(_)
-            | Page::Search(_)
+        Page::Service(_) | Page::PublicPlaylist(..) | Page::Search(_)
     ) {
         header = header.push(tool(glyph::REFRESH, Msg::Navigate(page.clone())));
     }
@@ -97,11 +71,7 @@ fn header(model: &Model) -> View<'_> {
                     .on_press(Msg::Player(Player::Clear)),
             );
     }
-    if matches!(
-        page,
-        Page::PublicPlaylist(..) | Page::AccountLikes(_) | Page::Queue
-    ) && !model.rows().is_empty()
-    {
+    if matches!(page, Page::PublicPlaylist(..) | Page::Queue) && !model.rows().is_empty() {
         header = header.push(
             Button::secondary("В плейлист")
                 .hug()
@@ -129,11 +99,8 @@ fn header(model: &Model) -> View<'_> {
     header.into()
 }
 
-fn playlists<'a, Id>(
-    model: &Model,
-    entries: &'a [(Id, String)],
-    page: impl Fn(&Id, &str) -> Page,
-) -> View<'a> {
+fn playlists(model: &Model) -> View<'_> {
+    let entries = &model.catalog.playlists;
     let range = model.range_for(entries.len());
     let mut list = viewport::rows(model, &range, TRACK_ROW);
     for (id, name) in &entries[range.clone()] {
@@ -148,7 +115,7 @@ fn playlists<'a, Id>(
             .variant(ButtonVariant::Neutral)
             .width(Fill)
             .height(TRACK_ROW - gap::SM)
-            .on_press(Msg::Navigate(page(id, name)));
+            .on_press(Msg::Navigate(Page::Playlist(*id, name.clone())));
         list = list.push(container(open).center_y(TRACK_ROW));
     }
     list = list.push(Space::new().height((entries.len() - range.end) as f32 * TRACK_ROW));
@@ -173,14 +140,6 @@ fn empty(model: &Model) -> View<'_> {
         Page::Playlist(..) => (
             "Плейлист пуст",
             "Нажмите «Добавить» рядом с треком и выберите этот плейлист.",
-        ),
-        Page::AccountLists(_) => (
-            "Нет плейлистов",
-            "У этого аккаунта пока нет доступных плейлистов.",
-        ),
-        Page::AccountLikes(_) => (
-            "Нет отметок",
-            "Здесь появятся понравившиеся записи из аккаунта.",
         ),
         Page::Service(_) => (
             "Подборки пока недоступны",

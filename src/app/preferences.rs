@@ -27,8 +27,6 @@ pub enum Action {
     AskQuality(bool),
     CopyPath,
     #[cfg(feature = "youtube")]
-    YouTubePlayer(bool),
-    #[cfg(feature = "youtube")]
     AutoFfmpeg(bool),
 }
 
@@ -95,8 +93,6 @@ impl Model {
                 return iced::clipboard::write(self.storage.root.display().to_string());
             }
             #[cfg(feature = "youtube")]
-            Action::YouTubePlayer(on) => self.config.youtube_player = on,
-            #[cfg(feature = "youtube")]
             Action::AutoFfmpeg(on) => self.config.auto_ffmpeg = on,
         }
         Task::none()
@@ -140,10 +136,7 @@ impl Model {
             self.clear_audio_cache();
         }
         let refresh = match self.catalog.page {
-            Page::Service(provider)
-            | Page::AccountLikes(provider)
-            | Page::AccountLists(provider)
-            | Page::PublicPlaylist(provider, _)
+            Page::Service(provider) | Page::PublicPlaylist(provider, _)
                 if provider == id && !enabled =>
             {
                 self.navigate(self.start_page())
@@ -151,16 +144,6 @@ impl Model {
             Page::Settings | Page::Downloads | Page::Queue => self.load_art(),
             _ => self.load(false),
         };
-        let account = if enabled
-            && self
-                .providers
-                .find(id)
-                .is_some_and(|provider| provider.capabilities().account)
-        {
-            self.restore_account()
-        } else {
-            Task::none()
-        };
-        Task::batch([refresh, self.prefetch(), account])
+        Task::batch([refresh, self.prefetch()])
     }
 }

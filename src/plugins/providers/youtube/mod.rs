@@ -1,22 +1,20 @@
-mod account;
-mod api;
+mod abr;
 #[cfg(feature = "desktop")]
 mod captions;
 mod catalog;
-#[cfg(feature = "desktop")]
-pub(crate) mod embed;
+mod continuation;
 mod page;
 mod playlist;
+mod sabr;
 mod stream;
+mod ump;
 #[cfg(feature = "desktop")]
 pub(crate) mod video;
 
 use super::{AudioSource, Call, MusicProvider, ProviderCapabilities, registry::parse_url};
 use crate::core::Track;
 use reqwest::{Client, Url};
-use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Mutex;
 use tokio::time::timeout;
 
 const HOSTS: &[&str] = &["music.youtube.com", "www.youtube.com"];
@@ -69,23 +67,15 @@ fn from_url(url: &Url) -> Option<Track> {
 
 pub struct YouTubeMusicProvider {
     client: Client,
-    account: account::Account,
-    search: Mutex<Option<api::Search>>,
+    search: catalog::Search,
 }
 
 impl YouTubeMusicProvider {
     pub fn new(client: Client) -> Self {
         Self {
             client,
-            account: account::Account::default(),
-            search: Mutex::default(),
+            search: catalog::Search::default(),
         }
-    }
-
-    fn signed_in(&self) -> Result<Arc<account::Session>, String> {
-        self.account
-            .session()
-            .ok_or_else(|| "Войдите в Google для доступа к YouTube".into())
     }
 
     async fn find(&self, query: &str, offset: usize, limit: usize) -> Result<Vec<Track>, String> {
@@ -99,20 +89,7 @@ impl YouTubeMusicProvider {
         if query.len() > 1024 || query.chars().any(char::is_control) || query.contains("//") {
             return Err("Недопустимый поисковый запрос".into());
         }
-        let Some(session) = self.account.session() else {
-            let tracks = catalog::search(&self.client, query, offset.saturating_add(limit)).await?;
-            return Ok(tracks.into_iter().skip(offset).collect());
-        };
-        let mut search = self.search.lock().await;
-        if offset == 0 || search.as_ref().is_none_or(|s| !s.matches(&session, query)) {
-            *search = Some(api::Search::new(&session, query));
-        }
-        let page = search.as_mut().expect("search initialized");
-        let result = page.read(&session, offset, limit).await;
-        if result.is_err() {
-            *search = None;
-        }
-        result
+        self.search.find(&self.client, query, offset, limit).await
     }
 }
 
@@ -152,10 +129,7 @@ impl MusicProvider for YouTubeMusicProvider {
 
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
-            account: true,
-            login_configured: self.account.configured(),
             external_link: true,
-            favorites: self.account.session().is_some(),
             search: true,
             recommendations: true,
             metadata: true,
@@ -177,101 +151,33 @@ impl MusicProvider for YouTubeMusicProvider {
     }
 
     fn recommendations(&self) -> Call<'_, Vec<Track>> {
-        Box::pin(async move {
-            if let Some(session) = self.account.session() {
-                api::charts(&session).await
-            } else {
-                catalog::recommendations(&self.client).await
-            }
-        })
-    }
-
-    fn account(&self) -> Call<'_, (bool, Option<String>)> {
-        Box::pin(self.account.restore())
-    }
-
-    fn open_client_console(&self) -> Call<'_, ()> {
-        let url =
-            Url::parse("https://console.developers.google.com/auth/clients").expect("static URL");
-        Box::pin(account::open(url))
-    }
-
-    fn login(
-        &self,
-        client_id: String,
-        client_secret: String,
-        cancel: tokio::sync::oneshot::Receiver<()>,
-    ) -> Call<'_, ()> {
-        Box::pin(async move {
-            self.account
-                .login(&client_id, &client_secret, cancel)
-                .await?;
-            *self.search.lock().await = None;
-            Ok(())
-        })
-    }
-
-    fn logout(&self) -> Call<'_, ()> {
-        Box::pin(async move {
-            self.account.logout().await?;
-            *self.search.lock().await = None;
-            Ok(())
-        })
-    }
-
-    fn playlists(&self) -> Call<'_, Vec<(String, String)>> {
-        Box::pin(async move {
-            let session = self.signed_in()?;
-            timeout(Duration::from_secs(90), api::playlists(&session))
-                .await
-                .map_err(|_| TIMEOUT)?
-        })
-    }
-
-    fn favorites(&self) -> Call<'_, Vec<Track>> {
-        Box::pin(async move {
-            let session = self.signed_in()?;
-            timeout(Duration::from_secs(60), api::favorites(&session))
-                .await
-                .map_err(|_| TIMEOUT)?
-        })
+        Box::pin(catalog::recommendations(&self.client))
     }
 
     fn playlist(&self, id: String) -> Call<'_, Vec<Track>> {
-        Box::pin(async move {
-            if !playlist::valid_playlist(&id) {
-                return Err("Неверный идентификатор плейлиста".into());
-            }
-            if let Some(session) = self.account.session() {
-                timeout(Duration::from_secs(120), api::playlist(&session, &id))
-                    .await
-                    .map_err(|_| TIMEOUT)?
-            } else {
-                playlist::read(&self.client, id).await
-            }
-        })
+        Box::pin(playlist::read(&self.client, id))
     }
 
     fn open_original(&self, track: Track) -> Call<'_, ()> {
         Box::pin(async move {
             let mut url = Url::parse("https://music.youtube.com/watch").expect("static URL");
             url.query_pairs_mut().append_pair("v", track_id(&track)?);
-            account::open(url).await
+            tokio::task::spawn_blocking(move || open::that_detached(url.as_str()))
+                .await
+                .map_err(|_| "Сбой запуска браузера")?
+                .map_err(|_| "Не удалось открыть системный браузер".into())
         })
     }
 
     fn metadata(&self, id: String) -> Call<'_, Track> {
         Box::pin(async move {
             let id = id.strip_prefix("youtube:").unwrap_or(&id);
-            if let Some(session) = self.account.session() {
-                return api::metadata(&session, id).await;
-            }
-            stream::read(&self.client, id).await.map(|page| page.track)
+            stream::read(&self.client, id).await
         })
     }
 
     fn sources(&self, track: Track) -> Call<'_, Vec<AudioSource>> {
-        Box::pin(async move { stream::read(&self.client, track_id(&track)?).await?.audio })
+        Box::pin(async move { stream::audio(&self.client, track_id(&track)?).await })
     }
 
     fn bookmark(&self, track: &Track) -> Track {

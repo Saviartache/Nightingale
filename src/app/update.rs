@@ -148,7 +148,6 @@ impl Model {
             M::Escape | M::Mini if self.fullscreen.open() => return self.toggle_fullscreen(),
             M::Navigate(page) => return self.select_page(page),
             M::ShowLoading(ticket) => return self.show_loading(ticket),
-            M::Account(action) => return self.account_action(action),
             M::Find => {
                 let query = self.catalog.query.trim();
                 if query.is_empty() {
@@ -223,10 +222,6 @@ impl Model {
             M::Prepared(ticket, result) => return self.prepared(ticket, result),
             M::Buffered(ticket, success) => self.buffered(ticket, success),
             M::Audio(revision, event) => return self.audio(revision, event),
-            #[cfg(feature = "youtube")]
-            M::Web(session, generation, event) => {
-                return self.web_event(session, generation, event);
-            }
             M::Transfer(action) => return self.transfer(action),
             M::Download(event) => return self.download_event(*event),
             M::Notice(result) => self.notify(result),

@@ -56,6 +56,33 @@ async fn run() -> Result<(), Box<dyn Error>> {
         return probe.play(saved).await;
     }
     let provider = YouTubeMusicProvider::new(probe.client.clone());
+    if mode.as_deref() == Some("--playlist") {
+        let id = std::env::args()
+            .nth(2)
+            .ok_or("Missing public playlist ID")?;
+        let tracks = provider.playlist(id).await?;
+        if tracks.is_empty()
+            || tracks
+                .iter()
+                .any(|t| t.artist.is_empty() || t.title.is_empty())
+        {
+            return Err("Missing playlist metadata".into());
+        }
+        println!("Verified {} tracks from a public playlist", tracks.len());
+        return Ok(());
+    }
+    if mode.as_deref() == Some("--pages") {
+        let query = "official music video";
+        let mut ids = std::collections::HashSet::new();
+        for offset in [0, 10, 20] {
+            let tracks = provider.search(query.into(), offset, 10).await?;
+            if tracks.len() != 10 || tracks.into_iter().any(|t| !ids.insert(t.id)) {
+                return Err("Missing or repeated music results".into());
+            }
+        }
+        println!("Verified {} distinct music results across pages", ids.len());
+        return Ok(());
+    }
     if mode.as_deref() == Some("--catalog") {
         let tracks = provider.recommendations().await?;
         if tracks.is_empty()
@@ -68,16 +95,48 @@ async fn run() -> Result<(), Box<dyn Error>> {
         println!("Music catalog returned {} tracks", tracks.len());
         return Ok(());
     }
-    let results = provider.search("Big Buck Bunny".into(), 0, 5).await?;
+    let music = mode.as_deref() == Some("--music");
+    let query = if music {
+        "YouTube Audio Library Creative Commons"
+    } else {
+        "Big Buck Bunny"
+    };
+    let results = provider.search(query.into(), 0, 5).await?;
     println!("Search returned {} results", results.len());
-    let track = provider.metadata(TRACK.into()).await?;
-    if track.source_id != TRACK {
+    let id: &str = if music {
+        &results.first().ok_or("Missing music results")?.source_id
+    } else {
+        TRACK
+    };
+    let track = provider.metadata(id.into()).await?;
+    if track.source_id != id {
         return Err("Unexpected track ID".into());
     }
     println!("Metadata received, duration = {} ms", track.duration_ms);
     if mode.as_deref() == Some("--streams") {
         let sources = provider.sources(track).await?;
         println!("Available audio streams: {}", sources.len());
+        let source = &sources.first().ok_or("Missing source")?.playback;
+        if let PlaybackSource::Segments(stream) = source {
+            let init = timeout(Duration::from_secs(30), stream.0.chunk(0)).await??;
+            if init.offset != 0 || init.data.get(4..8) != Some(b"ftyp") {
+                return Err("Missing MP4 header".into());
+            }
+            let next = init.data.len() as u64;
+            let media = timeout(Duration::from_secs(30), stream.0.chunk(next)).await??;
+            println!(
+                "Received MP4 initialization and {} media bytes",
+                media.data.len()
+            );
+        } else {
+            let (player, _events) = NativePlaybackEngine::new(
+                probe.storage.clone(),
+                probe.client.clone(),
+                probe.filters.clone(),
+            )?;
+            player.prefetch(source.clone()).await?;
+            println!("Received first audio bytes");
+        }
         return Ok(());
     }
     probe.registry.register(provider)?;
@@ -137,7 +196,7 @@ impl Probe {
         let local = track.local_path.clone();
         let source = self.registry.resolve(track, false).await?;
         let mode = match (&source, local) {
-            (PlaybackSource::Direct(..), None) => "online",
+            (PlaybackSource::Direct(..) | PlaybackSource::Segments(_), None) => "online",
             (PlaybackSource::Local(path), Some(saved)) if path == &saved => "offline",
             _ => return Err("Unexpected playback source".into()),
         };

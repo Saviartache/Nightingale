@@ -1,4 +1,4 @@
-use super::{AudioSource, bookmark, page, valid_id};
+use super::{AudioSource, bookmark, page, sabr, valid_id};
 use crate::core::{PlaybackSource, Track};
 use crate::network::stream_url;
 use reqwest::{Client, Url};
@@ -9,13 +9,13 @@ use std::cmp::Reverse;
 #[path = "../../../../tests/plugins/providers/stream.rs"]
 mod tests;
 
-pub(super) struct Media {
-    pub track: Track,
-    pub audio: Result<Vec<AudioSource>, String>,
+pub(super) async fn read(client: &Client, id: &str) -> Result<Track, String> {
+    player(client, id, |data, id| Ok(metadata(data, id))).await
 }
 
-pub(super) async fn read(client: &Client, id: &str) -> Result<Media, String> {
-    player(client, id, media).await
+pub(super) async fn audio(client: &Client, id: &str) -> Result<Vec<AudioSource>, String> {
+    let http = client.clone();
+    player(client, id, move |data, _| sources(data, http)).await
 }
 
 pub(super) async fn player<T: Send + 'static>(
@@ -47,7 +47,7 @@ fn parse<T>(
     match data["playabilityStatus"]["status"].as_str() {
         Some("OK") => {}
         Some("LOGIN_REQUIRED" | "AGE_CHECK_REQUIRED") => {
-            return Err("Запись требует подтверждения на YouTube. В сведениях о треке выберите «В браузере»".into());
+            return Err("Запись недоступна без подтверждения на YouTube".into());
         }
         _ => return Err("YouTube не разрешает воспроизведение этой записи".into()),
     }
@@ -58,7 +58,7 @@ fn parse<T>(
     decode(data, id)
 }
 
-fn media(data: &Value, id: &str) -> Result<Media, String> {
+fn metadata(data: &Value, id: &str) -> Track {
     let details = &data["videoDetails"];
     let mut track = bookmark(id);
     if let Some(title) = details["title"].as_str().filter(|t| !t.trim().is_empty()) {
@@ -76,10 +76,7 @@ fn media(data: &Value, id: &str) -> Result<Media, String> {
         .and_then(|n| n.checked_mul(1000))
         .unwrap_or_default();
     track.artwork = Some(format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg"));
-    Ok(Media {
-        track,
-        audio: sources(data),
-    })
+    track
 }
 
 pub(super) fn streaming_data(data: &Value) -> Result<&Value, String> {
@@ -90,9 +87,9 @@ pub(super) fn streaming_data(data: &Value) -> Result<&Value, String> {
     Ok(streams)
 }
 
-fn sources(data: &Value) -> Result<Vec<AudioSource>, String> {
+fn sources(data: &Value, client: Client) -> Result<Vec<AudioSource>, String> {
     let streams = streaming_data(data)?;
-    let mut choices: Vec<_> = streams["adaptiveFormats"]
+    let choices: Vec<_> = streams["adaptiveFormats"]
         .as_array()
         .into_iter()
         .flatten()
@@ -100,17 +97,21 @@ fn sources(data: &Value) -> Result<Vec<AudioSource>, String> {
         .filter_map(source)
         .collect();
     if choices.is_empty() {
-        if streams.get("serverAbrStreamingUrl").is_some() {
-            return Err("YouTube предлагает только SABR. Откройте трек через «В браузере» или привяжите свой файл".into());
+        if streams["serverAbrStreamingUrl"].is_string() {
+            return sabr::source(client, data).map(|audio| vec![audio]);
         }
         return Err("YouTube не предоставил открытый аудиопоток AAC для этой записи".into());
     }
-    choices.sort_by_key(|(rate, _)| Reverse(*rate));
-    choices.dedup_by_key(|(rate, _)| *rate);
-    Ok(choices.into_iter().map(|(_, source)| source).collect())
+    Ok(ranked(choices))
 }
 
-fn protected(data: &Value) -> bool {
+fn ranked(mut choices: Vec<(u64, AudioSource)>) -> Vec<AudioSource> {
+    choices.sort_by_key(|(rate, _)| Reverse(*rate));
+    choices.dedup_by_key(|(rate, _)| *rate);
+    choices.into_iter().map(|(_, source)| source).collect()
+}
+
+pub(super) fn protected(data: &Value) -> bool {
     [
         "signatureCipher",
         "cipher",
@@ -126,7 +127,11 @@ pub(super) fn direct_url(format: &Value) -> Option<Url> {
     if protected(format) {
         return None;
     }
-    let url = stream_url(format["url"].as_str()?).ok()?;
+    cdn(format["url"].as_str()?)
+}
+
+pub(super) fn cdn(raw: &str) -> Option<Url> {
+    let url = stream_url(raw).ok()?;
     if !url.domain()?.ends_with(".googlevideo.com") || url.path() != "/videoplayback" {
         return None;
     }
@@ -142,14 +147,21 @@ fn source(format: &Value) -> Option<(u64, AudioSource)> {
         return None;
     }
     let url = direct_url(format)?;
+    Some(aac(url, bitrate(format)?))
+}
+
+pub(super) fn bitrate(format: &Value) -> Option<u64> {
     let bps = format["averageBitrate"]
         .as_u64()
         .or_else(|| format["bitrate"].as_u64())?;
     if !(8000..=1_000_000).contains(&bps) {
         return None;
     }
-    let rate = (bps + 500) / 1000;
-    Some((
+    Some((bps + 500) / 1000)
+}
+
+fn aac(url: Url, rate: u64) -> (u64, AudioSource) {
+    (
         rate,
         AudioSource {
             playback: PlaybackSource::Direct("youtube", url.to_string()),
@@ -157,5 +169,5 @@ fn source(format: &Value) -> Option<(u64, AudioSource)> {
             quality: format!("{rate} кбит/с"),
             download: Some(url.into()),
         },
-    ))
+    )
 }

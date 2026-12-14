@@ -18,7 +18,7 @@ pub use registry::ProviderRegistry;
 #[cfg(feature = "youtube")]
 pub use youtube::YouTubeMusicProvider;
 #[cfg(all(feature = "desktop", feature = "youtube"))]
-pub(crate) use youtube::{embed, video};
+pub(crate) use youtube::video;
 
 pub fn builtins(db: Database, client: reqwest::Client) -> Result<ProviderRegistry, String> {
     let mut providers = ProviderRegistry::default();

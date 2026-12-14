@@ -7,8 +7,6 @@ pub type Call<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + '
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ProviderCapabilities {
-    pub account: bool,
-    pub login_configured: bool,
     pub external_link: bool,
     /// Generic file links are matched after service-specific links.
     pub file_links: bool,
@@ -74,27 +72,6 @@ pub trait MusicProvider: Send + Sync {
     }
     fn cover_url(&self, _source_id: &str, _large: bool) -> Option<String> {
         None
-    }
-    /// Connection state and the public desktop client ID for manual setup, if known.
-    fn account(&self) -> Call<'_, (bool, Option<String>)> {
-        unsupported()
-    }
-    fn open_client_console(&self) -> Call<'_, ()> {
-        unsupported()
-    }
-    fn login(
-        &self,
-        _client_id: String,
-        _client_secret: String,
-        _cancel: tokio::sync::oneshot::Receiver<()>,
-    ) -> Call<'_, ()> {
-        unsupported()
-    }
-    fn logout(&self) -> Call<'_, ()> {
-        unsupported()
-    }
-    fn playlists(&self) -> Call<'_, Vec<(String, String)>> {
-        unsupported()
     }
     fn open_original(&self, _track: Track) -> Call<'_, ()> {
         unsupported()

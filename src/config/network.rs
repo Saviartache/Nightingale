@@ -11,10 +11,6 @@ pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     #[cfg(feature = "youtube")]
     "www.youtube.com",
     #[cfg(feature = "youtube")]
-    "youtube.googleapis.com",
-    #[cfg(feature = "youtube")]
-    "oauth2.googleapis.com",
-    #[cfg(feature = "youtube")]
     "i.ytimg.com",
     #[cfg(all(feature = "youtube", feature = "desktop"))]
     "ffmpeg.org",

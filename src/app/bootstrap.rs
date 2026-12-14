@@ -9,7 +9,6 @@ pub struct Bootstrap {
     db: Database,
     client: reqwest::Client,
     queue: (Queue, u64),
-    isolated: bool,
 }
 
 pub(super) fn load() -> Task<Message> {
@@ -34,7 +33,6 @@ pub(super) fn load() -> Task<Message> {
                 db,
                 client,
                 queue,
-                isolated: false,
             }))
         },
         Message::Boot,
@@ -58,7 +56,6 @@ impl Bootstrap {
             db,
             client,
             queue: (Queue::default(), 0),
-            isolated: true,
         })
     }
 
@@ -69,7 +66,6 @@ impl Bootstrap {
             db,
             client,
             queue: (mut queue, position),
-            isolated,
         } = Arc::try_unwrap(self).map_err(|_| "Повторная инициализация")?;
         let providers = plugins::providers::builtins(db.clone(), client.clone())?;
         providers.apply_disabled(&config.disabled_providers);
@@ -98,7 +94,6 @@ impl Bootstrap {
             filters,
             config,
             preferences: preferences::State::default(),
-            account: account::Session::default(),
             native,
             manager,
             downloads: BTreeMap::new(),
@@ -116,11 +111,6 @@ impl Bootstrap {
         let tasks = Task::batch([
             model.navigate(model.start_page()),
             preferences::check_autostart(),
-            if isolated {
-                Task::none()
-            } else {
-                model.restore_account()
-            },
             Task::run(audio, |(revision, event)| Message::Audio(revision, event)),
             Task::run(events, |event| Message::Download(Box::new(event))),
             window::oldest()

@@ -30,8 +30,6 @@ impl MusicProvider for Service {
 
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
-            account: true,
-            favorites: true,
             recommendations: true,
             playlists: true,
             search: true,
@@ -42,14 +40,6 @@ impl MusicProvider for Service {
 
     fn recommendations(&self) -> Call<'_, Vec<Track>> {
         Box::pin(async { Ok(vec![self.track("featured")]) })
-    }
-
-    fn favorites(&self) -> Call<'_, Vec<Track>> {
-        Box::pin(async { Ok(vec![self.track("liked")]) })
-    }
-
-    fn playlists(&self) -> Call<'_, Vec<(String, String)>> {
-        Box::pin(async { Ok(vec![("account-id".into(), "Online".into())]) })
     }
 
     fn playlist(&self, id: String) -> Call<'_, Vec<Track>> {
@@ -119,16 +109,16 @@ async fn navigation_replaces_the_page_and_rows_together_only_for_the_latest_requ
 #[tokio::test]
 async fn refreshing_a_tab_keeps_its_content_and_position_on_failure() {
     let (_temp, mut model) = opened_catalog().await;
-    let page = Page::AccountLists("test");
+    let page = Page::PublicPlaylist("test", "list".into());
     model.catalog.page = page.clone();
-    model.catalog.online_lists = vec![("list".into(), "Online".into()); 30];
+    model.catalog.tracks = vec![Service("test").track("song"); 30];
     model.catalog.first = 8;
     let _ = model.update(Message::Navigate(page));
     let _ = model.update(Message::ShowLoading(model.catalog.generation));
-    assert_eq!(model.catalog.online_lists.len(), 30);
+    assert_eq!(model.rows().len(), 30);
     let _ = model.loaded(model.catalog.generation, Err("offline".into()));
     assert_eq!(model.catalog.first, 8);
-    assert_eq!(model.catalog.online_lists.len(), 30);
+    assert_eq!(model.rows().len(), 30);
     assert_eq!(model.notice, Some((true, "offline".into())));
 }
 
@@ -138,11 +128,11 @@ async fn slow_navigation_has_feedback_until_an_immediate_tab_takes_over() {
     let track = Service("test").track("queued");
     model.player.queue.push(track.clone());
 
-    let _ = model.update(Message::Navigate(Page::AccountLikes("test")));
+    let _ = model.update(Message::Navigate(Page::Service("test")));
     let ticket = model.catalog.generation;
     assert!(!model.catalog.show_loading);
     let _ = model.update(Message::ShowLoading(ticket));
-    assert!(model.catalog.page == Page::AccountLikes("test"));
+    assert!(model.catalog.page == Page::Service("test"));
     assert!(model.catalog.show_loading);
     let _ = model.update(Message::Navigate(Page::Favorites));
     assert!(model.catalog.show_loading);
@@ -155,18 +145,20 @@ async fn slow_navigation_has_feedback_until_an_immediate_tab_takes_over() {
 }
 
 #[tokio::test]
-async fn browsing_account_music_keeps_personal_playlists_and_favorites_empty() {
+async fn browsing_public_music_keeps_personal_playlists_and_favorites_empty() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();
     let db = Database::open(&storage).unwrap();
     let mut plugins = ProviderRegistry::default();
     plugins.register(Service("test")).unwrap();
     let load = |page| fetch(db.clone(), plugins.clone(), page, 0);
-    let lists = load(Page::AccountLists("test")).await.unwrap();
-    assert_eq!(lists.online_lists, [("account-id".into(), "Online".into())]);
-    assert!(lists.playlists.is_empty());
-    let likes = load(Page::AccountLikes("test")).await.unwrap();
-    assert_eq!(likes.tracks, [Service("test").track("liked")]);
+    let list = load(Page::PublicPlaylist("test", "list".into()))
+        .await
+        .unwrap();
+    assert_eq!(list.tracks.len(), 2);
+    assert!(list.playlists.is_empty());
+    let featured = load(Page::Service("test")).await.unwrap();
+    assert_eq!(featured.tracks, [Service("test").track("featured")]);
     assert!(load(Page::Library).await.unwrap().playlists.is_empty());
     assert!(load(Page::Favorites).await.unwrap().tracks.is_empty());
 }

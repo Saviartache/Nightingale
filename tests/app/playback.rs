@@ -5,11 +5,11 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-struct TestProvider(Arc<AtomicUsize>);
+struct TestProvider(&'static str, Arc<AtomicUsize>);
 
 impl MusicProvider for TestProvider {
     fn id(&self) -> &'static str {
-        "test"
+        self.0
     }
 
     fn name(&self) -> &'static str {
@@ -25,7 +25,7 @@ impl MusicProvider for TestProvider {
     }
 
     fn play(&self, track: Track) -> Call<'_, PlaybackSource> {
-        self.0.fetch_add(1, Ordering::SeqCst);
+        self.1.fetch_add(1, Ordering::SeqCst);
         Box::pin(async move { Ok(stream(&track)) })
     }
 }
@@ -42,6 +42,10 @@ fn track(index: usize) -> Track {
 }
 
 fn stream(track: &Track) -> PlaybackSource {
+    if track.provider == "youtube" {
+        // The native worker must never contact a live service in this test.
+        return PlaybackSource::Direct("youtube", format!("fixture:{}", track.source_id));
+    }
     PlaybackSource::Direct(
         "test",
         format!("https://example.org/{}.wav", track.source_id),
@@ -56,7 +60,7 @@ fn playing() -> (tempfile::TempDir, Model, Arc<AtomicUsize>) {
     let calls = Arc::new(AtomicUsize::new(0));
     model
         .providers
-        .register(TestProvider(calls.clone()))
+        .register(TestProvider("test", calls.clone()))
         .unwrap();
     model.providers.configure_filters(&model.filters, true);
     model.player = Playback::restore(Queue::restore((0..4).map(track).collect(), 0), 0);
@@ -68,41 +72,48 @@ fn playing() -> (tempfile::TempDir, Model, Arc<AtomicUsize>) {
 
 #[cfg(feature = "youtube")]
 #[tokio::test]
-async fn web_playback_follows_the_queue_and_discards_late_events_after_switch_or_clear() {
-    use crate::plugins::providers::embed::Event;
-    let (_temp, mut model, _) = playing();
-    let first = model
+async fn mixed_queue_prefetches_youtube_once_and_hands_the_cached_source_to_native_audio() {
+    let (_temp, mut model, calls) = playing();
+    let song = model
         .providers
         .track_link("https://music.youtube.com/watch?v=abcdefghijk")
         .unwrap();
-    let second = model
+    model.providers = ProviderRegistry::default();
+    model
         .providers
-        .track_link("https://music.youtube.com/watch?v=ABCDEFGHIJK")
+        .register(TestProvider("test", calls.clone()))
         .unwrap();
-    let queue = Queue::restore(vec![first, second, track(3)], 0);
-    model.player = Playback::restore(queue, 0);
-    let _start = model.player_action(Player::SelectQueued(0));
-    let session = model.player.revision;
-    let _browser = model.resolved(session, Err("no direct stream".into()));
-    assert!(model.player.in_browser());
-    assert!(!model.player.recorded);
-    let started = Event::Audio(PlaybackEvent::Started(45_000));
-    let ended = Event::Audio(PlaybackEvent::Ended);
-    let _event = model.web_event(session, 1, started.clone());
-    assert!(model.player.recorded);
-    let _advance = model.web_event(session, 1, ended.clone());
+    model
+        .providers
+        .register(TestProvider("youtube", calls.clone()))
+        .unwrap();
+    model.player.queue.tracks[1] = song.clone();
+    let _request = model.prefetch();
+    let ticket = model.player.ahead.ticket;
+    let source = model.player.ahead.lookup(&song).unwrap().await;
+    assert_eq!(source, Ok(stream(&song)));
+    let _prepared = model.prepared(ticket, source);
+    assert_eq!(model.player.sources.get(&song), Some(stream(&song)));
+    let previous = model.native.revision();
+    let _advance = model.audio(previous, PlaybackEvent::Ended);
     assert_eq!(model.player.queue.index, 1);
-    assert!(model.player.in_browser());
-    let _late = model.web_event(session, 1, started.clone());
+    assert!(model.player.active && model.player.streaming && !model.player.starting());
+    assert!(model.player.retry_cached);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    let revision = model.native.revision();
+    assert_ne!(revision, previous);
+    let _late = model.audio(previous, PlaybackEvent::Started(5000));
     assert!(!model.player.recorded);
-    let _advance = model.web_event(session, 2, ended);
+    let _start = model.audio(revision, PlaybackEvent::Started(45_000));
+    assert!(model.player.recorded);
+    assert_eq!(model.player.duration, 45_000);
+    assert!(model.player.ahead.lookup(&track(2)).is_some());
+    let _advance = model.audio(revision, PlaybackEvent::Ended);
     assert_eq!(model.player.queue.index, 2);
-    assert!(!model.player.in_browser());
     assert!(model.player.starting());
     let revision = model.player.revision;
     let _clear = model.player_action(Player::Clear);
-    let _late = model.web_event(session, 2, started);
-    let _late = model.resolved(revision, Ok(stream(&track(3))));
+    let _late = model.resolved(revision, Ok(stream(&track(2))));
     assert!(!model.player.starting() && !model.player.active);
     assert!(model.player.queue.tracks.is_empty());
     assert_eq!(model.player.duration, 0);
@@ -110,7 +121,7 @@ async fn web_playback_follows_the_queue_and_discards_late_events_after_switch_or
 
 #[cfg(feature = "youtube")]
 #[tokio::test]
-async fn a_failed_youtube_stream_can_switch_to_the_browser_once() {
+async fn failed_youtube_stream_preserves_position_and_reports_the_native_error() {
     let (_temp, mut model, _) = playing();
     model.player.queue.tracks[0] = model
         .providers
@@ -118,28 +129,27 @@ async fn a_failed_youtube_stream_can_switch_to_the_browser_once() {
         .unwrap();
     model.player.position = 15_000;
     model.player.streaming = true;
-    let _browser = model.playback_event(PlaybackEvent::Failed("stream expired".into()));
-    assert!(model.player.in_browser());
+    let revision = model.native.revision();
+    let _failed = model.audio(revision, PlaybackEvent::Failed("stream expired".into()));
+    assert!(!model.player.active && !model.player.starting());
     assert_eq!(model.player.position, 15_000);
     assert!(model.player.recorded);
-    let _closed = model.playback_event(PlaybackEvent::Failed("closed".into()));
-    assert!(!model.player.in_browser() && !model.player.active);
-    assert_eq!(model.notice, Some((true, "closed".into())));
+    assert_eq!(model.notice, Some((true, "stream expired".into())));
 }
 
 #[cfg(feature = "youtube")]
 #[tokio::test]
-async fn disabled_browser_player_preserves_the_direct_stream_error() {
+async fn selecting_youtube_waits_for_the_provider_and_reports_resolution_errors() {
     let (_temp, mut model, _) = playing();
-    model.config.youtube_player = false;
     let track = model
         .providers
         .track_link("https://music.youtube.com/watch?v=abcdefghijk")
         .unwrap();
     model.player = Playback::restore(Queue::restore(vec![track], 0), 0);
     let _start = model.player_action(Player::SelectQueued(0));
+    assert!(model.player.starting() && !model.player.active);
     let _error = model.resolved(model.player.revision, Err("no direct stream".into()));
-    assert!(!model.player.in_browser());
+    assert!(!model.player.starting() && !model.player.active);
     assert_eq!(model.notice, Some((true, "no direct stream".into())));
 }
 
@@ -154,7 +164,7 @@ async fn prefetch_and_auto_advance_skip_unavailable_streams_but_keep_their_local
     let _changed = model.prefetch();
     assert!(model.player.ahead.lookup(&track(2)).is_none());
     model.player.queue.tracks[1].local_path = None;
-    let _next = model.playback_event(PlaybackEvent::Ended);
+    let _next = model.audio(model.native.revision(), PlaybackEvent::Ended);
     assert_eq!(model.player.queue.index, 2);
 }
 

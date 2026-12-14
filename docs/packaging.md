@@ -2,12 +2,10 @@
 
 Клиент использует приватный подмодуль `Saviartache/rust-iced-ui`. Для сборки
 нужен доступ на чтение к обоим репозиториям. GitHub Actions читает
-репозиторий клиента со штатным токеном и получает зафиксированную в Git
-ревизию UI-Kit отдельным шагом checkout. Для UI-Kit используется
+репозиторий клиента и получает зафиксированную в Git ревизию UI-Kit
+отдельным шагом checkout. Для UI-Kit используется
 [deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
-только на чтение. Его приватная часть хранится в секрете Actions
-`NIGHTINGALE_UI_DEPLOY_KEY` репозитория Nightingale. Оба шага отключают
-сохранение учётных данных Git.
+только на чтение.
 
 ## Локальная сборка
 

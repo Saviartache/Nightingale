@@ -1,4 +1,3 @@
-mod account;
 mod appearance;
 mod artwork;
 mod bootstrap;
@@ -66,7 +65,6 @@ struct Catalog {
     show_loading: bool,
     tracks: Vec<Track>,
     playlists: Vec<(i64, String)>,
-    online_lists: Vec<(String, String)>,
     remote_offset: Option<usize>,
     query: String,
     generation: u64,
@@ -85,7 +83,6 @@ pub(crate) struct Model {
     filters: Filters,
     config: Config,
     preferences: preferences::State,
-    account: account::Session,
     native: NativePlaybackEngine,
     manager: DownloadManager,
     downloads: BTreeMap<String, Progress>,

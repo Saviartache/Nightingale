@@ -71,6 +71,17 @@ pub(super) async fn body(mut response: reqwest::Response, limit: usize) -> Resul
     Ok(data)
 }
 
+pub(super) fn version(data: &Value) -> Option<&str> {
+    data["responseContext"]["serviceTrackingParams"]
+        .as_array()?
+        .iter()
+        .filter_map(|s| s["params"].as_array())
+        .flatten()
+        .find(|f| f["key"] == "cver")?["value"]
+        .as_str()
+        .filter(|s| (1..=128).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_graphic()))
+}
+
 pub(super) fn extract(html: &str, marker: &str) -> Option<Value> {
     if marker.is_empty() || html.len() > MAX_BYTES {
         return None;

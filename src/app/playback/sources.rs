@@ -69,19 +69,21 @@ impl Sources {
 
     pub fn remember(&mut self, track: &Track, source: &PlaybackSource) -> bool {
         self.forget(track);
-        if let PlaybackSource::Direct(provider, url) = source
-            && *provider == track.provider
-            && url.len() <= 8192
-        {
-            self.0.truncate(CAPACITY - 1);
-            self.0.push_front(Entry {
-                key: Key::new(track),
-                source: source.clone(),
-                expires: Instant::now() + MAX_AGE,
-            });
-            return true;
+        let (provider, url) = match source {
+            PlaybackSource::Direct(provider, url) => (*provider, url.as_str()),
+            PlaybackSource::Segments(stream) => (stream.0.provider(), stream.0.url()),
+            PlaybackSource::Local(_) => return false,
+        };
+        if provider != track.provider || url.len() > 8192 {
+            return false;
         }
-        false
+        self.0.truncate(CAPACITY - 1);
+        self.0.push_front(Entry {
+            key: Key::new(track),
+            source: source.clone(),
+            expires: Instant::now() + MAX_AGE,
+        });
+        true
     }
 }
 
@@ -131,18 +133,12 @@ impl Model {
                 }
                 self.play(source)
             }
-            Err(error) => {
-                #[cfg(feature = "youtube")]
-                if let Some(track) = self.player.queue.current().filter(|t| self.can_embed(t)) {
-                    return self.play_web(&track.clone(), None);
-                }
-                self.error(error)
-            }
+            Err(error) => self.error(error),
         }
     }
 
     fn play(&mut self, source: PlaybackSource) -> Task<Message> {
-        let streaming = matches!(source, PlaybackSource::Direct(..));
+        let streaming = !matches!(source, PlaybackSource::Local(_));
         if let Err(error) = self
             .native
             .play(source, self.player.position, self.config.volume)

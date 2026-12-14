@@ -2,8 +2,6 @@ mod events;
 mod prefetch;
 mod queue;
 mod sources;
-#[cfg(feature = "youtube")]
-mod web;
 
 #[cfg(test)]
 #[path = "../../../tests/app/playback.rs"]
@@ -25,8 +23,6 @@ pub(super) struct Playback {
     pub(super) playing: bool,
     pub(super) streaming: bool,
     pub(super) media: Option<MediaSession>,
-    #[cfg(feature = "youtube")]
-    web: Option<web::Bridge>,
     request: Option<iced::task::Handle>,
     revision: u64,
     recorded: bool,
@@ -37,13 +33,6 @@ pub(super) struct Playback {
 }
 
 impl Playback {
-    pub(super) fn in_browser(&self) -> bool {
-        #[cfg(feature = "youtube")]
-        return self.web.is_some();
-        #[cfg(not(feature = "youtube"))]
-        false
-    }
-
     pub(super) fn starting(&self) -> bool {
         self.request.is_some()
     }
@@ -179,10 +168,7 @@ impl Model {
             }
             _ => return Task::none(),
         };
-        if let Err(error) = self.control(command) {
-            if self.player.in_browser() {
-                self.stop();
-            }
+        if let Err(error) = self.native.control(command) {
             return self.error(error);
         }
         self.publish();
@@ -200,14 +186,6 @@ impl Model {
         }
     }
 
-    fn control(&self, command: Control) -> Result<(), String> {
-        #[cfg(feature = "youtube")]
-        if let Some(web) = &self.player.web {
-            return web.player.control(command);
-        }
-        self.native.control(command)
-    }
-
     pub(super) fn stop(&mut self) {
         self.cancel_prefetch();
         self.interrupt();
@@ -216,10 +194,6 @@ impl Model {
 
     fn interrupt(&mut self) {
         self.player.revision = self.player.revision.wrapping_add(1);
-        #[cfg(feature = "youtube")]
-        if self.player.web.take().is_some() {
-            self.player.active = false;
-        }
         if self.player.active
             && let Err(error) = self.native.control(Control::Stop)
         {
@@ -237,26 +211,11 @@ impl Model {
         let Some(track) = self.player.queue.current().cloned() else {
             return Task::none();
         };
-        #[cfg(feature = "youtube")]
-        let reuse = if self.can_embed(&track) && (online || track.local_path.is_none()) {
-            self.player.web.take()
-        } else {
-            None
-        };
-        #[cfg(feature = "youtube")]
-        if reuse.is_some() {
-            self.player.active = false;
-        }
         self.interrupt();
         self.player.position = position;
         self.player.duration = track.duration_ms;
         self.player.recorded = false;
         self.player.checkpoint = position;
-        #[cfg(feature = "youtube")]
-        if let Some(bridge) = reuse {
-            let task = self.play_web(&track, Some(bridge));
-            return Task::batch([self.save(rewrite), self.follow_queue(), task]);
-        }
         let task = self.open(track, online);
         Task::batch([self.save(rewrite), self.follow_queue(), task])
     }

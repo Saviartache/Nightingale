@@ -63,7 +63,6 @@ impl Model {
         self.catalog.page = page;
         self.catalog.more = false;
         self.catalog.remote_offset = None;
-        self.catalog.online_lists.clear();
         self.catalog.tracks.clear();
         if self.catalog.visible == 0 {
             self.catalog.visible = 24;

@@ -2,13 +2,9 @@ use super::*;
 
 impl Model {
     pub(in crate::app) fn audio(&mut self, revision: u64, event: PlaybackEvent) -> Task<Message> {
-        if !self.player.active || self.player.in_browser() || self.native.revision() != revision {
+        if !self.player.active || self.native.revision() != revision {
             return Task::none();
         }
-        self.playback_event(event)
-    }
-
-    pub(super) fn playback_event(&mut self, event: PlaybackEvent) -> Task<Message> {
         match event {
             PlaybackEvent::Position(ms) => {
                 let previous = std::mem::replace(&mut self.player.position, ms);
@@ -48,16 +44,6 @@ impl Model {
                 self.interrupt();
                 self.cancel_prefetch();
                 return self.open(track, false);
-            }
-            #[cfg(feature = "youtube")]
-            if self.player.playing
-                && self.player.streaming
-                && !self.player.in_browser()
-                && self.can_embed(track)
-            {
-                let track = track.clone();
-                self.interrupt();
-                return self.play_web(&track, None);
             }
         }
         self.stop();

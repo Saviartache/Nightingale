@@ -15,7 +15,6 @@ mod tests;
 pub struct Results {
     tracks: Vec<Track>,
     playlists: Vec<(i64, String)>,
-    online_lists: Vec<(String, String)>,
     more: bool,
     append: bool,
     local_count: usize,
@@ -64,7 +63,7 @@ impl Model {
             offset,
         );
         let seconds = match page {
-            Page::PublicPlaylist(..) | Page::AccountLists(_) | Page::AccountLikes(_) => 120,
+            Page::PublicPlaylist(..) => 120,
             _ => 18,
         };
         let load = Task::perform(bounded(future, seconds), move |r| {
@@ -104,7 +103,6 @@ impl Model {
             self.catalog.remote_offset = None;
         }
         self.catalog.playlists = data.playlists;
-        self.catalog.online_lists = data.online_lists;
         self.catalog.local_count = data.local_count;
         self.catalog.more = data.more;
         if !data.append && matches!(self.catalog.page, Page::Search(_)) {

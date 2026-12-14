@@ -1,58 +1,19 @@
-use super::{bookmark, page, valid_id};
+mod search;
+
+use super::{bookmark, valid_id};
 use crate::core::Track;
-use reqwest::{Client, Url};
+use reqwest::Client;
+pub(super) use search::Search;
 use serde_json::Value;
 
-const SEARCH_PATH: &str =
-    "/contents/twoColumnSearchResultsRenderer/primaryContents/sectionListRenderer/contents";
-
-pub(super) async fn search(
-    client: &Client,
-    query: &str,
-    limit: usize,
-) -> Result<Vec<Track>, String> {
-    let query = query.trim();
-    if limit == 0 || query.is_empty() {
-        return Ok(Vec::new());
-    }
-    if query.len() > 1024 || query.chars().any(char::is_control) {
-        return Err("Недопустимый поисковый запрос".into());
-    }
-    let mut url = Url::parse("https://www.youtube.com/results").expect("static URL");
-    url.query_pairs_mut().append_pair("search_query", query);
-    page::initial(client, url, move |data| results(data, limit.min(50))).await
-}
-
 pub(super) async fn recommendations(client: &Client) -> Result<Vec<Track>, String> {
-    search(client, "official music video", 20).await
-}
-
-fn results(data: &Value, limit: usize) -> Result<Vec<Track>, String> {
-    let sections = data
-        .pointer(SEARCH_PATH)
-        .and_then(Value::as_array)
-        .ok_or("YouTube не вернул страницу результатов")?;
-    let mut tracks = Vec::new();
-    for section in sections {
-        let Some(items) = section["itemSectionRenderer"]["contents"].as_array() else {
-            continue;
-        };
-        for item in items {
-            if let Some(track) = video(&item["videoRenderer"])
-                && !tracks.iter().any(|other: &Track| other.id == track.id)
-            {
-                tracks.push(track);
-                if tracks.len() == limit {
-                    return Ok(tracks);
-                }
-            }
-        }
-    }
-    Ok(tracks)
+    let mut page = search::first(client, "official music video").await?;
+    page.tracks.truncate(20);
+    Ok(page.tracks)
 }
 
 fn text(field: &Value) -> Option<String> {
-    let value = match field["simpleText"].as_str() {
+    let value = match field["simpleText"].as_str().or_else(|| field.as_str()) {
         Some(value) => value.to_owned(),
         None => field["runs"]
             .as_array()?
@@ -76,6 +37,31 @@ fn duration(label: &str) -> Option<u64> {
         count += 1;
     }
     (count > 1).then_some(seconds)
+}
+
+pub(super) fn lockup(item: &Value) -> Option<Track> {
+    if item["contentType"] != "LOCKUP_CONTENT_TYPE_VIDEO" || item["isPlayable"] == false {
+        return None;
+    }
+    let id = item["contentId"].as_str().filter(|id| valid_id(id))?;
+    let mut track = bookmark(id);
+    let meta = &item["metadata"]["lockupMetadataViewModel"];
+    let artist = &meta["metadata"]["contentMetadataViewModel"]["metadataRows"][0]["metadataParts"]
+        [0]["text"]["content"];
+    track.title = text(&meta["title"]["content"])?;
+    track.artist = text(artist)?;
+    let image = &item["contentImage"]["thumbnailViewModel"];
+    track.duration_ms = image["overlays"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|o| o["thumbnailBottomOverlayViewModel"]["badges"].as_array())
+        .flatten()
+        .find_map(|badge| duration(badge["thumbnailBadgeViewModel"]["text"].as_str()?))
+        .and_then(|secs| secs.checked_mul(1000))
+        .unwrap_or_default();
+    track.artwork = Some(format!("https://i.ytimg.com/vi/{id}/mqdefault.jpg"));
+    Some(track)
 }
 
 pub(super) fn video(renderer: &Value) -> Option<Track> {
@@ -127,14 +113,17 @@ mod tests {
                 {"adSlotRenderer":next}, item, item, next
             ]}}]}
         }}}});
-        let rows = results(&data, 20).unwrap();
+        let results = search::Results::parse(&data).unwrap();
+        let rows = &results.tracks;
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].title, "Song 1");
         assert_eq!(rows[0].artist, "Artist");
         assert_eq!(rows[0].duration_ms, 185_000);
         assert_eq!(rows[0].artwork, None);
-        assert_eq!(results(&data, 1).unwrap().len(), 1);
-        assert!(results(&Value::Null, 20).is_err());
+        assert_eq!(results.slice(0, 1).len(), 1);
+        assert_eq!(results.slice(1, 2), &rows[1..]);
+        assert!(results.slice(3, 10).is_empty());
+        assert!(search::Results::parse(&Value::Null).is_err());
     }
 
     #[test]

@@ -1,4 +1,3 @@
-mod account;
 mod catalog;
 mod dialog;
 mod downloads;

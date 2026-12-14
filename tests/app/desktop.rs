@@ -10,8 +10,8 @@ use uikit::ThemeType;
 use uikit::window::frame;
 
 #[cfg(feature = "youtube")]
-#[path = "youtube_browser.rs"]
-mod youtube_browser;
+#[path = "youtube_native.rs"]
+mod youtube_native;
 
 #[derive(Clone, Debug)]
 enum Step {
@@ -26,17 +26,21 @@ struct Test {
     app: App,
     stage: u8,
     before_player: Option<Size>,
+    youtube: Option<std::sync::mpsc::Sender<Result<(), String>>>,
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg(feature = "youtube")]
-    if std::env::args_os().nth(2).is_some_and(|s| s == "youtube") {
-        return youtube_browser::run();
+    let youtube = std::env::args_os().nth(2).is_some_and(|s| s == "youtube");
+    if youtube && !cfg!(feature = "youtube") {
+        return Err("Missing youtube feature".into());
     }
     let temp = tempfile::tempdir()?;
     let root = temp.path().to_owned();
     theme::save(&root, ThemeType::Dark)?;
-    iced::application(move || Test::boot(root.clone()), Test::update, Test::view)
+    let (sender, result) = std::sync::mpsc::channel();
+    let probe = youtube.then_some(sender);
+    let boot = move || Test::boot(root.clone(), probe.clone());
+    iced::application(boot, Test::update, Test::view)
         .title("Nightingale · UI test")
         .theme(|test: &Test| test.app.appearance.palette.clone())
         .style(|_, theme| ui::root_style(theme))
@@ -46,12 +50,21 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .font(uikit::font::NERD_FONT_BYTES)
         .default_font(uikit::font::NERD_FONT)
         .run()?;
-    assert_eq!(theme::load(temp.path())?, ThemeType::LightPurple);
+    if youtube {
+        result
+            .try_recv()
+            .map_err(|_| "YouTube probe closed early")??;
+    } else {
+        assert_eq!(theme::load(temp.path())?, ThemeType::LightPurple);
+    }
     Ok(())
 }
 
 impl Test {
-    fn boot(root: PathBuf) -> (Self, Task<Step>) {
+    fn boot(
+        root: PathBuf,
+        youtube: Option<std::sync::mpsc::Sender<Result<(), String>>>,
+    ) -> (Self, Task<Step>) {
         let storage = Storage::at(root.join(PROJECT_ID)).expect("test storage");
         let boot = Bootstrap::isolated(storage).expect("temporary catalog");
         let (model, events) = Arc::new(boot).start().expect("start player");
@@ -62,14 +75,14 @@ impl Test {
             model: Some(Box::new(model)),
             failure: None,
         };
-        let timeout = Task::perform(tokio::time::sleep(Duration::from_secs(30)), |_| {
-            Step::Timeout
-        });
+        let deadline = Duration::from_secs(if youtube.is_some() { 240 } else { 30 });
+        let timeout = Task::perform(tokio::time::sleep(deadline), |_| Step::Timeout);
         let tasks = Task::batch([events.map(Step::App), timeout]);
         let test = Self {
             app,
             stage: 0,
             before_player: None,
+            youtube,
         };
         (test, tasks)
     }
@@ -81,6 +94,10 @@ impl Test {
     fn update(&mut self, step: Step) -> Task<Step> {
         match step {
             Step::App(Message::Exit(Err(error))) => panic!("shutdown failed: {error}"),
+            #[cfg(feature = "youtube")]
+            Step::App(message) if self.youtube.is_some() => {
+                self.probe_youtube(message).map(Step::App)
+            }
             Step::App(message) => {
                 let ready = matches!(message, Message::Loaded(_, Ok(_)));
                 let task = self.app.update(message).map(Step::App);
@@ -101,6 +118,14 @@ impl Test {
                 window::screenshot(id).map(Step::Rendered)
             }
             Step::Rendered(frame) => self.next(frame),
+            Step::Timeout if self.youtube.is_some() => {
+                self.youtube
+                    .take()
+                    .unwrap()
+                    .send(Err(format!("YouTube timed out at stage {}", self.stage)))
+                    .unwrap();
+                self.app.update(Message::Close).map(Step::App)
+            }
             Step::Timeout => panic!("desktop integration timed out at stage {}", self.stage),
         }
     }

@@ -106,7 +106,6 @@ impl Model {
                 && player.active
                 && player.playing
                 && player.recorded
-                && !(player.in_browser() && track.provider == "youtube")
                 && left <= RESOLVE_MS
                 && track.local_path.is_none()
         });

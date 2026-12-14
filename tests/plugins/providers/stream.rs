@@ -1,11 +1,11 @@
-use super::{Media, PlaybackSource, media, source};
+use super::{AudioSource, Client, PlaybackSource, metadata, source, sources};
 use serde_json::{Value, json};
 
 const ID: &str = "AbC_9-Fxy78";
 const URL: &str = "https://rr1.googlevideo.com/videoplayback?itag=140&expire=1234";
 
-fn parse(data: &Value, id: &str) -> Result<Media, String> {
-    super::parse(data, id, media)
+fn parse(data: &Value, id: &str) -> Result<Vec<AudioSource>, String> {
+    super::parse(data, id, |data, _| sources(data, Client::new()))
 }
 
 fn audio(rate: u64) -> Value {
@@ -27,10 +27,10 @@ fn response(formats: Vec<Value>) -> Value {
 #[test]
 fn direct_aac_streams_are_ranked_and_preserved() {
     let data = response(vec![audio(48000), audio(128000), audio(128000)]);
-    let media = parse(&data, ID).unwrap();
-    assert_eq!(media.track.title, "Track");
-    assert_eq!(media.track.duration_ms, 123000);
-    let streams = media.audio.unwrap();
+    let track = metadata(&data, ID);
+    assert_eq!(track.title, "Track");
+    assert_eq!(track.duration_ms, 123000);
+    let streams = parse(&data, ID).unwrap();
     assert_eq!(streams.len(), 2);
     assert_eq!(streams[0].quality, "128 кбит/с");
     assert_eq!(streams[0].download.as_deref(), Some(URL));
@@ -42,12 +42,12 @@ fn direct_aac_streams_are_ranked_and_preserved() {
 }
 
 #[test]
-fn sabr_without_an_audio_url_reports_the_limitation() {
+fn sabr_with_an_untrusted_url_reports_the_limitation() {
     let mut item = audio(128000);
     item.as_object_mut().unwrap().remove("url");
     let mut data = response(vec![item]);
     data["streamingData"]["serverAbrStreamingUrl"] = json!("https://example.org/");
-    let err = parse(&data, ID).unwrap().audio.unwrap_err();
+    let err = parse(&data, ID).unwrap_err();
     assert!(err.contains("SABR"));
     assert!(!err.contains("https"));
 }
@@ -61,7 +61,7 @@ fn unavailable_protected_or_mismatched_media_stay_inaccessible() {
     for field in ["signatureCipher", "cipher", "drmFamilies", "drmTrackType"] {
         let mut item = audio(128000);
         item[field] = json!("required");
-        assert!(parse(&response(vec![item]), ID).unwrap().audio.is_err());
+        assert!(parse(&response(vec![item]), ID).is_err());
     }
 }
 

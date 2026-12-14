@@ -2,7 +2,7 @@ use super::{Database, Page, ProviderRegistry, Results, Track};
 use futures::{StreamExt, stream};
 
 const PAGE_SIZE: usize = 200;
-pub(super) const REMOTE_SIZE: usize = 50;
+pub(super) const REMOTE_SIZE: usize = 10;
 
 pub(in crate::app) async fn lookup(
     db: &Database,
@@ -93,21 +93,12 @@ pub(super) async fn fetch(
     offset: usize,
 ) -> Result<Results, String> {
     let paginated = matches!(page, Page::Home | Page::Search(_) | Page::History);
-    let mut online_lists = Vec::new();
     let mut tracks = match page {
         Page::Home => local_page(&db, &providers, None, offset).await?,
         Page::Search(query) => local_page(&db, &providers, Some(query), offset).await?,
         Page::Downloaded => db.downloaded().await?,
         Page::History => db.history(offset, PAGE_SIZE + 1).await?,
         Page::Favorites => db.collection().await?,
-        Page::AccountLikes(provider) => {
-            let tracks = providers.get(provider)?.favorites().await?;
-            db.merge_saved(tracks).await?
-        }
-        Page::AccountLists(provider) => {
-            online_lists = providers.get(provider)?.playlists().await?;
-            Vec::new()
-        }
         Page::Playlist(id, _) => providers.local()?.playlist(id.to_string()).await?,
         Page::PublicPlaylist(provider, id) => {
             let tracks = providers.get(provider)?.playlist(id).await?;
@@ -129,7 +120,6 @@ pub(super) async fn fetch(
     }
     Ok(Results {
         tracks,
-        online_lists,
         playlists: db.playlists().await?,
         more,
         append: offset != 0,

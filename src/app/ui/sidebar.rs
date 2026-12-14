@@ -70,12 +70,7 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
         let selected = catalog.page == page
             || matches!(
                 (&page, &catalog.page),
-                (
-                    Page::Service(service),
-                    Page::PublicPlaylist(provider, _)
-                        | Page::AccountLikes(provider)
-                        | Page::AccountLists(provider)
-                ) if service == provider
+                (Page::Service(service), Page::PublicPlaylist(provider, _)) if service == provider
             );
         let count = match page {
             Page::Queue => model.player.queue.tracks.len(),

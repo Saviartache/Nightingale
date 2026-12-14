@@ -24,7 +24,7 @@ required-features = ["youtube"]
 default = ["desktop", "youtube", "adblock"]
 storage = ["dep:dirs", "dep:serde_json", "dep:tempfile"]
 catalog = ["storage", "dep:image", "dep:lofty", "dep:rusqlite", "dep:sha2"]
-youtube = ["catalog", "tokio/process", "reqwest/form", "dep:base64", "dep:getrandom", "dep:httparse", "dep:keyring", "dep:open", "dep:zip"]
+youtube = ["catalog", "tokio/process", "dep:base64", "dep:open", "dep:zip"]
 adblock = ["storage", "dep:adblock"]
 desktop = ["catalog", "dep:iced", "dep:uikit", "dep:rfd", "dep:souvlaki", "dep:nightingale-icons", "dep:windows", "dep:windows-registry", "dep:unicode-segmentation"]
 desktop-test = ["desktop"]
@@ -45,9 +45,6 @@ adblock = { version = "0.13.7", optional = true, default-features = false, featu
 lofty = { version = "0.26.0", optional = true }
 sha2 = { version = "0.11.3", optional = true }
 base64 = { version = "0.23.1", optional = true }
-getrandom = { version = "0.4.4", optional = true }
-httparse = { version = "1.10.1", optional = true }
-keyring = { version = "4.2.0", optional = true }
 open = { version = "5.4.5", optional = true }
 zip = { version = "9.9.0", optional = true, default-features = false, features = ["deflate-flate2"] }
 tempfile = { version = "3.27.0", optional = true }
