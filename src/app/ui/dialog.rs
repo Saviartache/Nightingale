@@ -1,6 +1,7 @@
 use super::super::quality::Selection;
 use super::*;
 use iced::widget::column;
+use std::sync::Arc;
 use uikit::widgets::Modal;
 
 pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> View<'a> {
@@ -9,36 +10,37 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
         Dialog::Playlist => form(
             model,
             TextInput::new("Название", &model.playlist_name)
+                .id("playlist-name")
                 .on_input(|s| Msg::Input(Field::Playlist, s))
                 .on_submit(action(Library::Create)),
         )
         .title("Новый плейлист")
-        .action("Создать", action(Library::Create)),
+        .on_enter(action(Library::Create)),
+        Dialog::Add(track) => add(model, track),
         Dialog::CopyPlaylist => form(
             model,
             column![
                 muted("Список сохранится без повторов. Аудиофайлы можно скачать отдельно."),
                 TextInput::new("Название плейлиста", &model.playlist_name)
+                    .id("playlist-name")
                     .on_input(|s| Msg::Input(Field::Playlist, s))
                     .on_submit(action(Library::CopyPlaylist)),
             ]
             .spacing(gap::MD),
         )
         .title("Сохранить плейлист")
-        .action("Сохранить", action(Library::CopyPlaylist)),
+        .on_enter(action(Library::CopyPlaylist)),
         Dialog::Link => link(model),
-        Dialog::Quality(options) => quality(model, options),
-        Dialog::Details(track) => form(model, details(model, track))
-            .title("О треке")
-            .max_width(620.0),
-        Dialog::DeletePlaylist(id) => form(model, text("Треки останутся в медиатеке."))
+        Dialog::Quality(options, choice) => quality(model, options, *choice),
+        Dialog::Details(track) => details(model, track),
+        Dialog::DeletePlaylist(id) => form(model, text("Файлы и отметки избранного сохранятся."))
             .title("Удалить плейлист?")
             .tone(Tone::Danger)
-            .action("Удалить", action(Library::Delete(*id))),
+            .on_enter(action(Library::Delete(*id))),
         Dialog::Remove(track) => form(model, text(&track.title))
             .title("Удалить копию с устройства?")
             .tone(Tone::Danger)
-            .action("Удалить", action(Library::Remove(track.id.clone()))),
+            .on_enter(action(Library::Remove(track.id.clone()))),
         Dialog::Restore => form(
             model,
             text(
@@ -47,9 +49,34 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
         )
         .title("Восстановить медиатеку?")
         .tone(Tone::Caution)
-        .action("Восстановить", action(Library::Restore)),
+        .on_enter(action(Library::Restore)),
     };
     modal.rounded(radius).on_close(Msg::Dialog(None)).into()
+}
+
+fn add<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
+    let mut body = column![label(&track.title, size::TITLE, LabelTone::Normal)].spacing(gap::MD);
+    if !model.catalog.playlists.is_empty() {
+        let lists = model.catalog.playlists.iter().map(|(id, name)| {
+            Button::new(label(name, size::TITLE, LabelTone::Normal))
+                .variant(ButtonVariant::Neutral)
+                .width(Fill)
+                .on_press(Msg::Library(Library::Add(*id)))
+                .into()
+        });
+        let list = Column::with_children(lists)
+            .padding(scrollbar::safe(0))
+            .spacing(gap::XS);
+        body = body.push(container(scrollable(list).style(scrollbar::style())).max_height(190));
+    }
+    let create = Msg::Library(Library::Create);
+    let field = TextInput::new("Новый плейлист", &model.playlist_name)
+        .id("playlist-name")
+        .on_input(|s| Msg::Input(Field::Playlist, s))
+        .on_submit(create.clone());
+    form(model, body.push(muted("Создать и добавить")).push(field))
+        .title("Добавить в плейлист")
+        .on_enter(create)
 }
 
 fn form<'a>(model: &'a Model, content: impl Into<View<'a>>) -> Modal<'a, Msg> {
@@ -81,52 +108,50 @@ fn link(model: &Model) -> Modal<'_, Msg> {
     let body = column![
         muted(hint),
         TextInput::new("https://", &model.link)
+            .id("track-link")
             .on_input(|s| Msg::Input(Field::Link, s))
             .on_submit(add.clone()),
     ]
     .spacing(gap::MD);
-    let modal = form(model, body).title("Добавить по ссылке");
+    let modal = form(model, body).on_enter(add);
     if model.providers.playlist_link(model.link.trim()).is_some() {
-        return modal.action("Открыть плейлист", add);
+        return modal.title("Открыть плейлист");
     }
     modal
-        .action("В медиатеку", add)
-        .action("Скачать…", Msg::Library(Library::Link(true)))
+        .title("Добавить в плейлист по ссылке")
+        .frame_action("Скачать", Msg::Library(Library::Link(true)))
 }
 
-fn quality<'a>(model: &'a Model, options: &Selection) -> Modal<'a, Msg> {
+fn quality<'a>(
+    model: &'a Model,
+    options: &Arc<Selection>,
+    choice: Option<usize>,
+) -> Modal<'a, Msg> {
     let download = |label: String, index| {
-        Button::new(
-            row![
-                text(label).size(size::TITLE).width(Fill),
-                text("Скачать").size(size::BODY),
-            ]
-            .align_y(Center)
-            .spacing(gap::SM),
-        )
-        .width(Fill)
-        .on_press(Msg::Transfer(Transfer::Confirm(index)))
+        Button::new(text(label).size(size::TITLE).width(Fill))
+            .variant(selected(choice == index))
+            .width(Fill)
+            .on_press(Msg::Dialog(Some(Dialog::Quality(options.clone(), index))))
     };
-    let mut list = Column::new().spacing(gap::SM);
+    let mut list = column![download("Лучшее доступное качество".into(), None)].spacing(gap::SM);
     for (index, option) in options.common.iter().enumerate() {
         list = list.push(download(option.label(), Some(index)));
-    }
-    if options.len() > 1 || options.common.is_empty() {
-        list = list.push(download("Исходный формат".into(), None));
     }
     let list = scrollable(list.padding(scrollbar::safe(0))).style(scrollbar::style());
     let body = column![
         text(format!("Выбрано треков · {}", options.len())),
         muted(
-            "Нажимая «Скачать», я подтверждаю, что у меня есть разрешение на скачивание всех выбранных треков."
+            "Нажимая Enter, я подтверждаю, что у меня есть разрешение на скачивание выбранных треков."
         ),
         container(list).max_height(260),
     ]
     .spacing(gap::MD);
-    form(model, body).title("Формат и качество")
+    form(model, body)
+        .title("Скачать · формат и качество")
+        .on_enter(Msg::Transfer(Transfer::Confirm(choice)))
 }
 
-fn details<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
+fn details<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
     let label = model
         .providers
         .find(&track.provider)
@@ -148,39 +173,36 @@ fn details<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     ]
     .spacing(gap::LG)
     .align_y(Center);
-    let mut panel = column![header, editor(track)].spacing(gap::MD);
-    if track.provider != crate::plugins::providers::LOCAL_LIBRARY && track.local_path.is_none() {
-        panel = panel.push(
-            Button::secondary("Привязать свой аудиофайл").on_press(Msg::Library(Library::Attach)),
+    let panel = column![header, editor(track)].spacing(gap::MD);
+    let mut modal = form(model, container(scrollable(panel)).max_height(360))
+        .title("О треке · сохранить изменения")
+        .max_width(690.0)
+        .on_enter(Msg::Library(Library::Edit))
+        .frame_action(
+            "Добавить",
+            Msg::Dialog(Some(Dialog::Add(Box::new(track.clone())))),
         );
+    if model
+        .providers
+        .find(&track.provider)
+        .is_some_and(|p| p.capabilities().external_link)
+    {
+        modal = modal.frame_action("В браузере", Msg::Library(Library::Original));
     }
-    if !model.catalog.playlists.is_empty() {
-        let mut lists = Column::new().spacing(gap::XS);
-        for (id, name) in &model.catalog.playlists {
-            lists = lists.push(
-                Button::secondary(name)
-                    .width(Fill)
-                    .on_press(Msg::Library(Library::Add(*id))),
-            );
-        }
-        panel = panel
-            .push(muted("Добавить в плейлист"))
-            .push(container(scrollable(lists)).max_height(100));
+    if track.provider != crate::plugins::providers::LOCAL_LIBRARY && track.local_path.is_none() {
+        modal = modal.frame_action("Привязать файл", Msg::Library(Library::Attach));
     }
     if let Page::Playlist(id, _) = model.catalog.page {
-        panel = panel.push(
-            Button::neutral("Убрать из плейлиста")
-                .on_press(Msg::Library(Library::Unlink(id, track.id.clone()))),
+        modal = modal.frame_action(
+            "Убрать",
+            Msg::Library(Library::Unlink(id, track.id.clone())),
         );
     }
     if track.local_path.is_some() {
         let remove = Dialog::Remove(Box::new(track.clone()));
-        panel =
-            panel.push(Button::danger("Удалить с устройства").on_press(Msg::Dialog(Some(remove))));
+        modal = modal.frame_action("Удалить файл", Msg::Dialog(Some(remove)));
     }
-    container(scrollable(panel.padding(scrollbar::safe(0))).style(scrollbar::style()))
-        .max_height(400)
-        .into()
+    modal
 }
 
 fn editor(track: &Track) -> View<'_> {
@@ -201,10 +223,15 @@ fn editor(track: &Track) -> View<'_> {
     }
     column![
         pages,
-        TextInput::new("Название", &track.title).on_input(|s| Msg::Input(Field::Title, s)),
-        TextInput::new("Исполнитель", &track.artist).on_input(|s| Msg::Input(Field::Artist, s)),
-        TextInput::new("Альбом", &track.album).on_input(|s| Msg::Input(Field::Album, s)),
-        Button::primary("Сохранить").on_press(Msg::Library(Library::Edit)),
+        TextInput::new("Название", &track.title)
+            .on_input(|s| Msg::Input(Field::Title, s))
+            .on_submit(Msg::Library(Library::Edit)),
+        TextInput::new("Исполнитель", &track.artist)
+            .on_input(|s| Msg::Input(Field::Artist, s))
+            .on_submit(Msg::Library(Library::Edit)),
+        TextInput::new("Альбом", &track.album)
+            .on_input(|s| Msg::Input(Field::Album, s))
+            .on_submit(Msg::Library(Library::Edit)),
     ]
     .spacing(gap::MD)
     .into()

@@ -10,7 +10,8 @@ pub(super) fn queue(model: &Model, compact: bool) -> View<'_> {
     let range = model.fullscreen.range(len);
     let spacer = |n: usize| Space::new().height(n as f32 * QUEUE_ROW);
     let mut list = Column::with_capacity(range.len() + 2).push(spacer(range.start));
-    for i in range.clone() {
+    for rank in range.clone() {
+        let Some(i) = queue.slot(rank) else { continue };
         let track = &queue.tracks[i];
         let current = i == queue.index;
         let tone = if current {
@@ -58,14 +59,21 @@ pub(super) fn queue(model: &Model, compact: bool) -> View<'_> {
             let visible = (vp.bounds().height / QUEUE_ROW).ceil() as usize + 1;
             Msg::Screen(Action::Scroll(first, visible))
         });
+    let clear = Button::neutral("Очистить")
+        .hug()
+        .on_press(Msg::Player(Player::Clear));
     if compact {
-        return scroll.into();
+        return row![container(scroll).width(Fill), clear]
+            .align_y(Center)
+            .into();
     }
     column![
         row![
             heading("Очередь").width(Fill),
-            text(format!("{} / {len}", queue.index + 1)).size(size::TITLE),
+            text(format!("{} / {len}", queue.rank() + 1)).size(size::TITLE),
+            clear,
         ]
+        .spacing(gap::SM)
         .align_y(Center),
         scroll,
     ]

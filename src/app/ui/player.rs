@@ -64,9 +64,13 @@ pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
 fn now(model: &Model) -> View<'_> {
     let current = model.player.queue.current();
     let title = current.map_or("Нет трека", |t| t.title.as_str());
-    let subtitle = current.map_or("Добавьте музыку в очередь", |t| {
-        artist(model, t)
-    });
+    let subtitle = if model.player.in_browser() {
+        "YouTube · в браузере"
+    } else {
+        current.map_or("Добавьте музыку в очередь", |t| {
+            artist(model, t)
+        })
+    };
     let labels = column![
         label(title, size::TITLE, LabelTone::Normal),
         label(subtitle, size::LEAD, LabelTone::Muted),

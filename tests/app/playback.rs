@@ -66,6 +66,109 @@ fn playing() -> (tempfile::TempDir, Model, Arc<AtomicUsize>) {
     (temp, model, calls)
 }
 
+#[cfg(feature = "youtube")]
+#[tokio::test]
+async fn web_playback_follows_the_queue_and_discards_late_events_after_switch_or_clear() {
+    use crate::plugins::providers::embed::Event;
+    let (_temp, mut model, _) = playing();
+    let first = model
+        .providers
+        .track_link("https://music.youtube.com/watch?v=abcdefghijk")
+        .unwrap();
+    let second = model
+        .providers
+        .track_link("https://music.youtube.com/watch?v=ABCDEFGHIJK")
+        .unwrap();
+    let queue = Queue::restore(vec![first, second, track(3)], 0);
+    model.player = Playback::restore(queue, 0);
+    let _start = model.player_action(Player::SelectQueued(0));
+    let session = model.player.revision;
+    let _browser = model.resolved(session, Err("no direct stream".into()));
+    assert!(model.player.in_browser());
+    assert!(!model.player.recorded);
+    let started = Event::Audio(PlaybackEvent::Started(45_000));
+    let ended = Event::Audio(PlaybackEvent::Ended);
+    let _event = model.web_event(session, 1, started.clone());
+    assert!(model.player.recorded);
+    let _advance = model.web_event(session, 1, ended.clone());
+    assert_eq!(model.player.queue.index, 1);
+    assert!(model.player.in_browser());
+    let _late = model.web_event(session, 1, started.clone());
+    assert!(!model.player.recorded);
+    let _advance = model.web_event(session, 2, ended);
+    assert_eq!(model.player.queue.index, 2);
+    assert!(!model.player.in_browser());
+    assert!(model.player.starting());
+    let revision = model.player.revision;
+    let _clear = model.player_action(Player::Clear);
+    let _late = model.web_event(session, 2, started);
+    let _late = model.resolved(revision, Ok(stream(&track(3))));
+    assert!(!model.player.starting() && !model.player.active);
+    assert!(model.player.queue.tracks.is_empty());
+    assert_eq!(model.player.duration, 0);
+}
+
+#[cfg(feature = "youtube")]
+#[tokio::test]
+async fn a_failed_youtube_stream_can_switch_to_the_browser_once() {
+    let (_temp, mut model, _) = playing();
+    model.player.queue.tracks[0] = model
+        .providers
+        .track_link("https://music.youtube.com/watch?v=abcdefghijk")
+        .unwrap();
+    model.player.position = 15_000;
+    model.player.streaming = true;
+    let _browser = model.playback_event(PlaybackEvent::Failed("stream expired".into()));
+    assert!(model.player.in_browser());
+    assert_eq!(model.player.position, 15_000);
+    assert!(model.player.recorded);
+    let _closed = model.playback_event(PlaybackEvent::Failed("closed".into()));
+    assert!(!model.player.in_browser() && !model.player.active);
+    assert_eq!(model.notice, Some((true, "closed".into())));
+}
+
+#[cfg(feature = "youtube")]
+#[tokio::test]
+async fn disabled_browser_player_preserves_the_direct_stream_error() {
+    let (_temp, mut model, _) = playing();
+    model.config.youtube_player = false;
+    let track = model
+        .providers
+        .track_link("https://music.youtube.com/watch?v=abcdefghijk")
+        .unwrap();
+    model.player = Playback::restore(Queue::restore(vec![track], 0), 0);
+    let _start = model.player_action(Player::SelectQueued(0));
+    let _error = model.resolved(model.player.revision, Err("no direct stream".into()));
+    assert!(!model.player.in_browser());
+    assert_eq!(model.notice, Some((true, "no direct stream".into())));
+}
+
+#[tokio::test]
+async fn prefetch_and_auto_advance_skip_unavailable_streams_but_keep_their_local_copies() {
+    let (_temp, mut model, _) = playing();
+    model.player.queue.tracks[1].provider = "direct".into();
+    model.providers.apply_disabled(&["direct".into()].into());
+    let _next = model.prefetch();
+    assert!(model.player.ahead.lookup(&track(2)).is_some());
+    model.player.queue.tracks[1].local_path = Some("music/one.flac".into());
+    let _changed = model.prefetch();
+    assert!(model.player.ahead.lookup(&track(2)).is_none());
+    model.player.queue.tracks[1].local_path = None;
+    let _next = model.playback_event(PlaybackEvent::Ended);
+    assert_eq!(model.player.queue.index, 2);
+}
+
+#[tokio::test]
+async fn switching_the_source_of_a_playing_track_keeps_the_same_history_entry() {
+    let (_temp, mut model, _) = playing();
+    model.player.position = 5_000;
+    let _switch = model.player_action(Player::Switch(true));
+    assert!(model.player.recorded);
+    assert_eq!(model.player.position, 5_000);
+    let _next = model.player_action(Player::Key(MediaKey::Next));
+    assert!(!model.player.recorded);
+}
+
 #[tokio::test]
 async fn mute_restores_the_last_audible_gain_even_after_a_slider_change() {
     let (_temp, mut model, _) = playing();
@@ -85,6 +188,27 @@ async fn mute_restores_the_last_audible_gain_even_after_a_slider_change() {
     assert_eq!(model.config.volume, 0.12);
     let _ = model.player_action(Player::Key(MediaKey::Volume(f32::NAN)));
     assert_eq!(model.config.volume, 0.12);
+}
+
+#[tokio::test]
+async fn preferences_cancel_preloading_and_can_stop_after_the_current_track() {
+    use crate::app::preferences::Action;
+    let (_temp, mut model, _) = playing();
+    let _first = model.prefetch();
+    assert!(model.player.ahead.lookup(&track(1)).is_some());
+    let _ = model.preference(Action::PreloadNext(false));
+    assert!(model.player.ahead.lookup(&track(1)).is_none());
+    assert_eq!(model.prefetch().units(), 0);
+    let _ = model.preference(Action::AutoAdvance(false));
+    assert_eq!(model.preference(Action::PreloadNext(true)).units(), 0);
+    model.player.recorded = false;
+    let _ = model.preference(Action::RecordHistory(false));
+    let revision = model.native.revision();
+    assert_eq!(model.audio(revision, PlaybackEvent::Started(0)).units(), 0);
+    assert!(model.player.recorded);
+    let _ = model.audio(revision, PlaybackEvent::Ended);
+    assert_eq!(model.player.queue.index, 0);
+    assert!(!model.player.active);
 }
 
 #[tokio::test]

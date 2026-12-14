@@ -9,6 +9,10 @@ use std::time::Duration;
 use uikit::ThemeType;
 use uikit::window::frame;
 
+#[cfg(feature = "youtube")]
+#[path = "youtube_browser.rs"]
+mod youtube_browser;
+
 #[derive(Clone, Debug)]
 enum Step {
     App(Message),
@@ -25,6 +29,10 @@ struct Test {
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(feature = "youtube")]
+    if std::env::args_os().nth(2).is_some_and(|s| s == "youtube") {
+        return youtube_browser::run();
+    }
     let temp = tempfile::tempdir()?;
     let root = temp.path().to_owned();
     theme::save(&root, ThemeType::Dark)?;
@@ -79,6 +87,8 @@ impl Test {
                 if ready && self.stage == 0 {
                     self.stage = 1;
                     self.fixtures();
+                    Task::batch([task, settle()])
+                } else if ready && matches!(self.stage, 18 | 20..=23) {
                     Task::batch([task, settle()])
                 } else {
                     task
@@ -165,7 +175,7 @@ impl Test {
         );
         // Only the explicit mini-player switch requests a native window resize.
         if (matches!(self.stage, 5 | 11) && size.width >= 700.0)
-            || (self.stage == 6 && size.width < 900.0)
+            || (matches!(self.stage, 6 | 17) && size.width < 900.0)
         {
             return settle();
         }
@@ -192,8 +202,17 @@ impl Test {
                 let _ = self.app.update(Message::Player(Player::Mute));
                 Message::Mini
             }
-            6 | 11 => Message::Fullscreen,
-            7 => Message::Screen(Action::Panel(Panel::Queue)),
+            6 | 11 => {
+                if self.stage == 6 {
+                    self.app.model.as_mut().unwrap().notice =
+                        Some((true, "Видео недоступно. Звук продолжает играть.".into()));
+                }
+                Message::Fullscreen
+            }
+            7 => {
+                self.app.model.as_mut().unwrap().notice = None;
+                Message::Screen(Action::Panel(Panel::Queue))
+            }
             8 | 14 => {
                 let model = self.app.model.as_mut().unwrap();
                 let visible = model.fullscreen.visible_tracks(&model.player.queue);
@@ -223,7 +242,37 @@ impl Test {
                 let queue = self.advance(Message::Screen(Action::Panel(Panel::Queue)));
                 return Task::batch([open, queue]);
             }
-            16 => {
+            16 => Message::Mini,
+            17 => Message::Navigate(Page::Queue),
+            18 => Message::Library(Library::ChoosePlaylist(1)),
+            19 => {
+                let model = self.app.model.as_mut().unwrap();
+                assert!(matches!(model.dialog, Some(Dialog::Add(_))));
+                assert!(model.catalog.playlists.is_empty());
+                let _ = model.update(Message::Input(Field::Playlist, "Своё".into()));
+                Message::Library(Library::Create)
+            }
+            20 => {
+                let model = self.app.model.as_ref().unwrap();
+                assert!(matches!(model.catalog.page, Page::Playlist(..)));
+                assert_eq!(model.rows().len(), 1);
+                assert_eq!(model.rows()[0].id, model.player.queue.tracks[1].id);
+                assert!(model.downloads.is_empty());
+                Message::Navigate(Page::Favorites)
+            }
+            21 => {
+                assert_eq!(self.app.model.as_ref().unwrap().rows().len(), 1);
+                Message::Navigate(Page::Library)
+            }
+            22 => {
+                let model = self.app.model.as_ref().unwrap();
+                assert_eq!(model.catalog.playlists.len(), 1);
+                assert!(model.rows().is_empty());
+                Message::Navigate(Page::Queue)
+            }
+            23 => Message::Player(Player::Clear),
+            24 => {
+                assert!(self.app.model.as_ref().unwrap().rows().is_empty());
                 // Rapid switches followed by close must persist the last selection.
                 return Task::batch([
                     self.app.update(Message::NextTheme),
@@ -241,6 +290,16 @@ impl Test {
     fn advance(&mut self, message: Message) -> Task<Step> {
         self.stage += 1;
         let task = self.app.update(message).map(Step::App);
+        if matches!(self.stage, 18 | 20..=23) {
+            return task;
+        }
+        if matches!(self.stage, 4 | 19) {
+            // Wait for the UI-kit modal's 480 ms entrance before capturing its content.
+            let shown = Task::perform(tokio::time::sleep(Duration::from_millis(650)), |_| {
+                Step::Capture
+            });
+            return Task::batch([task, shown]);
+        }
         Task::batch([task, settle()])
     }
 }

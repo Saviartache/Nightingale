@@ -51,14 +51,13 @@ impl Model {
                 Ok(vec![catalog::lookup(&db, &providers, track).await?])
             });
         }
-        self.importing += 1;
+        self.notify(Ok("Получаем сведения о треке…".into()));
         Task::perform(
-            async move {
-                let track = catalog::lookup(&db, &providers, track).await?;
-                save_if_missing(&db, &providers, &track).await?;
-                Ok("Добавлено в медиатеку".into())
+            async move { catalog::lookup(&db, &providers, track).await },
+            |result| match result {
+                Ok(track) => Message::Dialog(Some(Dialog::Add(Box::new(track)))),
+                Err(error) => Message::Notice(Err(error)),
             },
-            Message::Imported,
         )
     }
 }

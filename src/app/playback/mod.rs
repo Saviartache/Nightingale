@@ -1,6 +1,9 @@
 mod events;
 mod prefetch;
+mod queue;
 mod sources;
+#[cfg(feature = "youtube")]
+mod web;
 
 #[cfg(test)]
 #[path = "../../../tests/app/playback.rs"]
@@ -22,6 +25,8 @@ pub(super) struct Playback {
     pub(super) playing: bool,
     pub(super) streaming: bool,
     pub(super) media: Option<MediaSession>,
+    #[cfg(feature = "youtube")]
+    web: Option<web::Bridge>,
     request: Option<iced::task::Handle>,
     revision: u64,
     recorded: bool,
@@ -32,6 +37,13 @@ pub(super) struct Playback {
 }
 
 impl Playback {
+    pub(super) fn in_browser(&self) -> bool {
+        #[cfg(feature = "youtube")]
+        return self.web.is_some();
+        #[cfg(not(feature = "youtube"))]
+        false
+    }
+
     pub(super) fn starting(&self) -> bool {
         self.request.is_some()
     }
@@ -76,28 +88,16 @@ impl Model {
                     return self.start(0, false, self.player.queue.shuffle);
                 }
             }
-            Player::Append(i) => {
-                if let Some(track) = self.rows().get(i).cloned() {
-                    self.player.queue.push(track);
-                    if self.player.queue.tracks.len() == 1 {
-                        self.player.reset_position();
-                    }
-                    self.notify(Ok("Добавлено в очередь".into()));
-                    return Task::batch([self.save(true), self.load_art(), self.prefetch()]);
-                }
+            Player::Append(i) => return self.enqueue_track(i, false),
+            Player::Next(i) => return self.enqueue_track(i, true),
+            Player::Clear => return self.clear_queue(),
+            Player::Remove(i) => return self.remove_queued(i),
+            Player::Switch(online) => {
+                let recorded = self.player.active && self.player.recorded;
+                let task = self.start(self.player.position, online, false);
+                self.player.recorded = recorded;
+                return task;
             }
-            Player::Remove(i) => {
-                let current = i == self.player.queue.index;
-                if current {
-                    self.stop();
-                }
-                self.player.queue.remove(i);
-                if current {
-                    self.player.reset_position();
-                }
-                return Task::batch([self.save(true), self.load_art(), self.prefetch()]);
-            }
-            Player::Switch(online) => return self.start(self.player.position, online, false),
             Player::Repeat => {
                 self.player.queue.cycle_repeat();
                 return self.prefetch();
@@ -122,12 +122,7 @@ impl Model {
         let player = &mut self.player;
         let command = match key {
             Next | Previous => {
-                let changed = if key == Next {
-                    player.queue.advance(false)
-                } else {
-                    player.queue.previous()
-                };
-                if changed {
+                if self.step_queue(key == Next, false) {
                     return self.start(0, false, false);
                 }
                 return Task::none();
@@ -143,7 +138,7 @@ impl Model {
                 }
                 player.queue.toggle_shuffle();
                 self.publish();
-                return Task::batch([self.save(true), self.prefetch()]);
+                return Task::batch([self.save(true), self.prefetch(), self.follow_queue()]);
             }
             Volume(gain) if gain.is_finite() => {
                 if gain > 0.0 {
@@ -184,8 +179,11 @@ impl Model {
             }
             _ => return Task::none(),
         };
-        if let Err(error) = self.native.control(command) {
-            self.notify(Err(error));
+        if let Err(error) = self.control(command) {
+            if self.player.in_browser() {
+                self.stop();
+            }
+            return self.error(error);
         }
         self.publish();
         match command {
@@ -202,6 +200,14 @@ impl Model {
         }
     }
 
+    fn control(&self, command: Control) -> Result<(), String> {
+        #[cfg(feature = "youtube")]
+        if let Some(web) = &self.player.web {
+            return web.player.control(command);
+        }
+        self.native.control(command)
+    }
+
     pub(super) fn stop(&mut self) {
         self.cancel_prefetch();
         self.interrupt();
@@ -210,6 +216,10 @@ impl Model {
 
     fn interrupt(&mut self) {
         self.player.revision = self.player.revision.wrapping_add(1);
+        #[cfg(feature = "youtube")]
+        if self.player.web.take().is_some() {
+            self.player.active = false;
+        }
         if self.player.active
             && let Err(error) = self.native.control(Control::Stop)
         {
@@ -227,13 +237,28 @@ impl Model {
         let Some(track) = self.player.queue.current().cloned() else {
             return Task::none();
         };
+        #[cfg(feature = "youtube")]
+        let reuse = if self.can_embed(&track) && (online || track.local_path.is_none()) {
+            self.player.web.take()
+        } else {
+            None
+        };
+        #[cfg(feature = "youtube")]
+        if reuse.is_some() {
+            self.player.active = false;
+        }
         self.interrupt();
         self.player.position = position;
         self.player.duration = track.duration_ms;
         self.player.recorded = false;
         self.player.checkpoint = position;
+        #[cfg(feature = "youtube")]
+        if let Some(bridge) = reuse {
+            let task = self.play_web(&track, Some(bridge));
+            return Task::batch([self.save(rewrite), self.follow_queue(), task]);
+        }
         let task = self.open(track, online);
-        Task::batch([self.save(rewrite), self.load_art(), task])
+        Task::batch([self.save(rewrite), self.follow_queue(), task])
     }
 
     pub(super) fn publish(&mut self) {

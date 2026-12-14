@@ -26,6 +26,8 @@ impl MusicProvider for Service {
 
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
+            account: true,
+            favorites: true,
             recommendations: true,
             playlists: true,
             search: true,
@@ -36,6 +38,14 @@ impl MusicProvider for Service {
 
     fn recommendations(&self) -> Call<'_, Vec<Track>> {
         Box::pin(async { Ok(vec![self.track("featured")]) })
+    }
+
+    fn favorites(&self) -> Call<'_, Vec<Track>> {
+        Box::pin(async { Ok(vec![self.track("liked")]) })
+    }
+
+    fn playlists(&self) -> Call<'_, Vec<(String, String)>> {
+        Box::pin(async { Ok(vec![("account-id".into(), "Online".into())]) })
     }
 
     fn playlist(&self, id: String) -> Call<'_, Vec<Track>> {
@@ -55,6 +65,23 @@ impl MusicProvider for Service {
 }
 
 #[tokio::test]
+async fn browsing_account_music_keeps_personal_playlists_and_favorites_empty() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let db = Database::open(&storage).unwrap();
+    let mut plugins = ProviderRegistry::default();
+    plugins.register(Service("test")).unwrap();
+    let load = |page| fetch(db.clone(), plugins.clone(), page, 0);
+    let lists = load(Page::AccountLists("test")).await.unwrap();
+    assert_eq!(lists.online_lists, [("account-id".into(), "Online".into())]);
+    assert!(lists.playlists.is_empty());
+    let likes = load(Page::AccountLikes("test")).await.unwrap();
+    assert_eq!(likes.tracks, [Service("test").track("liked")]);
+    assert!(load(Page::Library).await.unwrap().playlists.is_empty());
+    assert!(load(Page::Favorites).await.unwrap().tracks.is_empty());
+}
+
+#[tokio::test]
 async fn catalog_routes_by_service_id_and_preserves_playlist_repeats() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();
@@ -69,7 +96,7 @@ async fn catalog_routes_by_service_id_and_preserves_playlist_repeats() {
     let results = fetch(db.clone(), plugins.clone(), page, 0).await.unwrap();
     let entry = Service("first").track("list");
     assert_eq!(results.tracks, [entry.clone(), entry]);
-    let songs = remote(db.clone(), plugins.clone(), "song".into())
+    let songs = remote(db.clone(), plugins.clone(), "song".into(), 0)
         .await
         .unwrap();
     assert_eq!(
@@ -80,7 +107,7 @@ async fn catalog_routes_by_service_id_and_preserves_playlist_repeats() {
         ]
     );
     let url = "https://unknown.example/track?key=private".into();
-    assert!(remote(db, plugins, url).await.unwrap().is_empty());
+    assert!(remote(db, plugins, url, 0).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -103,7 +130,7 @@ async fn disabled_provider_is_filtered_from_saved_and_remote_search() {
         .await
         .unwrap();
     assert!(result.tracks.is_empty());
-    let songs = remote(db.clone(), plugins.clone(), "song".into())
+    let songs = remote(db.clone(), plugins.clone(), "song".into(), 0)
         .await
         .unwrap();
     assert_eq!(songs, [Service("second").track("song")]);
@@ -112,7 +139,7 @@ async fn disabled_provider_is_filtered_from_saved_and_remote_search() {
 }
 
 #[tokio::test]
-async fn hidden_tracks_do_not_consume_library_or_search_pages() {
+async fn hidden_tracks_do_not_consume_home_or_search_pages() {
     use crate::plugins::providers::LocalLibraryProvider;
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();
@@ -136,7 +163,13 @@ async fn hidden_tracks_do_not_consume_library_or_search_pages() {
     tracks.extend((0..201).map(|i| Service("off").track(&format!("song a{i:03}"))));
     db.import_playlist("songs".into(), tracks).await.unwrap();
 
-    for page in [Page::Library, Page::Search("song".into())] {
+    let lists = fetch(db.clone(), plugins.clone(), Page::Library, 0)
+        .await
+        .unwrap();
+    assert!(lists.tracks.is_empty());
+    assert_eq!(lists.playlists.len(), 1);
+    assert_eq!(lists.playlists[0].1, "songs");
+    for page in [Page::Home, Page::Search("song".into())] {
         let first = fetch(db.clone(), plugins.clone(), page.clone(), 0)
             .await
             .unwrap();

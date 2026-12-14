@@ -1,4 +1,5 @@
 use super::*;
+use crate::platform::MediaKey;
 use crate::plugins::providers::DirectProvider;
 
 fn player() -> (tempfile::TempDir, App) {
@@ -78,6 +79,23 @@ async fn queue_panel_is_virtual_and_selects_from_playback_without_replacing_the_
     assert!(model.fullscreen.range(200).contains(&198));
     let _ = app.update(Message::Escape);
     assert!(!app.model.as_ref().unwrap().fullscreen.open());
+}
+
+#[tokio::test]
+async fn queue_panel_centers_the_playback_rank_and_loads_covers_in_shuffle_order() {
+    let (_temp, mut app) = player();
+    let queue = &mut app.model.as_mut().unwrap().player.queue;
+    assert!(queue.restore_order((0..200).rev().collect()));
+    let _ = app.update(Message::Fullscreen);
+    let _ = app.update(Message::Screen(Action::Panel(Panel::Queue)));
+    let model = app.model.as_ref().unwrap();
+    let queue = &model.player.queue;
+    let visible = model.fullscreen.visible_tracks(queue);
+    assert_eq!(visible.len(), INITIAL_ROWS + 3);
+    assert_eq!(visible.last().unwrap().id, queue.current().unwrap().id);
+    let _ = app.update(Message::Player(Player::Key(MediaKey::Shuffle(false))));
+    let model = app.model.as_ref().unwrap();
+    assert!(model.fullscreen.range(200).contains(&0));
 }
 
 #[tokio::test]

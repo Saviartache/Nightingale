@@ -42,6 +42,7 @@ pub(super) struct Screen {
     pub(super) lines: Option<Lines>,
     pub(super) follow: bool,
     lyrics: Option<iced::task::Handle>,
+    queue_rank: usize,
     first: usize,
     visible: usize,
     #[cfg(feature = "youtube")]
@@ -68,12 +69,16 @@ impl Screen {
         first.saturating_sub(3)..(first + self.visible + 3).min(len)
     }
 
-    pub(super) fn visible_tracks<'a>(&self, queue: &'a Queue) -> &'a [Track] {
-        if self.panel == Panel::Queue {
-            &queue.tracks[self.range(queue.tracks.len())]
+    pub(super) fn visible_tracks<'a>(
+        &self,
+        queue: &'a Queue,
+    ) -> impl ExactSizeIterator<Item = &'a Track> + use<'a> {
+        let visible = if self.panel == Panel::Queue {
+            self.range(queue.tracks.len())
         } else {
-            &[]
-        }
+            0..0
+        };
+        visible.map(|rank| &queue.tracks[queue.slot(rank).unwrap_or(rank)])
     }
 }
 
@@ -142,7 +147,8 @@ impl Model {
         let screen = &mut self.fullscreen;
         match screen.panel {
             Panel::Queue => {
-                screen.first = self.player.queue.index.saturating_sub(2);
+                screen.queue_rank = self.player.queue.rank();
+                screen.first = screen.queue_rank.saturating_sub(2);
                 let offset = AbsoluteOffset {
                     x: 0.0,
                     y: screen.first as f32 * QUEUE_ROW,
@@ -187,6 +193,11 @@ impl Model {
             if video {
                 return Task::batch([self.load_panel(), self.toggle_video()]);
             }
+            return self.load_panel();
+        }
+        if self.fullscreen.panel == Panel::Queue
+            && self.fullscreen.queue_rank != self.player.queue.rank()
+        {
             return self.load_panel();
         }
         #[cfg(feature = "youtube")]

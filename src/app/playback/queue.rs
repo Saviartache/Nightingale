@@ -1,0 +1,92 @@
+use super::*;
+use crate::core::queue::Repeat;
+
+pub(super) fn available(providers: &ProviderRegistry) -> impl Fn(&Track) -> bool + '_ {
+    |track| track.local_path.is_some() || providers.can_stream(track)
+}
+
+pub(super) fn upcoming<'a>(queue: &'a Queue, providers: &ProviderRegistry) -> Option<&'a Track> {
+    queue.upcoming_where(true, available(providers))
+}
+
+impl Model {
+    pub(super) fn step_queue(&mut self, forward: bool, ended: bool) -> bool {
+        self.player
+            .queue
+            .step_where(forward, ended, available(&self.providers))
+    }
+
+    pub(super) fn enqueue_track(&mut self, index: usize, next: bool) -> Task<Message> {
+        let Some(track) = self.rows().get(index).cloned() else {
+            return Task::none();
+        };
+        if next {
+            self.player.queue.insert_next(track);
+        } else {
+            self.player.queue.push(track);
+        }
+        if self.player.queue.tracks.len() == 1 {
+            self.player.reset_position();
+        }
+        let message = if next {
+            "Трек будет следующим"
+        } else {
+            "Добавлено в конец очереди"
+        };
+        self.notify(Ok(message.into()));
+        Task::batch([self.save(true), self.load_art(), self.prefetch()])
+    }
+
+    pub(super) fn clear_queue(&mut self) -> Task<Message> {
+        self.stop();
+        self.player.queue.clear();
+        self.player.reset_position();
+        if self.catalog.page == Page::Queue {
+            self.catalog.first = 0;
+        }
+        self.notice = None;
+        Task::batch([self.save(true), self.load_art()])
+    }
+
+    pub(super) fn remove_queued(&mut self, index: usize) -> Task<Message> {
+        let queue = &self.player.queue;
+        if index >= queue.tracks.len() {
+            return Task::none();
+        }
+        if queue.tracks.len() == 1 {
+            return self.clear_queue();
+        }
+        let current = index == queue.index;
+        let last = queue.rank() + 1 == queue.tracks.len();
+        let wrap = last && queue.repeat == Repeat::All;
+        let resume = (self.player.playing || self.player.starting()) && (!last || wrap);
+        if current {
+            self.stop();
+        }
+        self.player.queue.remove(index);
+        if current {
+            let playable = !wrap
+                && self
+                    .player
+                    .queue
+                    .current()
+                    .is_some_and(available(&self.providers));
+            self.player.reset_position();
+            if resume && (playable || self.step_queue(true, false)) {
+                return self.start(0, false, true);
+            }
+            if wrap && !resume && self.step_queue(true, false) {
+                self.player.reset_position();
+            }
+        }
+        Task::batch([self.save(true), self.load_art(), self.prefetch()])
+    }
+
+    pub(super) fn follow_queue(&mut self) -> Task<Message> {
+        if self.catalog.page == Page::Queue && !self.fullscreen.open() {
+            self.catalog.first = self.player.queue.rank().saturating_sub(2);
+            return Task::batch([self.scroll_catalog(), self.load_art()]);
+        }
+        self.load_art()
+    }
+}

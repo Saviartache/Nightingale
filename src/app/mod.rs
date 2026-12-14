@@ -1,3 +1,4 @@
+mod account;
 mod appearance;
 mod artwork;
 mod bootstrap;
@@ -63,6 +64,8 @@ struct Catalog {
     page: Page,
     tracks: Vec<Track>,
     playlists: Vec<(i64, String)>,
+    online_lists: Vec<(String, String)>,
+    remote_offset: Option<usize>,
     query: String,
     generation: u64,
     request: Option<iced::task::Handle>,
@@ -79,6 +82,8 @@ pub(crate) struct Model {
     client: reqwest::Client,
     filters: Filters,
     config: Config,
+    preferences: preferences::State,
+    account: account::Session,
     native: NativePlaybackEngine,
     manager: DownloadManager,
     downloads: BTreeMap<String, Progress>,

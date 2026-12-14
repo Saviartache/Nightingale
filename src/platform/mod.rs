@@ -1,3 +1,4 @@
+pub(crate) mod autostart;
 pub(crate) mod desktop;
 #[cfg(windows)]
 pub(crate) mod taskbar;

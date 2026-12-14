@@ -2,6 +2,8 @@ use crate::core::Track;
 use crate::downloads::Download;
 use crate::plugins::providers::ProviderRegistry;
 
+pub(super) const MAX_TRACKS: usize = 512;
+
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Quality {
     format: String,
@@ -33,8 +35,8 @@ impl Selection {
         providers: ProviderRegistry,
         tracks: Vec<Track>,
     ) -> Result<Self, String> {
-        if tracks.is_empty() || tracks.len() > 512 {
-            return Err("Выберите от 1 до 512 треков".into());
+        if tracks.is_empty() || tracks.len() > MAX_TRACKS {
+            return Err(format!("Выберите от 1 до {MAX_TRACKS} треков"));
         }
         let group = tracks.len() > 1;
         let mut items = Vec::with_capacity(tracks.len());

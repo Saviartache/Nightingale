@@ -14,6 +14,9 @@ pub(super) struct Saving {
 
 impl Model {
     pub(super) fn save(&mut self, rewrite: bool) -> Task<Message> {
+        if !self.config.restore_queue {
+            return Task::none();
+        }
         self.saving.rewrite |= rewrite;
         if self.saving.running {
             self.saving.pending = true;
@@ -46,7 +49,7 @@ impl Model {
             self.saving.rewrite = true;
             self.notify(Err(error));
         }
-        if std::mem::take(&mut self.saving.pending) {
+        if std::mem::take(&mut self.saving.pending) && self.config.restore_queue {
             return self.save(false);
         }
         self.finish()
@@ -89,7 +92,11 @@ impl Model {
         let config = self.config.clone();
         let db = self.db.clone();
         let restore = self.saving.restore;
-        let snapshot = queue.snapshot(|t| self.providers.bookmark(t));
+        let snapshot = if config.restore_queue {
+            queue.snapshot(|t| self.providers.bookmark(t))
+        } else {
+            Queue::default()
+        };
         let position = self.player.position;
         Task::perform(
             async move {

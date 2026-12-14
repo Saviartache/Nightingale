@@ -100,13 +100,15 @@ impl Model {
     pub(in crate::app) fn prefetch(&mut self) -> Task<Message> {
         let player = &mut self.player;
         let left = player.duration.saturating_sub(player.position);
-        let next = player.queue.upcoming(true).filter(|track| {
-            player.active
+        let next = queue::upcoming(&player.queue, &self.providers).filter(|track| {
+            self.config.auto_advance
+                && self.config.preload_next
+                && player.active
                 && player.playing
                 && player.recorded
+                && !(player.in_browser() && track.provider == "youtube")
                 && left <= RESOLVE_MS
                 && track.local_path.is_none()
-                && self.providers.can_stream(track)
         });
         let Some(next) = next else {
             if player.ahead.target.is_some() {
@@ -157,7 +159,7 @@ impl Model {
             return Task::none();
         }
         if let Ok(source) = &result
-            && let Some(next) = player.queue.upcoming(true)
+            && let Some(next) = queue::upcoming(&player.queue, &self.providers)
             && ahead.matches(next)
             && next.local_path.is_none()
             && player.sources.remember(next, source)
@@ -176,7 +178,10 @@ impl Model {
         }
         ahead.task = None;
         ahead.phase = Phase::Done;
-        if !success && let Some(next) = player.queue.upcoming(true).filter(|t| ahead.matches(t)) {
+        if !success
+            && let Some(next) = queue::upcoming(&player.queue, &self.providers)
+            && ahead.matches(next)
+        {
             player.sources.forget(next);
         }
     }

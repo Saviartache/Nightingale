@@ -35,8 +35,13 @@ impl App {
         match message {
             Message::Boot(result) => match result.and_then(Bootstrap::start) {
                 Ok((model, tasks)) => {
+                    let mini = model.config.start_mini;
                     self.model = Some(Box::new(model));
-                    tasks
+                    if mini && !self.window.mini {
+                        Task::batch([tasks, self.window.toggle_mini()])
+                    } else {
+                        tasks
+                    }
                 }
                 Err(error) => {
                     self.failure = Some(error);
@@ -53,7 +58,15 @@ impl App {
                         .inspect_err(|_| eprintln!(r#"{{"event":"tray_unavailable"}}"#))
                         .ok();
                 }
-                self.window.update(action)
+                let task = self.window.update(action);
+                if matches!(action, chrome::Action::Open(..))
+                    && !self.window.mini
+                    && self.model.as_ref().is_some_and(|m| m.config.start_mini)
+                {
+                    Task::batch([task, self.window.toggle_mini()])
+                } else {
+                    task
+                }
             }
             #[cfg(windows)]
             Message::TaskbarTheme(light) => {
@@ -127,15 +140,21 @@ impl Model {
             M::Fullscreen => return self.toggle_fullscreen(),
             M::Escape | M::Mini if self.fullscreen.open() => return self.toggle_fullscreen(),
             M::Navigate(page) => return self.navigate(page),
+            M::Account(action) => return self.account_action(action),
             M::Find => {
                 let query = self.catalog.query.trim();
                 if query.is_empty() {
-                    return self.navigate(Page::Library);
+                    return self.navigate(Page::Home);
                 }
                 return self.navigate(Page::Search(query.to_owned()));
             }
             M::More if self.catalog.more && self.catalog.request.is_none() => {
                 return self.load(true);
+            }
+            M::MoreRemote if self.catalog.request.is_none() => {
+                if let Some(offset) = self.catalog.remote_offset {
+                    return self.search_remote(offset);
+                }
             }
             M::Scroll(first, visible) => {
                 if (first, visible) != (self.catalog.first, self.catalog.visible) {
@@ -145,7 +164,9 @@ impl Model {
                 }
             }
             M::Loaded(ticket, result) => return self.loaded(ticket, result),
-            M::Remote(ticket, result) => return self.remote_loaded(ticket, result),
+            M::Remote(ticket, offset, result) => return self.remote_loaded(ticket, offset, result),
+            M::Recorded(Ok(())) if self.catalog.page == Page::History => return self.load(false),
+            M::Recorded(Err(error)) => self.notify(Err(error)),
             M::Art(event) => return self.artwork_loaded(event),
             M::Screen(action) => return self.screen_action(action),
             M::Library(action) => return self.library_action(action),
@@ -171,11 +192,19 @@ impl Model {
                 if self.saving.closing {
                     return self.finish();
                 }
-                return self.navigate(Page::Library);
+                return self.navigate(Page::Home);
             }
             M::Updated(result) => {
                 self.notify(result);
                 return self.load(false);
+            }
+            M::PlaylistAdded(id, result) => {
+                self.notify(result);
+                if matches!(self.catalog.page, Page::Favorites | Page::Home)
+                    || matches!(self.catalog.page, Page::Playlist(open, _) if open == id)
+                {
+                    return self.load(false);
+                }
             }
             M::Changed(Ok(track)) => return self.changed(*track),
             M::Removed(id, result) => return self.removed(id, result),
@@ -185,6 +214,10 @@ impl Model {
             M::Prepared(ticket, result) => return self.prepared(ticket, result),
             M::Buffered(ticket, success) => self.buffered(ticket, success),
             M::Audio(revision, event) => return self.audio(revision, event),
+            #[cfg(feature = "youtube")]
+            M::Web(session, generation, event) => {
+                return self.web_event(session, generation, event);
+            }
             M::Transfer(action) => return self.transfer(action),
             M::Download(event) => return self.download_event(*event),
             M::Notice(result) => self.notify(result),
@@ -199,13 +232,7 @@ impl Model {
                 self.notice = None;
                 self.dialog = None;
             }
-            M::Dialog(dialog) => {
-                if matches!(dialog, Some(Dialog::CopyPlaylist | Dialog::Playlist)) {
-                    self.playlist_name.clear();
-                }
-                self.notice = None;
-                self.dialog = dialog;
-            }
+            M::Dialog(dialog) => return self.show_dialog(dialog),
             M::Input(field, text) => self.input(field, text),
             M::Saved(result) => return self.saved(result),
             M::Close => return self.close(false),
@@ -242,6 +269,7 @@ impl Model {
 
     fn settings(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Preference(action) => return self.preference(action),
             Message::Provider(id, enabled) => return self.set_provider(id, enabled),
             Message::Sidebar(id, visible) => self.set_sidebar(id, visible),
             Message::ResetSidebar => self.config.hidden_sidebar.clear(),

@@ -15,6 +15,8 @@ pub enum Page {
     Downloads,
     Queue,
     Service(&'static str),
+    AccountLikes(&'static str),
+    AccountLists(&'static str),
     Settings,
     History,
     Search(String),
@@ -27,13 +29,14 @@ pub enum Page {
 #[derive(Clone)]
 pub enum Dialog {
     Playlist,
+    Add(Box<Track>),
     CopyPlaylist,
     Details(Box<Track>),
     Remove(Box<Track>),
     DeletePlaylist(i64),
     Restore,
     Link,
-    Quality(Arc<super::quality::Selection>),
+    Quality(Arc<super::quality::Selection>, Option<usize>),
 }
 
 #[derive(Clone, Copy)]
@@ -52,6 +55,8 @@ pub enum Library {
     Attach,
     Import(Vec<PathBuf>),
     Favorite(usize),
+    ChoosePlaylist(usize),
+    Original,
     Create,
     CopyPlaylist,
     Delete(i64),
@@ -70,6 +75,8 @@ pub enum Player {
     Play(usize),
     SelectQueued(usize),
     Append(usize),
+    Next(usize),
+    Clear,
     Remove(usize),
     Switch(bool),
     Key(MediaKey),
@@ -79,6 +86,7 @@ pub enum Player {
 
 #[derive(Clone)]
 pub enum Transfer {
+    Automatic(Arc<super::quality::Selection>),
     Queue(Option<usize>),
     Confirm(Option<usize>),
     Pause(String),
@@ -105,16 +113,21 @@ pub enum Message {
     ThemeSaved(uikit::ThemeType, bool),
     Navigate(Page),
     More,
+    MoreRemote,
     Find,
     Scroll(usize, usize),
     Loaded(u64, Result<Results, String>),
-    Remote(u64, Result<Vec<Track>, String>),
+    Remote(u64, usize, Result<Vec<Track>, String>),
+    Recorded(Result<(), String>),
+    Account(super::account::Action),
+    Preference(super::preferences::Action),
     Art(super::artwork::Event),
     Input(Field, String),
     Dialog(Option<Dialog>),
     Details(usize),
     Library(Library),
     Updated(Result<String, String>),
+    PlaylistAdded(i64, Result<String, String>),
     Imported(Result<String, String>),
     Attached(Result<Option<Box<Track>>, String>),
     Changed(Result<Box<Track>, String>),
@@ -124,6 +137,8 @@ pub enum Message {
     Prepared(u64, Result<PlaybackSource, String>),
     Buffered(u64, bool),
     Audio(u64, PlaybackEvent),
+    #[cfg(feature = "youtube")]
+    Web(u64, u64, crate::plugins::providers::embed::Event),
     Transfer(Transfer),
     Download(Box<DownloadEvent>),
     Block(bool),

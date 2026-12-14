@@ -108,15 +108,13 @@ impl Artwork {
     fn visible<'a>(&mut self, model: &'a Model, current: Option<&str>) -> Vec<&'a Track> {
         let queue = &model.player.queue;
         let mut visible = HashSet::new();
-        let rows = if model.fullscreen.open() {
-            model.fullscreen.visible_tracks(queue)
-        } else {
-            &model.rows()[model.range()]
-        };
+        let expanded = model.fullscreen.open();
+        let rows = if expanded { 0..0 } else { model.range() };
         let tracks: Vec<_> = queue
             .current()
             .into_iter()
-            .chain(rows)
+            .chain(model.fullscreen.visible_tracks(queue))
+            .chain(rows.map(|rank| &model.rows()[model.row_slot(rank)]))
             .filter(|track| visible.insert(key(track)))
             .collect();
         self.pending.retain(|name, job| {
@@ -176,6 +174,9 @@ impl Artwork {
 
 impl Model {
     pub(super) fn load_art(&mut self) -> Task<Message> {
+        if !self.config.show_artwork {
+            return Task::none();
+        }
         let mut artwork = std::mem::take(&mut self.artwork);
         let task = artwork.schedule(self);
         self.artwork = artwork;

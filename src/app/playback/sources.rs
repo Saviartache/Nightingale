@@ -131,7 +131,13 @@ impl Model {
                 }
                 self.play(source)
             }
-            Err(error) => self.error(error),
+            Err(error) => {
+                #[cfg(feature = "youtube")]
+                if let Some(track) = self.player.queue.current().filter(|t| self.can_embed(t)) {
+                    return self.play_web(&track.clone(), None);
+                }
+                self.error(error)
+            }
         }
     }
 

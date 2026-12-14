@@ -2,9 +2,13 @@ use super::*;
 
 impl Model {
     pub(in crate::app) fn audio(&mut self, revision: u64, event: PlaybackEvent) -> Task<Message> {
-        if !self.player.active || self.native.revision() != revision {
+        if !self.player.active || self.player.in_browser() || self.native.revision() != revision {
             return Task::none();
         }
+        self.playback_event(event)
+    }
+
+    pub(super) fn playback_event(&mut self, event: PlaybackEvent) -> Task<Message> {
         match event {
             PlaybackEvent::Position(ms) => {
                 let previous = std::mem::replace(&mut self.player.position, ms);
@@ -24,7 +28,7 @@ impl Model {
             }
             PlaybackEvent::Failed(error) => self.failed(error),
             PlaybackEvent::Ended => {
-                if self.player.playing && self.player.queue.advance(true) {
+                if self.config.auto_advance && self.player.playing && self.step_queue(true, true) {
                     // The worker has drained the previous source. Keep its device for handoff.
                     self.player.active = false;
                     return self.start(0, false, false);
@@ -45,6 +49,16 @@ impl Model {
                 self.cancel_prefetch();
                 return self.open(track, false);
             }
+            #[cfg(feature = "youtube")]
+            if self.player.playing
+                && self.player.streaming
+                && !self.player.in_browser()
+                && self.can_embed(track)
+            {
+                let track = track.clone();
+                self.interrupt();
+                return self.play_web(&track, None);
+            }
         }
         self.stop();
         self.error(error)
@@ -58,11 +72,14 @@ impl Model {
             return Task::none();
         };
         self.player.recorded = true;
+        if !self.config.record_history {
+            return Task::none();
+        }
         let db = self.db.clone();
         let track = self.providers.bookmark(track);
         Task::perform(
-            async move { db.record_playback(track).await.map(|_| String::new()) },
-            Message::Notice,
+            async move { db.record_playback(track).await },
+            Message::Recorded,
         )
     }
 }

@@ -5,6 +5,20 @@ use super::*;
 use crate::plugins::providers::LOCAL_LIBRARY;
 
 impl Model {
+    pub(super) fn show_dialog(&mut self, dialog: Option<Dialog>) -> Task<Message> {
+        let focus = match &dialog {
+            Some(Dialog::Playlist | Dialog::CopyPlaylist | Dialog::Add(_)) => {
+                self.playlist_name.clear();
+                Some("playlist-name")
+            }
+            Some(Dialog::Link) => Some("track-link"),
+            _ => None,
+        };
+        self.notice = None;
+        self.dialog = dialog;
+        focus.map_or_else(Task::none, iced::widget::operation::focus)
+    }
+
     pub(super) fn library_action(&mut self, action: Library) -> Task<Message> {
         match action {
             Library::Pick => Task::perform(import::pick(), |paths| {
@@ -14,6 +28,13 @@ impl Model {
             Library::Import(paths) => self.import_files(paths),
             Library::Link(download) => self.open_link(download),
             Library::Favorite(i) => self.toggle_favorite(i),
+            Library::ChoosePlaylist(i) => {
+                let Some(track) = self.rows().get(i).cloned() else {
+                    return Task::none();
+                };
+                self.show_dialog(Some(Dialog::Add(Box::new(track))))
+            }
+            Library::Original => self.open_original(),
             Library::Create => self.create_playlist(false),
             Library::CopyPlaylist => self.create_playlist(true),
             Library::Delete(id) => self.delete_playlist(id),
@@ -28,6 +49,21 @@ impl Model {
                 self.close(true)
             }
         }
+    }
+
+    fn open_original(&self) -> Task<Message> {
+        let Some(Dialog::Details(track)) = &self.dialog else {
+            return Task::none();
+        };
+        let providers = self.providers.clone();
+        let track = track.as_ref().clone();
+        Task::perform(
+            async move {
+                let provider = providers.get(&track.provider)?;
+                provider.open_original(track).await.map(|_| String::new())
+            },
+            Message::Notice,
+        )
     }
 
     fn backup(&self) -> Task<Message> {

@@ -1,6 +1,21 @@
 use super::*;
-use crate::downloads::{DownloadEvent, Status};
+use crate::downloads::{Download, DownloadEvent, Status};
+use std::collections::HashSet;
 use std::sync::Arc;
+
+#[cfg(test)]
+#[path = "../../tests/app/transfers.rs"]
+mod tests;
+
+fn resolved(result: Result<quality::Selection, String>, ask: bool) -> Message {
+    match result {
+        Ok(options) if !ask && options.len() == 1 => {
+            Message::Transfer(Transfer::Automatic(Arc::new(options)))
+        }
+        Ok(options) => Message::Dialog(Some(Dialog::Quality(Arc::new(options), None))),
+        Err(error) => Message::Notice(Err(error)),
+    }
+}
 
 impl Model {
     pub(super) fn choose_quality(
@@ -8,13 +23,11 @@ impl Model {
         tracks: impl Future<Output = Result<Vec<Track>, String>> + Send + 'static,
     ) -> Task<Message> {
         let providers = self.providers.clone();
+        let ask = self.config.ask_quality;
         self.notify(Ok("Проверяем доступные форматы…".into()));
         Task::perform(
             async move { quality::Selection::resolve(providers, tracks.await?).await },
-            |result| match result {
-                Ok(options) => Message::Dialog(Some(Dialog::Quality(Arc::new(options)))),
-                Err(error) => Message::Notice(Err(error)),
-            },
+            move |result| resolved(result, ask),
         )
     }
 
@@ -26,49 +39,68 @@ impl Model {
                 .is_ok_and(|p| p.capabilities().download)
     }
 
+    fn download_tracks(&self, index: Option<usize>) -> Vec<Track> {
+        let rows = self.rows();
+        if let Some(slot) = index {
+            return rows
+                .get(slot)
+                .filter(|track| self.can_download(track))
+                .into_iter()
+                .cloned()
+                .collect();
+        }
+        let mut seen = HashSet::new();
+        (0..rows.len())
+            .map(|rank| &rows[self.row_slot(rank)])
+            .filter(|track| self.can_download(track) && seen.insert(track.id.as_str()))
+            .take(quality::MAX_TRACKS + 1)
+            .cloned()
+            .collect()
+    }
+
     pub(super) fn transfer(&mut self, action: Transfer) -> Task<Message> {
         let result = match action {
             Transfer::Pause(id) => self.manager.pause(id),
             Transfer::Resume(id) => self.manager.resume(id),
             Transfer::Cancel(id) => self.manager.cancel(id),
             Transfer::Queue(index) => {
-                let tracks = self
-                    .rows()
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, t)| index.is_none_or(|j| j == *i) && self.can_download(t))
-                    .take(513)
-                    .map(|(_, t)| t.clone())
-                    .collect::<Vec<_>>();
+                let tracks = self.download_tracks(index);
                 return self.choose_quality(std::future::ready(Ok(tracks)));
             }
+            Transfer::Automatic(options) => {
+                if self.config.ask_quality || options.len() != 1 {
+                    return Task::done(Message::Dialog(Some(Dialog::Quality(options, None))));
+                }
+                options.batch(None).and_then(|jobs| self.enqueue(jobs))
+            }
             Transfer::Confirm(index) => {
-                let Some(Dialog::Quality(options)) = self.dialog.as_ref() else {
+                let Some(Dialog::Quality(options, _)) = &self.dialog else {
                     return Task::none();
                 };
-                let jobs = match options.batch(index) {
-                    Ok(jobs) => jobs,
-                    Err(error) => return self.error(error),
-                };
-                let count = jobs.len();
-                if jobs
-                    .iter()
-                    .any(|job| self.providers.is_disabled(&job.track.provider))
-                {
-                    return self.error("Для загрузки включите провайдер в настройках".into());
+                let result = options.batch(index).and_then(|jobs| self.enqueue(jobs));
+                if result.is_ok() {
+                    self.dialog = None;
                 }
-                if let Err(error) = self.manager.enqueue(jobs) {
-                    return self.error(error);
-                }
-                self.dialog = None;
-                self.notify(Ok(format!("Отправлено на загрузку · {count}")));
-                return Task::none();
+                result
             }
         };
         if let Err(error) = result {
             self.notify(Err(error));
         }
         Task::none()
+    }
+
+    fn enqueue(&mut self, jobs: Vec<Download>) -> Result<(), String> {
+        let count = jobs.len();
+        if jobs
+            .iter()
+            .any(|job| self.providers.is_disabled(&job.track.provider))
+        {
+            return Err("Для загрузки включите провайдер в настройках".into());
+        }
+        self.manager.enqueue(jobs)?;
+        self.notify(Ok(format!("Отправлено на загрузку · {count}")));
+        Ok(())
     }
 
     pub(super) fn download_event(&mut self, event: DownloadEvent) -> Task<Message> {
