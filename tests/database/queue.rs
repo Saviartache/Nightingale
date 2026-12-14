@@ -1,5 +1,4 @@
-use super::{Database, storage, track};
-use crate::core::queue::Queue;
+use super::{Database, Queue, storage, track};
 
 #[tokio::test]
 async fn playback_registers_new_tracks_and_preserves_edits_in_recent_history() {
@@ -26,7 +25,7 @@ async fn saved_shuffle_keeps_duplicate_slots_and_history_after_checkpoint_and_ba
     db.save_playback(list, 123).await.unwrap();
     db.checkpoint(0, 234).await.unwrap();
     db.backup().await.unwrap();
-    db.save_queue(Vec::new(), 0, 0).await.unwrap();
+    db.save_playback(Queue::default(), 0).await.unwrap();
     db.restore().await.unwrap();
     let (mut restored, position) = Database::open(&storage)
         .unwrap()
@@ -51,7 +50,9 @@ async fn saved_shuffle_keeps_duplicate_slots_and_history_after_checkpoint_and_ba
 async fn legacy_backup_migrates_in_isolation_and_keeps_saved_position() {
     let (_temp, storage) = storage();
     let db = Database::open(&storage).unwrap();
-    db.save_queue(vec![track(); 2], 1, 1234).await.unwrap();
+    db.save_playback(Queue::restore(vec![track(); 2], 1), 1234)
+        .await
+        .unwrap();
     db.backup().await.unwrap();
     let path = storage.resolve("backups/database.sqlite3").unwrap();
     {
@@ -62,7 +63,7 @@ async fn legacy_backup_migrates_in_isolation_and_keeps_saved_position() {
         )
         .unwrap();
     }
-    db.save_queue(Vec::new(), 0, 0).await.unwrap();
+    db.save_playback(Queue::default(), 0).await.unwrap();
     db.restore().await.unwrap();
     let (queue, ms) = db.playback(true).await.unwrap();
     assert!(queue.shuffle);
@@ -94,10 +95,29 @@ async fn invalid_queue_cannot_replace_the_live_library() {
             .unwrap()
             .execute_batch(corrupt)
             .unwrap();
-        db.save_queue(vec![track()], 0, 456).await.unwrap();
+        db.save_playback(Queue::restore(vec![track()], 0), 456)
+            .await
+            .unwrap();
         assert!(db.restore().await.is_err(), "{corrupt}");
-        assert_eq!(db.queue().await.unwrap(), (vec![track()], 0, 456));
+        let (queue, ms) = db.playback(false).await.unwrap();
+        assert_eq!((queue.tracks, queue.index, ms), (vec![track()], 0, 456));
     }
+}
+
+#[tokio::test]
+async fn invalid_playback_position_preserves_the_saved_queue() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let mut list = Queue::restore(vec![track(); 2], 1);
+    assert!(list.restore_order(vec![1, 0]));
+    db.save_playback(list, 42).await.unwrap();
+    let mut invalid = Queue::restore(vec![track()], 0);
+    invalid.index = 1;
+    assert!(db.save_playback(invalid, 0).await.is_err());
+    assert!(db.save_playback(Queue::default(), u64::MAX).await.is_err());
+    let (queue, ms) = db.playback(false).await.unwrap();
+    assert_eq!(queue.shuffle_order(), Some([1, 0].as_slice()));
+    assert_eq!((queue.tracks, queue.index, ms), (vec![track(); 2], 1, 42));
 }
 
 #[tokio::test]

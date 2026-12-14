@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use super::{Database, Track, storage};
+use super::{Database, Queue, Track, storage};
 
 const SIZE: usize = 10_000;
 
@@ -29,7 +29,9 @@ async fn profile_large_queue_and_fts() {
     let db = Database::open(&storage).unwrap();
     let tracks = (0..SIZE).map(generate).collect();
     let started = Instant::now();
-    db.save_queue(tracks, 0, 0).await.unwrap();
+    db.save_playback(Queue::restore(tracks, 0), 0)
+        .await
+        .unwrap();
     eprintln!(
         "Initial catalog and queue ({SIZE} rows) {:?}",
         started.elapsed()
@@ -53,6 +55,7 @@ async fn profile_large_queue_and_fts() {
         *elapsed = start.elapsed();
     }
     report("Queue checkpoint", times);
-    let (queue, index, ms) = db.queue().await.unwrap();
-    assert_eq!((queue.len(), index, ms), (SIZE, SIZE - 20, 19));
+    let (queue, ms) = db.playback(false).await.unwrap();
+    assert_eq!((queue.tracks.len(), queue.index, ms), (SIZE, SIZE - 20, 19));
+    assert_eq!(queue.current(), Some(&generate(SIZE - 20)));
 }

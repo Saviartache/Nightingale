@@ -4,6 +4,10 @@ mod media;
 #[cfg(feature = "desktop")]
 pub(crate) mod theme;
 
+#[cfg(test)]
+#[path = "../../tests/storage/layout.rs"]
+mod tests;
+
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -42,18 +46,6 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     result
 }
 
-const DIRECTORIES: [&str; 9] = [
-    "music",
-    "artwork",
-    "downloads",
-    "providers",
-    "filters",
-    "cache",
-    "backups",
-    "logs",
-    "temp",
-];
-
 #[derive(Clone, Debug)]
 pub struct Storage {
     pub root: PathBuf,
@@ -74,11 +66,16 @@ impl Storage {
             .create(&storage.root)
             .and_then(|_| reject_link(&storage.root))
             .map_err(|e| e.to_string())?;
-        for dir in DIRECTORIES {
+        #[cfg(feature = "catalog")]
+        for dir in ["music", "artwork", "downloads", "backups", "temp"] {
             builder
                 .create(storage.resolve(dir)?)
                 .map_err(|e| e.to_string())?;
         }
+        #[cfg(feature = "adblock")]
+        builder
+            .create(storage.resolve("filters")?)
+            .map_err(|e| e.to_string())?;
         let path = storage.resolve("config.json")?;
         if !path.try_exists().map_err(|e| e.to_string())? {
             storage.save_config(&Config::default())?;
@@ -102,19 +99,11 @@ impl Storage {
     }
 
     pub fn clear_cache(&self) -> Result<(), String> {
-        let dir = self.resolve("cache")?;
-        let clear = || -> io::Result<()> {
-            for entry in fs::read_dir(dir)? {
-                let entry = entry?;
-                if entry.file_type()?.is_dir() {
-                    fs::remove_dir_all(entry.path())?;
-                } else {
-                    fs::remove_file(entry.path())?;
-                }
-            }
-            Ok(())
-        };
-        clear().map_err(|e| e.to_string())
+        match fs::remove_dir_all(self.resolve("cache")?) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
     }
 }
 

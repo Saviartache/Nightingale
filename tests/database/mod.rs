@@ -3,6 +3,7 @@ use std::fs;
 use sha2::{Digest, Sha256};
 
 use crate::core::Track;
+use crate::core::queue::Queue;
 use crate::database::Database;
 use crate::storage::{Config, Storage, hex};
 
@@ -53,9 +54,10 @@ fn storage_contains_files_and_round_trips_config() {
     assert_eq!(storage.config().unwrap(), config);
     config.volume = f32::NAN;
     assert!(storage.save_config(&config).is_err());
+    fs::create_dir_all(storage.root.join("cache")).unwrap();
     fs::write(storage.root.join("cache/test"), b"x").unwrap();
     storage.clear_cache().unwrap();
-    assert!(!storage.root.join("cache/test").exists());
+    assert!(!storage.root.join("cache").exists());
     assert_eq!(storage.config().unwrap().volume, 0.1);
 }
 
@@ -98,18 +100,20 @@ async fn persistent_queue_and_playlist_restore_preserve_order_and_duplicates() {
     let (_temp, storage) = storage();
     let db = Database::open(&storage).unwrap();
     let tracks = vec![track(), track()];
-    db.save_queue(tracks.clone(), 0, 0).await.unwrap();
+    db.save_playback(Queue::restore(tracks.clone(), 0), 0)
+        .await
+        .unwrap();
     db.checkpoint(1, 2345).await.unwrap();
     assert!(db.checkpoint(2, 0).await.is_err());
     let pid = db.create_playlist("Now".into()).await.unwrap();
     db.add_to_playlist(pid, track().id).await.unwrap();
     db.add_to_playlist(pid, track().id).await.unwrap();
     assert!(db.add_to_playlist(pid, "missing".into()).await.is_err());
-    db.record(track().id).await.unwrap();
+    db.record_playback(track()).await.unwrap();
     db.put_download("id".into(), "{}".into()).await.unwrap();
     db.backup().await.unwrap();
     db.delete_playlist(pid).await.unwrap();
-    db.save_queue(Vec::new(), 0, 0).await.unwrap();
+    db.save_playback(Queue::default(), 0).await.unwrap();
     db.remove_download("id".into()).await.unwrap();
     db.remove_local(track().id).await.unwrap();
     assert!(!storage.root.join(audio_path()).exists());
@@ -119,7 +123,9 @@ async fn persistent_queue_and_playlist_restore_preserve_order_and_duplicates() {
     let reopened = Database::open(&storage).unwrap();
     assert_eq!(reopened.playlist(pid).await.unwrap(), [track()]);
     assert_eq!(reopened.recent().await.unwrap(), [track()]);
-    assert_eq!(reopened.queue().await.unwrap(), (tracks, 1, 2345));
+    let (queue, ms) = reopened.playback(false).await.unwrap();
+    assert!(!queue.shuffle);
+    assert_eq!((queue.tracks, queue.index, ms), (tracks, 1, 2345));
     assert_eq!(reopened.downloads().await.unwrap(), ["{}"]);
 }
 
@@ -167,14 +173,20 @@ async fn source_collision_rolls_back_both_catalog_and_queue() {
     let (_temp, storage) = storage();
     let db = Database::open(&storage).unwrap();
     let original = track();
-    db.save_queue(vec![original.clone()], 0, 40).await.unwrap();
+    db.save_playback(Queue::restore(vec![original.clone()], 0), 40)
+        .await
+        .unwrap();
     let conflict = Track {
         id: "duplicate".into(),
         title: "Collision".into(),
         ..original.clone()
     };
-    assert!(db.save_queue(vec![conflict], 0, 1).await.is_err());
-    assert_eq!(db.queue().await.unwrap(), (vec![original], 0, 40));
+    assert!(db.record_playback(conflict.clone()).await.is_err());
+    assert!(db.recent().await.unwrap().is_empty());
+    let invalid = Queue::restore(vec![conflict], 0);
+    assert!(db.save_playback(invalid, 1).await.is_err());
+    let (queue, ms) = db.playback(false).await.unwrap();
+    assert_eq!((queue.tracks, queue.index, ms), (vec![original], 0, 40));
     let missing = db.search("collision".into(), 0, 1).await.unwrap();
     assert!(missing.is_empty());
 }
@@ -204,12 +216,15 @@ async fn old_queue_and_favorites_do_not_undo_edits_or_recreate_removed_copies() 
     edited.artist = "Новый исполнитель".into();
     edited.album = "Новый альбом".into();
     db.edit(edited.clone()).await.unwrap();
-    db.save_queue(vec![old.clone()], 0, 0).await.unwrap();
+    db.save_playback(Queue::restore(vec![old.clone()], 0), 0)
+        .await
+        .unwrap();
     db.favorite(old.id.clone(), true).await.unwrap();
     edited.favorite = true;
     assert_eq!(db.favorites().await.unwrap(), [edited]);
     db.remove_local(old.id.clone()).await.unwrap();
-    assert!(db.save_queue(vec![old.clone()], 0, 0).await.is_err());
+    let stale = Queue::restore(vec![old.clone()], 0);
+    assert!(db.save_playback(stale, 0).await.is_err());
     assert!(db.get(old.id).await.unwrap().is_none());
 }
 

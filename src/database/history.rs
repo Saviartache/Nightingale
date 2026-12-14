@@ -1,19 +1,21 @@
-use super::{Database, DbResult, catalog::store_unknown, query};
+use super::{Database, catalog::store_unknown, query};
 use crate::core::Track;
-use rusqlite::Transaction;
+
+const HISTORY_LIMIT: i64 = 10_000;
 
 impl Database {
     pub async fn record_playback(&self, track: Track) -> Result<(), String> {
         self.run(move |db, storage| {
             let tx = db.transaction()?;
             store_unknown(&tx, storage, std::slice::from_ref(&track))?;
-            record(tx, track.id)
+            tx.prepare_cached("INSERT INTO playback_history(track_id) VALUES (?)")?
+                .execute([track.id])?;
+            tx.prepare_cached("DELETE FROM playback_history WHERE id<=?")?
+                .execute([tx.last_insert_rowid() - HISTORY_LIMIT])?;
+            tx.commit()?;
+            Ok(())
         })
         .await
-    }
-
-    pub async fn record(&self, id: String) -> Result<(), String> {
-        self.run(move |db, _| record(db.transaction()?, id)).await
     }
 
     pub async fn recent(&self) -> Result<Vec<Track>, String> {
@@ -29,13 +31,4 @@ impl Database {
         })
         .await
     }
-}
-
-fn record(tx: Transaction<'_>, id: String) -> DbResult<()> {
-    tx.prepare_cached("INSERT INTO playback_history(track_id) VALUES (?)")?
-        .execute([id])?;
-    tx.prepare_cached("DELETE FROM playback_history WHERE id<=?")?
-        .execute([tx.last_insert_rowid() - 10_000])?;
-    tx.commit()?;
-    Ok(())
 }

@@ -1,23 +1,9 @@
 use rusqlite::params;
 
 use super::{Database, catalog::store_unknown, query};
-use crate::core::Track;
 use crate::core::queue::Queue;
 
 impl Database {
-    pub async fn save_queue(
-        &self,
-        tracks: Vec<Track>,
-        index: usize,
-        position_ms: u64,
-    ) -> Result<(), String> {
-        if index >= tracks.len().max(1) {
-            return Err("Позиция вне очереди".into());
-        }
-        self.save_playback(Queue::restore(tracks, index), position_ms)
-            .await
-    }
-
     pub async fn save_playback(&self, queue: Queue, position_ms: u64) -> Result<(), String> {
         self.run(move |db, storage| {
             let tracks = &queue.tracks;
@@ -84,11 +70,6 @@ impl Database {
             Ok(())
         })
         .await
-    }
-
-    pub async fn queue(&self) -> Result<(Vec<Track>, usize, u64), String> {
-        let (queue, ms) = self.playback(false).await?;
-        Ok((queue.tracks, queue.index, ms))
     }
 
     pub async fn playback(&self, legacy_shuffle: bool) -> Result<(Queue, u64), String> {
