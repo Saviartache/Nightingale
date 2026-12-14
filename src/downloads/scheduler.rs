@@ -3,7 +3,7 @@ use std::collections::{HashMap, VecDeque};
 use futures::{FutureExt, StreamExt, future::BoxFuture, stream::FuturesUnordered};
 use tokio::sync::{mpsc, watch};
 
-use super::{CAPACITY, Command, Context, DownloadEvent, Job, Status, files, transfer};
+use super::{CAPACITY, Command, Context, Download, DownloadEvent, Job, Status, files, transfer};
 use crate::core::Track;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -45,9 +45,16 @@ pub(super) async fn run(
     loop {
         scheduler.fill(context);
         let result = tokio::select! {
-            command = commands.recv() => match command {
-                None | Some(Command::Shutdown) => break,
-                Some(command) => scheduler.command(context, command).await,
+            command = commands.recv() => match command.unwrap_or(Command::Shutdown) {
+                Command::Shutdown => break,
+                Command::Limit(limit) => {
+                    scheduler.limit = limit;
+                    continue;
+                }
+                Command::Add(batch) => scheduler.enqueue(context, batch).await,
+                Command::Resume(id) => scheduler.control(context, &id, None).await,
+                Command::Pause(id) => scheduler.control(context, &id, Some(Stop::Pause)).await,
+                Command::Cancel(id) => scheduler.control(context, &id, Some(Stop::Cancel)).await,
             },
             Some((job, result)) = scheduler.running.next(), if !scheduler.running.is_empty() => {
                 scheduler.finish(context, job, result).await
@@ -117,24 +124,20 @@ impl Scheduler {
         }
     }
 
-    async fn command(&mut self, ctx: &mut Context, command: Command) -> Result<(), String> {
-        let (id, stop) = match command {
-            Command::Limit(limit) => {
-                self.limit = limit;
-                return Ok(());
-            }
-            Command::Add(batch) => {
-                for spec in batch {
-                    self.add(ctx, Job::new(spec), true).await?;
-                }
-                return Ok(());
-            }
-            Command::Resume(id) => (id, None),
-            Command::Pause(id) => (id, Some(Stop::Pause)),
-            Command::Cancel(id) => (id, Some(Stop::Cancel)),
-            Command::Shutdown => return Ok(()),
-        };
-        if let Some(control) = self.active.get(&id) {
+    async fn enqueue(&mut self, ctx: &mut Context, batch: Vec<Download>) -> Result<(), String> {
+        for spec in batch {
+            self.add(ctx, Job::new(spec), true).await?;
+        }
+        Ok(())
+    }
+
+    async fn control(
+        &mut self,
+        ctx: &mut Context,
+        id: &str,
+        stop: Option<Stop>,
+    ) -> Result<(), String> {
+        if let Some(control) = self.active.get(id) {
             if stop.is_some() {
                 control.send_replace(stop);
             }
