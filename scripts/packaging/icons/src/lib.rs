@@ -5,15 +5,19 @@ use resvg::usvg::{Options, Tree};
 use std::{env, fs, path::Path};
 
 const ICON: &str = include_str!("../../../../assets/icon.svg");
+const TRAY: &str = include_str!("../../../../assets/tray.svg");
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub fn build() -> Result<()> {
     println!("cargo::rerun-if-changed=assets/icon.svg");
+    println!("cargo::rerun-if-changed=assets/tray.svg");
     let out = env::var_os("OUT_DIR").ok_or("missing Cargo output directory")?;
     let out = Path::new(&out);
     let tree = Tree::from_str(ICON, &Options::default())?;
     render(&tree, 256, false)?.save_png(out.join("icon.png"))?;
-    match env::var("CARGO_CFG_TARGET_OS")?.as_str() {
+    let target = env::var("CARGO_CFG_TARGET_OS")?;
+    tray_icon(out, target == "linux")?;
+    match target.as_str() {
         "windows" => windows_icon(&tree, out)?,
         "macos" if env::var("PROFILE")? == "release" => mac_iconset(&tree, out)?,
         "linux" if env::var("PROFILE")? == "release" => {
@@ -21,6 +25,18 @@ pub fn build() -> Result<()> {
         }
         _ => {}
     }
+    Ok(())
+}
+
+fn tray_icon(out: &Path, outlined: bool) -> Result<()> {
+    let options = Options {
+        style_sheet: outlined.then(|| "#edge { display: inline; }".into()),
+        ..Options::default()
+    };
+    let tree = Tree::from_str(TRAY, &options)?;
+    let mut mask = Pixmap::new(64, 64).ok_or("invalid tray size")?;
+    resvg::render(&tree, Transform::identity(), &mut mask.as_mut());
+    mask.save_png(out.join("tray.png"))?;
     Ok(())
 }
 
@@ -43,11 +59,11 @@ fn render(tree: &Tree, side: u32, mac: bool) -> Result<Pixmap> {
         let align = |v: f32| ((v * unit + inset).floor() + 0.5 - inset) / unit;
         let eye = format!(
             r#"cx="{}" cy="{}" r="{}""#,
-            align(187.0),
-            align(52.0),
-            (0.8 / unit).max(6.2)
+            align(184.0),
+            align(56.0),
+            (0.8 / unit).max(6.0)
         );
-        let svg = ICON.replace(r#"cx="187" cy="52" r="6.2""#, &eye);
+        let svg = ICON.replace(r#"cx="184" cy="56" r="6""#, &eye);
         small = Tree::from_str(&svg, &Options::default())?;
         &small
     } else {

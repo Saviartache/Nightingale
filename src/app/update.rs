@@ -45,7 +45,23 @@ impl App {
                 self.failure = None;
                 bootstrap::load()
             }
-            Message::Window(action) => self.window.update(action),
+            Message::Window(action) => {
+                if matches!(action, chrome::Action::Open(..)) && self.tray.is_none() {
+                    self.tray = tray::create()
+                        .inspect_err(|_| eprintln!(r#"{{"event":"tray_unavailable"}}"#))
+                        .ok();
+                }
+                self.window.update(action)
+            }
+            #[cfg(windows)]
+            Message::TaskbarTheme(light) => {
+                if let Some(tray) = &self.tray
+                    && tray::refresh(tray, light).is_err()
+                {
+                    eprintln!(r#"{{"event":"tray_update_failed"}}"#);
+                }
+                Task::none()
+            }
             Message::Mini if self.model.as_ref().is_some_and(|m| !m.saving.closing) => {
                 self.window.toggle_mini()
             }

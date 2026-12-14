@@ -56,3 +56,14 @@ fn ordinary_pointer_motion_does_not_rebuild_the_catalog() {
     assert!(event(motion, event::Status::Ignored, window::Id::unique()).is_none());
     assert!(!opened().tracking());
 }
+
+#[test]
+fn showing_from_the_tray_preserves_the_mini_player() {
+    let mut window = opened();
+    let id = window.id().unwrap();
+    let _ = window.toggle_mini();
+    let _ = window.update(Action::Minimize);
+    assert!(window.update(Action::Show).units() > 0);
+    assert_eq!(window.id(), Some(id));
+    assert!(window.mini);
+}

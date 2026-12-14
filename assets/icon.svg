@@ -1,44 +1,44 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
   <title>Nightingale</title>
   <defs>
-    <linearGradient id="tail" x1=".94" y1=".17" x2=".19" y2=".97">
-      <stop stop-color="#71fffa"/>
-      <stop offset=".43" stop-color="#10bcff"/>
-      <stop offset=".84" stop-color="#1650ff"/>
-      <stop offset="1" stop-color="#3717da"/>
+    <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="137" y1="157" x2="46" y2="247">
+      <stop stop-color="#051e9e"/>
+      <stop offset=".48" stop-color="#2936ff"/>
+      <stop offset="1" stop-color="#8a26ff"/>
     </linearGradient>
-    <linearGradient id="deep" x1=".18" y1=".72" x2=".79" y2=".1">
-      <stop stop-color="#3010c5"/>
-      <stop offset=".49" stop-color="#1235de"/>
-      <stop offset="1" stop-color="#001f82"/>
+    <linearGradient id="body" gradientUnits="userSpaceOnUse" x1="191" y1="44" x2="116" y2="204">
+      <stop stop-color="#101275"/>
+      <stop offset=".45" stop-color="#2431df"/>
+      <stop offset="1" stop-color="#007fff"/>
     </linearGradient>
-    <linearGradient id="polar" x1=".03" y1=".1" x2=".86" y2=".94">
-      <stop stop-color="#92fff9"/>
-      <stop offset=".24" stop-color="#25dcff"/>
-      <stop offset=".62" stop-color="#008aff"/>
-      <stop offset="1" stop-color="#2540f2"/>
+    <linearGradient id="crown" gradientUnits="userSpaceOnUse" x1="148" y1="24" x2="175" y2="80">
+      <stop stop-color="#43faff"/>
+      <stop offset=".52" stop-color="#00baff"/>
+      <stop offset="1" stop-color="#1944ff"/>
     </linearGradient>
-    <linearGradient id="ice" x1=".7" y1=".27" x2=".12" y2=".9">
-      <stop stop-color="#cdfaff"/>
-      <stop offset=".53" stop-color="#7eeaff"/>
-      <stop offset="1" stop-color="#1aa8fa"/>
+    <linearGradient id="breast" gradientUnits="userSpaceOnUse" x1="207" y1="86" x2="120" y2="194">
+      <stop stop-color="#d8fbff"/>
+      <stop offset=".54" stop-color="#9ef7ff"/>
+      <stop offset="1" stop-color="#2abaff"/>
     </linearGradient>
-    <linearGradient id="flipper" x1=".18" y1="0" x2=".89" y2=".94">
-      <stop stop-color="#69fffc"/>
-      <stop offset=".4" stop-color="#00b6ff"/>
-      <stop offset="1" stop-color="#3033f4"/>
+    <linearGradient id="wing" gradientUnits="userSpaceOnUse" x1="145" y1="96" x2="30" y2="174">
+      <stop stop-color="#007cff"/>
+      <stop offset=".56" stop-color="#1547ff"/>
+      <stop offset="1" stop-color="#641cff"/>
+    </linearGradient>
+    <linearGradient id="feather" gradientUnits="userSpaceOnUse" x1="40" y1="72" x2="90" y2="171">
+      <stop stop-color="#45ffcb"/>
+      <stop offset=".4" stop-color="#10edf6"/>
+      <stop offset="1" stop-color="#008dff"/>
     </linearGradient>
   </defs>
-  <path fill="url(#tail)" d="M11 202C15 179 28 148 45 119C73 73 66 40 56 13C101 37 121 88 100 132Z"/>
-  <path fill="url(#deep)" d="M11 202C35 187 47 161 59 122C77 64 108 23 162 23
-    C187 23 207 35 218 55L251 58L218 83C210 112 194 134 167 151
-    C134 172 76 189 11 202Z"/>
-  <path fill="url(#polar)" d="M11 202C35 187 47 161 59 122C77 64 108 23 162 23
-    C179 23 194 29 205 39C158 22 121 57 99 104C79 147 50 183 11 202Z"/>
-  <path fill="url(#ice)" d="M11 202C72 182 128 136 153 94C168 70 187 64 218 83
-    C207 129 163 162 96 183Q49 197 11 202Z"/>
-  <path fill="url(#flipper)" d="M148 103C148 158 130 207 61 244
-    C84 206 91 171 100 140C107 119 119 106 148 103Z"/>
-  <path fill="#045ac8" d="M218 55L251 58L203 72Z"/>
-  <circle cx="187" cy="52" r="6.2" fill="#fff"/>
+  <path fill="url(#tail)" d="M8 246C60 235 62 174 109 148L173 162C137 185 102 241 8 246Z"/>
+  <path fill="url(#body)" d="M27 218C72 187 68 113 105 85C128 67 126 26 171 24Q191 23 205 36L241 9L209 55L250 42L213 71
+    C195 99 217 138 164 172C126 202 74 190 27 218Z"/>
+  <path fill="url(#crown)" d="M87 107C93 97 98 90 105 85C128 67 126 26 171 24Q191 23 205 36C161 24 164 82 128 101Z"/>
+  <path fill="#1658eb" d="M205 36L241 9L209 55L198 61Z"/>
+  <path fill="url(#breast)" d="M74 201C178 174 138 88 213 71C200 99 223 141 167 176C138 194 104 193 74 201Z"/>
+  <path fill="url(#wing)" d="M10 61C66 118 130 45 158 104C161 154 86 178 23 158Q50 154 68 139C35 129 16 101 10 61Z"/>
+  <path fill="url(#feather)" d="M10 61C66 118 130 45 158 104C126 84 89 152 39 115Q16 95 10 61Z"/>
+  <circle cx="184" cy="56" r="6" fill="#fff"/>
 </svg>

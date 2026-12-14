@@ -17,6 +17,7 @@ pub(crate) enum Action {
     Grip(Point),
     Press,
     Release,
+    Show,
     Minimize,
     Maximize,
     Resize,
@@ -111,6 +112,7 @@ impl Window {
                 self.chrome.disarm_drag();
                 self.chrome.stop_resize();
             }
+            Action::Show => return show(id),
             Action::Minimize => return window::minimize(id, true),
             Action::Maximize if !self.mini => return self.chrome.toggle_maximize(id),
             Action::Resize if !self.maximized() => {
@@ -184,4 +186,19 @@ impl Window {
             }
         }
     }
+}
+
+fn show(id: window::Id) -> Task<Message> {
+    let restore = move || window::minimize(id, false).chain(window::gain_focus(id));
+    #[cfg(target_os = "linux")]
+    {
+        window::is_minimized(id).then(move |state| match state {
+            // Wayland leaves activation to the compositor and cannot report minimization.
+            None => window::request_user_attention(id, Some(window::UserAttention::Informational)),
+            Some(false) => window::gain_focus(id),
+            Some(true) => restore(),
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    restore()
 }

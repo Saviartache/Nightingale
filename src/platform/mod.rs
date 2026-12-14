@@ -1,4 +1,6 @@
 pub(crate) mod desktop;
+#[cfg(windows)]
+pub(crate) mod taskbar;
 
 use crate::core::Track;
 use iced::{Task, futures::channel::mpsc, window};

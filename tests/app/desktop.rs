@@ -48,6 +48,7 @@ impl Test {
         let app = App {
             appearance: Appearance::load(Some(root)),
             window: chrome::Window::default(),
+            tray: None,
             model: Some(Box::new(model)),
             failure: None,
         };
@@ -103,6 +104,8 @@ impl Test {
     fn next(&mut self, frame: window::Screenshot) -> Task<Step> {
         assert!(frame.rgba.as_chunks::<4>().0.iter().any(|p| p[0] > 170));
         if self.stage == 1 {
+            #[cfg(target_os = "macos")]
+            assert!(self.app.tray.is_some(), "menu bar icon was not created");
             let encoder = image::codecs::png::PngEncoder::new(std::io::stdout().lock());
             encoder
                 .write_image(

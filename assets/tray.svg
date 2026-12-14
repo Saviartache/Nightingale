@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 256 256">
+  <title>Nightingale</title>
+  <defs>
+    <path id="bird" fill-rule="evenodd" d="M11 63C44 90 79 74 113 74C127 50 134 24 173 24Q191 24 204 35L240 10L207 59L247 44L213 77
+      C204 107 225 160 148 189C109 204 88 238 12 245Q65 216 75 182L27 205L55 162Q96 156 129 114
+      C90 142 30 157 11 63Z
+      M172 56a12 12 0 1 0 24 0a12 12 0 1 0-24 0Z"/>
+  </defs>
+  <use id="edge" href="#bird" display="none" stroke="#fff" stroke-width="12" stroke-opacity=".85" stroke-linejoin="round"/>
+  <use href="#bird"/>
+</svg>

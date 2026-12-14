@@ -10,9 +10,27 @@ pub(crate) const MINI_MIN_SIZE: Size = Size::new(470.0, 144.0 + HEADER_HEIGHT);
 #[path = "../../tests/platform/desktop.rs"]
 mod tests;
 
-fn icon_pixels() -> image::ImageResult<image::RgbaImage> {
-    let png = include_bytes!(concat!(env!("OUT_DIR"), "/icon.png"));
-    Ok(image::load_from_memory_with_format(png, image::ImageFormat::Png)?.into_rgba8())
+const APP_ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon.png"));
+const TRAY_ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tray.png"));
+
+pub(crate) fn tray_icon(light: bool) -> Result<window::Icon, iced::Error> {
+    let mut pixels = decode(TRAY_ICON)?;
+    if !light {
+        image::imageops::invert(&mut pixels);
+    }
+    icon(pixels)
+}
+
+fn decode(png: &[u8]) -> Result<image::RgbaImage, iced::Error> {
+    image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .map(image::DynamicImage::into_rgba8)
+        .map_err(|e| iced::Error::WindowCreationFailed(e.into()))
+}
+
+fn icon(pixels: image::RgbaImage) -> Result<window::Icon, iced::Error> {
+    let (width, height) = pixels.dimensions();
+    window::icon::from_rgba(pixels.into_raw(), width, height)
+        .map_err(|e| iced::Error::WindowCreationFailed(e.into()))
 }
 
 pub(crate) fn window_settings() -> Result<window::Settings, iced::Error> {
@@ -20,11 +38,7 @@ pub(crate) fn window_settings() -> Result<window::Settings, iced::Error> {
     let icon = if cfg!(target_os = "macos") {
         None
     } else {
-        let pixels = icon_pixels().map_err(|e| iced::Error::WindowCreationFailed(e.into()))?;
-        let (width, height) = pixels.dimensions();
-        let icon = window::icon::from_rgba(pixels.into_raw(), width, height)
-            .map_err(|e| iced::Error::WindowCreationFailed(e.into()))?;
-        Some(icon)
+        Some(icon(decode(APP_ICON)?)?)
     };
     Ok(window::Settings {
         icon,

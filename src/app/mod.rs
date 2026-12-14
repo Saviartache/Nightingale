@@ -12,6 +12,7 @@ mod persistence;
 mod playback;
 mod quality;
 mod transfers;
+mod tray;
 mod ui;
 mod update;
 
@@ -49,6 +50,7 @@ pub fn run() -> iced::Result {
 struct App {
     appearance: Appearance,
     window: chrome::Window,
+    tray: Option<uikit::tray::Tray>,
     model: Option<Box<Model>>,
     failure: Option<String>,
 }
@@ -93,6 +95,7 @@ impl App {
         let app = Self {
             appearance: Appearance::load(crate::storage::projects_dir().ok()),
             window: chrome::Window::default(),
+            tray: None,
             model: None,
             failure: None,
         };
@@ -103,6 +106,9 @@ impl App {
         Subscription::batch([
             iced::event::listen_with(chrome::event),
             self.window.motion(),
+            uikit::tray::events().filter_map(tray::message),
+            #[cfg(windows)]
+            Subscription::run(crate::platform::taskbar::changes).map(Message::TaskbarTheme),
             keyboard::listen().filter_map(update::shortcut),
         ])
     }

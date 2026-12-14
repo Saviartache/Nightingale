@@ -10,10 +10,34 @@ fn custom_frame_owns_decorations_and_close_requests() {
 }
 
 #[test]
-fn embedded_icon_is_square_and_visible() {
-    let pixels = icon_pixels().unwrap();
-    assert_eq!(pixels.width(), pixels.height());
-    assert!(pixels.pixels().any(|pixel| pixel[3] != 0));
+fn nightingale_has_an_open_beak_and_a_visible_eye() {
+    let pixels = decode(APP_ICON).unwrap();
+    assert_eq!(pixels.dimensions(), (256, 256));
+    assert_eq!(pixels.get_pixel(184, 56).0, [255; 4]);
+    assert_eq!(pixels.get_pixel(226, 26)[3], 255);
+    assert_eq!(pixels.get_pixel(226, 42)[3], 0);
+    assert_eq!(pixels.get_pixel(226, 55)[3], 255);
+    assert_eq!(pixels.get_pixel(0, 0)[3], 0);
+}
+
+#[test]
+fn tray_keeps_the_eye_and_wing_cutout_in_both_themes() {
+    let (light, size) = tray_icon(true).unwrap().into_raw();
+    let (dark, dark_size) = tray_icon(false).unwrap().into_raw();
+    assert_eq!((size.width, size.height), (64, 64));
+    assert_eq!(size, dark_size);
+    let pixel = |x: usize, y: usize| &light.as_chunks::<4>().0[y * 64 + x];
+    assert_eq!(pixel(0, 0)[3], 0);
+    assert_eq!(pixel(46, 14)[3], 0);
+    assert_eq!(pixel(40, 30), &[0, 0, 0, 255]);
+    assert_eq!(pixel(19, 36)[3], 0);
+    let mut edge = false;
+    for (a, b) in light.as_chunks::<4>().0.iter().zip(dark.as_chunks::<4>().0) {
+        assert_eq!(b, &[!a[0], !a[1], !a[2], a[3]]);
+        assert_eq!([a[0], a[1]], [a[2]; 2]);
+        edge |= a[0] > 200 && a[3] > 120;
+    }
+    assert_eq!(edge, cfg!(target_os = "linux"));
 }
 
 #[test]

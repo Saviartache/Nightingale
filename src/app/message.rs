@@ -95,6 +95,8 @@ pub enum Message {
     Exit(Result<(), String>),
     Mini,
     Window(super::chrome::Action),
+    #[cfg(windows)]
+    TaskbarTheme(bool),
     NextTheme,
     ThemeSaved(uikit::ThemeType, bool),
     Navigate(Page),
