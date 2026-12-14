@@ -7,6 +7,7 @@ use crate::core::queue::Queue;
 use crate::database::Database;
 use crate::storage::{Config, Storage, hex};
 
+mod artwork;
 mod playlists;
 mod profile;
 mod queue;

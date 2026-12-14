@@ -67,6 +67,27 @@ fn playing() -> (tempfile::TempDir, Model, Arc<AtomicUsize>) {
 }
 
 #[tokio::test]
+async fn mute_restores_the_last_audible_gain_even_after_a_slider_change() {
+    let (_temp, mut model, _) = playing();
+    let _ = model.player_action(Player::Key(MediaKey::Volume(0.37)));
+    let _ = model.player_action(Player::Mute);
+    assert_eq!(model.config.volume, 0.0);
+    assert!(model.player.playing);
+    model.storage.save_config(&model.config).unwrap();
+    model.config = model.storage.config().unwrap();
+    let _ = model.player_action(Player::Mute);
+    assert_eq!(model.config.volume, 0.37);
+    assert!(model.config.volume_before_mute.is_none());
+    let _ = model.player_action(Player::Mute);
+    let _ = model.player_action(Player::Key(MediaKey::Volume(0.12)));
+    let _ = model.player_action(Player::Key(MediaKey::Volume(0.0)));
+    let _ = model.player_action(Player::Mute);
+    assert_eq!(model.config.volume, 0.12);
+    let _ = model.player_action(Player::Key(MediaKey::Volume(f32::NAN)));
+    assert_eq!(model.config.volume, 0.12);
+}
+
+#[tokio::test]
 async fn prefetch_shares_resolution_and_waits_for_the_playback_window() {
     let (_temp, mut model, calls) = playing();
     let first = model.prefetch();

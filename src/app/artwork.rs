@@ -1,149 +1,201 @@
-use super::*;
-use iced::futures::{StreamExt, stream};
-use iced::widget::image::Handle;
-use image::{ImageReader, Limits};
-use reqwest::Url;
-use std::collections::{HashMap, HashSet};
-use std::io::{Cursor, Read};
+mod decode;
+mod jobs;
+mod source;
 
-const MAX_BYTES: usize = 8 * 1024 * 1024;
+#[cfg(test)]
+#[path = "../../tests/app/artwork.rs"]
+mod tests;
+
+use super::*;
+use decode::{Decoded, PREVIEW};
+use iced::widget::image::Handle;
+use jobs::Pending;
+use source::Source;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+const REQUEST_LIMIT: usize = 3;
+const RETRY_AFTER: Duration = Duration::from_secs(60);
+
+type Previews = Vec<(String, Option<Vec<u8>>)>;
+
+#[derive(Clone)]
+pub struct Event {
+    ticket: u64,
+    result: ResultKind,
+}
+
+#[derive(Clone)]
+enum ResultKind {
+    Previews(Previews),
+    Image(String, Option<Box<Decoded>>),
+}
+
+#[derive(Default)]
+struct Cover {
+    preview: Option<Handle>,
+    icon: Option<Handle>,
+    failed: Option<Instant>,
+}
 
 #[derive(Default)]
 pub(super) struct Artwork {
-    cache: HashMap<String, Option<Handle>>,
-    pending: HashSet<String>,
+    cache: HashMap<String, Cover>,
+    large: Option<(String, Handle)>,
+    pending: HashMap<String, Pending>,
+    lookup: Option<Pending>,
+    serial: u64,
+}
+
+// Remote addresses may expire. Embedded files have an immutable content hash.
+fn key(track: &Track) -> &str {
+    local_artwork(track).unwrap_or(&track.id)
+}
+
+fn local_artwork(track: &Track) -> Option<&str> {
+    track
+        .artwork
+        .as_deref()
+        .filter(|s| s.starts_with("artwork/"))
 }
 
 impl Artwork {
-    pub(super) fn idle(&self) -> bool {
-        self.pending.is_empty()
+    pub(super) fn clear(&mut self) {
+        *self = Self {
+            serial: self.serial,
+            ..Self::default()
+        };
     }
 
     pub(super) fn get(&self, track: &Track) -> Option<Handle> {
-        self.cache.get(track.artwork.as_ref()?)?.clone()
+        let name = key(track);
+        if let Some((id, full)) = &self.large
+            && id == name
+        {
+            return Some(full.clone());
+        }
+        let cover = self.cache.get(name)?;
+        cover.icon.as_ref().or(cover.preview.as_ref()).cloned()
     }
 
-    pub(super) fn insert(&mut self, path: String, image: Option<Handle>) {
-        self.pending.remove(&path);
-        self.cache.insert(path, image);
+    pub(super) fn preview(&self, track: &Track) -> Option<Handle> {
+        self.cache.get(key(track))?.preview.clone()
+    }
+
+    fn previews(&mut self, items: Previews) {
+        for (name, pixels) in items {
+            let preview = pixels.map(|rgba| Handle::from_rgba(PREVIEW, PREVIEW, rgba));
+            self.cache.entry(name).or_default().preview = preview;
+        }
+    }
+
+    fn loaded(&mut self, name: String, image: Option<Decoded>) {
+        let Some(cover) = self.cache.get_mut(&name) else {
+            return;
+        };
+        let Some(image) = image else {
+            cover.failed = Some(Instant::now());
+            return;
+        };
+        cover.failed = None;
+        cover.icon = Some(image.icon);
+        cover.preview = Some(Handle::from_rgba(PREVIEW, PREVIEW, image.preview));
+        if let Some(full) = image.large {
+            self.large = Some((name, full));
+        }
+    }
+
+    fn visible<'a>(&mut self, model: &'a Model, current: Option<&str>) -> Vec<&'a Track> {
+        let queue = &model.player.queue;
+        let mut visible = HashSet::new();
+        let rows = if model.fullscreen.open() {
+            model.fullscreen.visible_tracks(queue)
+        } else {
+            &model.rows()[model.range()]
+        };
+        let tracks: Vec<_> = queue
+            .current()
+            .into_iter()
+            .chain(rows)
+            .filter(|track| visible.insert(key(track)))
+            .collect();
+        self.pending.retain(|name, job| {
+            visible.contains(name.as_str()) && job.large == (Some(name.as_str()) == current)
+        });
+        if self.cache.len() > 96 {
+            self.cache.retain(|name, _| visible.contains(name.as_str()));
+        }
+        if self
+            .large
+            .as_ref()
+            .is_some_and(|(id, _)| Some(id.as_str()) != current)
+        {
+            self.large = None;
+        }
+        tracks
+    }
+
+    fn schedule(&mut self, model: &Model) -> Task<Message> {
+        let current = model.player.queue.current().map(key);
+        let mut missing = Vec::new();
+        let mut tasks = Vec::new();
+        for track in self.visible(model, current) {
+            let name = key(track);
+            let large = current == Some(name);
+            let offline =
+                local_artwork(track).is_none() && model.providers.is_disabled(&track.provider);
+            if offline {
+                self.pending.remove(name);
+            }
+            let Some(cover) = self.cache.get(name) else {
+                if self.lookup.is_none()
+                    && (offline || Source::resolve(&model.providers, track, false).is_some())
+                {
+                    missing.push(name.to_owned());
+                }
+                continue;
+            };
+            if offline
+                || self.pending.len() >= REQUEST_LIMIT
+                || self.pending.contains_key(name)
+                || cover.failed.is_some_and(|t| t.elapsed() < RETRY_AFTER)
+                || cover.icon.is_some() && (!large || self.large.is_some())
+            {
+                continue;
+            }
+            if let Some(source) = Source::resolve(&model.providers, track, large) {
+                tasks.push(self.load(model, source, name.to_owned(), large));
+            }
+        }
+        if !missing.is_empty() {
+            tasks.push(self.query(model.db.clone(), missing));
+        }
+        Task::batch(tasks)
     }
 }
 
 impl Model {
     pub(super) fn load_art(&mut self) -> Task<Message> {
-        let tracks = self.rows()[self.range()]
-            .iter()
-            .chain(self.player.queue.current());
-        let mut visible = HashSet::new();
-        let mut jobs = Vec::new();
-        let limit = 32usize.saturating_sub(self.artwork.pending.len());
-        for track in tracks {
-            let Some(name) = &track.artwork else {
-                continue;
-            };
-            if !visible.insert(name.as_str())
-                || jobs.len() == limit
-                || self.artwork.cache.contains_key(name)
-                || self.artwork.pending.contains(name)
-            {
-                continue;
-            }
-            if name.starts_with("artwork/") {
-                jobs.push((name.clone(), None));
-            } else if let Some(url) = self.providers.artwork_url(&track.provider, name) {
-                jobs.push((name.clone(), Some(url)));
-            }
-        }
-        if self.artwork.cache.len() > 96 {
-            let keep: HashSet<_> = visible.into_iter().map(str::to_owned).collect();
-            self.artwork.cache.retain(|name, _| keep.contains(name));
-        }
-        if jobs.is_empty() {
-            return Task::none();
-        }
-        self.artwork
-            .pending
-            .extend(jobs.iter().map(|(name, _)| name.clone()));
-        let storage = self.storage.clone();
-        let client = self.client.clone();
-        let jobs = stream::iter(jobs)
-            .map(move |(name, url)| read(storage.clone(), client.clone(), name, url))
-            .buffer_unordered(3);
-        Task::run(jobs, |(name, handle)| Message::Art(name, handle))
+        let mut artwork = std::mem::take(&mut self.artwork);
+        let task = artwork.schedule(self);
+        self.artwork = artwork;
+        task
     }
-}
 
-async fn read(
-    storage: Storage,
-    client: reqwest::Client,
-    name: String,
-    url: Option<Url>,
-) -> (String, Option<Handle>) {
-    let remote = if let Some(url) = url {
-        match fetch(client, url).await {
-            Some(data) => Some(data),
-            None => return (name, None),
-        }
-    } else {
-        None
-    };
-    let path = name.clone();
-    let decoded = tokio::task::spawn_blocking(move || {
-        let data = match remote {
-            Some(data) => data,
-            None if path.starts_with("artwork/") => {
-                let file = std::fs::File::open(storage.media_path(&path).ok()?).ok()?;
-                let mut data = Vec::new();
-                file.take(MAX_BYTES as u64 + 1)
-                    .read_to_end(&mut data)
-                    .ok()?;
-                data
+    pub(super) fn artwork_loaded(&mut self, event: Event) -> Task<Message> {
+        let art = &mut self.artwork;
+        let matches = |p: &Pending| p.ticket == event.ticket;
+        match event.result {
+            ResultKind::Previews(items) if art.lookup.as_ref().is_some_and(matches) => {
+                art.lookup = None;
+                art.previews(items);
             }
-            None => return None,
-        };
-        thumbnail(data)
-    })
-    .await
-    .ok()
-    .flatten();
-    (name, decoded)
-}
-
-fn thumbnail(data: Vec<u8>) -> Option<Handle> {
-    if data.len() > MAX_BYTES {
-        return None;
-    }
-    let mut reader = ImageReader::new(Cursor::new(data))
-        .with_guessed_format()
-        .ok()?;
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(4096);
-    limits.max_image_height = Some(4096);
-    limits.max_alloc = Some(64 * 1024 * 1024);
-    reader.limits(limits);
-    let rgba = reader.decode().ok()?.thumbnail(160, 160).into_rgba8();
-    Some(Handle::from_rgba(
-        rgba.width(),
-        rgba.height(),
-        rgba.into_raw(),
-    ))
-}
-
-async fn fetch(client: reqwest::Client, url: Url) -> Option<Vec<u8>> {
-    let mut response = client
-        .get(url)
-        .timeout(std::time::Duration::from_secs(10))
-        .send()
-        .await
-        .ok()?
-        .error_for_status()
-        .ok()?;
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.ok()? {
-        if bytes.len() + chunk.len() > MAX_BYTES {
-            return None;
+            ResultKind::Image(name, image) if art.pending.get(&name).is_some_and(matches) => {
+                art.pending.remove(&name);
+                art.loaded(name, image.map(|data| *data));
+            }
+            _ => return Task::none(),
         }
-        bytes.extend_from_slice(&chunk);
+        self.load_art()
     }
-    Some(bytes)
 }

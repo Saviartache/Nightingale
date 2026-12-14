@@ -10,6 +10,8 @@ use super::Storage;
 #[serde(default)]
 pub struct Config {
     pub volume: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume_before_mute: Option<f32>,
     pub shuffle: bool,
     pub repeat: String,
     pub block_ads: bool,
@@ -24,6 +26,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             volume: 0.8,
+            volume_before_mute: None,
             shuffle: false,
             repeat: "off".into(),
             block_ads: true,
@@ -41,6 +44,9 @@ impl Config {
 
     fn validate(&self) -> Result<(), String> {
         if !(0.0..=1.0).contains(&self.volume)
+            || self
+                .volume_before_mute
+                .is_some_and(|v| !(v > 0.0 && v <= 1.0))
             || !(1..=8).contains(&self.download_limit)
             || !matches!(self.repeat.as_str(), "off" | "one" | "all")
         {

@@ -3,6 +3,7 @@ mod dialog;
 mod downloads;
 mod ellipsis;
 mod frame;
+pub(super) mod fullscreen;
 mod icons;
 mod player;
 mod settings;

@@ -1,6 +1,8 @@
 use super::{Library, Message};
 use crate::platform::desktop::{DEFAULT_SIZE, MIN_SIZE, MINI_MIN_SIZE, MINI_SIZE};
 use iced::{Event, Point, Size, Subscription, Task, event, mouse, window};
+#[cfg(target_os = "macos")]
+use std::time::{Duration, Instant};
 use uikit::window::{WindowChrome, frame};
 
 #[cfg(test)]
@@ -15,6 +17,8 @@ pub(crate) enum Action {
     Cursor(Point),
     #[cfg(target_os = "macos")]
     Grip(Point),
+    #[cfg(target_os = "macos")]
+    LeaveFullscreen(Instant),
     Press,
     Release,
     Show,
@@ -45,6 +49,8 @@ pub(super) struct Window {
     chrome: WindowChrome,
     full_size: Size,
     restore_maximized: bool,
+    #[cfg(target_os = "macos")]
+    entered: Option<Instant>,
     pub(super) mini: bool,
 }
 
@@ -56,6 +62,8 @@ impl Default for Window {
                 .with_min_size(frame::outer(MIN_SIZE)),
             full_size: frame::outer(DEFAULT_SIZE),
             restore_maximized: false,
+            #[cfg(target_os = "macos")]
+            entered: None,
             mini: false,
         }
     }
@@ -113,6 +121,10 @@ impl Window {
                 self.chrome.stop_resize();
             }
             Action::Show => return show(id),
+            #[cfg(target_os = "macos")]
+            Action::LeaveFullscreen(start) if self.entered == Some(start) => {
+                return self.restore_window(id);
+            }
             Action::Minimize => return window::minimize(id, true),
             Action::Maximize if !self.mini => return self.chrome.toggle_maximize(id),
             Action::Resize if !self.maximized() => {
@@ -153,6 +165,42 @@ impl Window {
             return Task::done(Message::Resize(size));
         }
         window::is_maximized(id).map(move |yes| Message::Window(Action::Maximized(size, yes)))
+    }
+
+    pub(super) fn enter_fullscreen(&mut self, id: window::Id) -> Task<Message> {
+        #[cfg(target_os = "macos")]
+        {
+            self.entered = Some(Instant::now());
+        }
+        window::set_level(id, window::Level::Normal)
+            .chain(window::set_mode(id, window::Mode::Fullscreen))
+    }
+
+    pub(super) fn exit_fullscreen(&mut self, id: window::Id) -> Task<Message> {
+        // AppKit can discard an exit requested during the native Space transition
+        // even after winit reports fullscreen. A new entry invalidates this request.
+        #[cfg(target_os = "macos")]
+        if let Some(start) = self.entered
+            && let Some(delay) = Duration::from_secs(1).checked_sub(start.elapsed())
+        {
+            return Task::perform(tokio::time::sleep(delay), move |_| {
+                Message::Window(Action::LeaveFullscreen(start))
+            });
+        }
+        self.restore_window(id)
+    }
+
+    fn restore_window(&mut self, id: window::Id) -> Task<Message> {
+        #[cfg(target_os = "macos")]
+        {
+            self.entered = None;
+        }
+        let restore = window::set_mode(id, window::Mode::Windowed);
+        if self.mini {
+            restore.chain(window::set_level(id, window::Level::AlwaysOnTop))
+        } else {
+            restore
+        }
     }
 
     pub(super) fn toggle_mini(&mut self) -> Task<Message> {

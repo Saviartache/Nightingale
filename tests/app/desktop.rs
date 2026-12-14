@@ -13,6 +13,7 @@ use uikit::window::frame;
 enum Step {
     App(Message),
     Capture,
+    Mode(window::Id, window::Mode),
     Rendered(window::Screenshot),
     Timeout,
 }
@@ -77,11 +78,21 @@ impl Test {
                     task
                 }
             }
-            Step::Capture => {
-                window::oldest().and_then(|id| window::screenshot(id).map(Step::Rendered))
+            Step::Capture => window::oldest()
+                .and_then(|id| window::mode(id).map(move |mode| Step::Mode(id, mode))),
+            Step::Mode(id, mode) => {
+                let expected = if matches!(self.stage, 7..=9 | 12) {
+                    window::Mode::Fullscreen
+                } else {
+                    window::Mode::Windowed
+                };
+                if mode != expected {
+                    return settle();
+                }
+                window::screenshot(id).map(Step::Rendered)
             }
             Step::Rendered(frame) => self.next(frame),
-            Step::Timeout => panic!("desktop integration timed out"),
+            Step::Timeout => panic!("desktop integration timed out at stage {}", self.stage),
         }
     }
 
@@ -96,16 +107,37 @@ impl Test {
             model.catalog.tracks.push(track);
         }
         assert!(model.range().len() < 40);
-        let track = model.catalog.tracks[0].clone();
-        model.player.queue.push(track);
+        model.catalog.tracks[0].title =
+            "Очень длинное название трека для проверки ширины панели и кнопок управления (Live)"
+                .into();
+        model.catalog.tracks[0].artist = "Исполнитель и приглашённые музыканты".repeat(3);
+        model.player.queue = Queue::restore(model.catalog.tracks.clone(), 0);
         model.player.duration = 185_000;
+        model.notice = Some((
+            true,
+            "Сервис не предоставил прямой аудиопоток для этой записи. В сведениях о треке можно привязать свой файл."
+                .into(),
+        ));
     }
 
     fn next(&mut self, frame: window::Screenshot) -> Task<Step> {
+        // macOS may still be animating the window after acknowledging the mode change.
+        let width = frame.size.width as f32 / frame.scale_factor;
+        if (self.stage == 10 && width > frame::outer(Size::new(1024.0, 680.0)).width + 1.0)
+            || (matches!(self.stage, 5 | 11 | 13) && width >= 700.0)
+        {
+            return settle();
+        }
         assert!(frame.rgba.as_chunks::<4>().0.iter().any(|p| p[0] > 170));
+        #[cfg(target_os = "macos")]
         if self.stage == 1 {
-            #[cfg(target_os = "macos")]
             assert!(self.app.tray.is_some(), "menu bar icon was not created");
+        }
+        let capture = std::env::args()
+            .nth(2)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(1);
+        if self.stage == capture {
             let encoder = image::codecs::png::PngEncoder::new(std::io::stdout().lock());
             encoder
                 .write_image(
@@ -123,19 +155,60 @@ impl Test {
             }
             2 => {
                 assert!(!self.app.appearance.palette.extended_palette().is_dark);
+                self.app.model.as_mut().unwrap().notice = None;
                 Message::Navigate(Page::Settings)
             }
             3 => Message::Dialog(Some(Dialog::Link)),
             4 => {
                 self.app.model.as_mut().unwrap().dialog = None;
+                let _ = self.app.update(Message::Player(Player::Mute));
                 Message::Mini
             }
             5 => {
-                assert!(frame.size.width as f32 / frame.scale_factor < 700.0);
+                assert!(width < 700.0);
+                assert_eq!(self.app.model.as_ref().unwrap().config.volume, 0.0);
+                let _ = self.app.update(Message::Player(Player::Mute));
                 Message::Mini
             }
             6 => {
-                assert!(frame.size.width as f32 / frame.scale_factor >= 900.0);
+                assert!(width >= 900.0);
+                Message::Fullscreen
+            }
+            7 => {
+                assert!(self.app.model.as_ref().unwrap().fullscreen.open());
+                Message::Screen(fullscreen::Action::Panel(fullscreen::Panel::Queue))
+            }
+            8 => {
+                let model = self.app.model.as_mut().unwrap();
+                assert!(model.fullscreen.visible_tracks(&model.player.queue).len() < 60);
+                let lines = (0..10)
+                    .map(|i| lyrics::Line {
+                        text: format!("Строка текста песни · {}", i + 1),
+                        start_ms: Some(i * 5000),
+                    })
+                    .collect();
+                model.fullscreen.lines = Some(Ok(lines));
+                model.player.position = 15_000;
+                Message::Screen(fullscreen::Action::Panel(fullscreen::Panel::Lyrics))
+            }
+            9 => Message::Escape,
+            10 => {
+                assert!(!self.app.model.as_ref().unwrap().fullscreen.open());
+                assert_eq!(self.app.model.as_ref().unwrap().config.volume, 0.8);
+                Message::Mini
+            }
+            11 => {
+                assert!(width < 700.0);
+                Message::Fullscreen
+            }
+            12 => {
+                assert!(self.app.model.as_ref().unwrap().fullscreen.open());
+                Message::Escape
+            }
+            13 => {
+                assert!(self.app.window.mini);
+                assert!(!self.app.model.as_ref().unwrap().fullscreen.open());
+                assert!(width < 700.0);
                 // Rapid switches followed by close must persist the last selection.
                 return Task::batch([
                     self.app.update(Message::NextTheme),

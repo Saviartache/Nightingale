@@ -1,8 +1,12 @@
-use super::{PlaybackSource, parse, source};
+use super::{Media, PlaybackSource, media, source};
 use serde_json::{Value, json};
 
 const ID: &str = "AbC_9-Fxy78";
 const URL: &str = "https://rr1.googlevideo.com/videoplayback?itag=140&expire=1234";
+
+fn parse(data: &Value, id: &str) -> Result<Media, String> {
+    super::parse(data, id, media)
+}
 
 fn audio(rate: u64) -> Value {
     json!({

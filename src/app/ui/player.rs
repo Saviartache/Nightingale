@@ -9,7 +9,7 @@ fn key(key: MediaKey) -> Msg {
     Msg::Player(Player::Key(key))
 }
 
-fn controls(model: &Model) -> View<'_> {
+pub(super) fn controls(model: &Model) -> View<'_> {
     let player = &model.player;
     let queue = &player.queue;
     let symbol = if player.starting() || player.playing {
@@ -17,27 +17,47 @@ fn controls(model: &Model) -> View<'_> {
     } else {
         icons::PLAY
     };
-    let play = Button::icon(symbol)
-        .variant(ButtonVariant::Primary)
-        .on_press_maybe(queue.current().map(|_| key(MediaKey::Toggle)));
     let repeat = match queue.repeat {
         Repeat::One => icons::REPEAT_ONCE,
         Repeat::All | Repeat::Off => icons::REPEAT,
     };
-    let shuffle = Button::icon(icons::SHUFFLE)
-        .variant(selected(queue.shuffle))
-        .on_press(key(MediaKey::Shuffle(!queue.shuffle)));
-    let repeat = Button::icon(repeat)
-        .variant(selected(queue.repeat != Repeat::Off))
-        .on_press(Msg::Player(Player::Repeat));
+    let full = model.fullscreen.open();
+    let action = |symbol, message, active| -> View<'_> {
+        if full {
+            return fullscreen::control(symbol, message, active);
+        }
+        match active {
+            None => tool(symbol, message),
+            Some(active) => Button::icon(symbol)
+                .variant(selected(active))
+                .on_press(message)
+                .into(),
+        }
+    };
+    let play = if full {
+        fullscreen::control(symbol, key(MediaKey::Toggle), Some(true))
+    } else {
+        Button::icon(symbol)
+            .variant(ButtonVariant::Primary)
+            .on_press_maybe(queue.current().map(|_| key(MediaKey::Toggle)))
+            .into()
+    };
     row![
-        shuffle,
-        tool(icons::SKIP_PREVIOUS, key(MediaKey::Previous)),
+        action(
+            icons::SHUFFLE,
+            key(MediaKey::Shuffle(!queue.shuffle)),
+            Some(queue.shuffle)
+        ),
+        action(icons::SKIP_PREVIOUS, key(MediaKey::Previous), None),
         play,
-        tool(icons::SKIP_NEXT, key(MediaKey::Next)),
-        repeat,
+        action(icons::SKIP_NEXT, key(MediaKey::Next), None),
+        action(
+            repeat,
+            Msg::Player(Player::Repeat),
+            Some(queue.repeat != Repeat::Off)
+        ),
     ]
-    .spacing(gap::XS)
+    .spacing(if full { gap::MD } else { gap::XS })
     .align_y(Center)
     .into()
 }
@@ -49,12 +69,18 @@ fn now(model: &Model) -> View<'_> {
         artist(model, t)
     });
     let labels = column![
-        text(title).size(size::TITLE).wrapping(text::Wrapping::None),
-        muted(subtitle).wrapping(text::Wrapping::None),
+        label(title, size::TITLE, LabelTone::Normal),
+        label(subtitle, size::LEAD, LabelTone::Muted),
     ]
     .spacing(gap::XS);
     row![
-        cover(model, current, 44.0),
+        Button::new(cover(model, current, 44.0))
+            .padding(0)
+            .width(44.into())
+            .height(44)
+            .on_press_maybe(current.map(|_| Msg::Fullscreen))
+            .build()
+            .style(uikit::button::tab(false)),
         container(labels).clip(true).width(Fill)
     ]
     .spacing(gap::MD)
@@ -63,7 +89,7 @@ fn now(model: &Model) -> View<'_> {
     .into()
 }
 
-fn timeline(model: &Model) -> View<'_> {
+pub(super) fn timeline(model: &Model) -> View<'_> {
     let player = &model.player;
     let total = player.duration;
     let position = player.position.min(total);
@@ -84,14 +110,17 @@ fn timeline(model: &Model) -> View<'_> {
         .into()
 }
 
-fn volume(model: &Model) -> View<'_> {
+pub(super) fn volume(model: &Model) -> View<'_> {
+    let speaker = if model.config.volume == 0.0 {
+        icons::VOLUME_OFF
+    } else {
+        icons::VOLUME_HIGH
+    };
     row![
-        icon(icons::VOLUME_HIGH)
-            .size(font::ICON_SIZE)
-            .line_height(text::LineHeight::Relative(1.0)),
+        tool(speaker, Msg::Player(Player::Mute)),
         Slider::new(0.0..=1.0, model.config.volume, |v| key(MediaKey::Volume(v)))
             .step(0.01)
-            .w(94.0),
+            .w(86.0),
     ]
     .spacing(gap::SM)
     .align_y(Center)
@@ -121,6 +150,7 @@ pub(super) fn bar(model: &Model) -> View<'_> {
                 controls(model),
                 container(actions).align_right(Fill)
             ]
+            .spacing(gap::MD)
             .align_y(Center),
             timeline(model),
         ]

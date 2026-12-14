@@ -6,7 +6,9 @@ mod chrome;
 #[cfg(feature = "desktop-test")]
 #[path = "../../tests/app/desktop.rs"]
 pub mod desktop;
+mod fullscreen;
 mod library;
+mod lyrics;
 mod message;
 mod persistence;
 mod playback;
@@ -82,6 +84,7 @@ pub(crate) struct Model {
     downloads: BTreeMap<String, Progress>,
     catalog: Catalog,
     player: Playback,
+    fullscreen: fullscreen::Screen,
     artwork: Artwork,
     saving: Saving,
     dialog: Option<Dialog>,
@@ -116,6 +119,7 @@ impl App {
 
     fn view(&self) -> Element<'_, Message> {
         let body = match &self.model {
+            Some(model) if model.fullscreen.open() => return ui::fullscreen::view(model),
             Some(model) => ui::view(model, &self.window),
             None => ui::startup(self.failure.as_deref()),
         };

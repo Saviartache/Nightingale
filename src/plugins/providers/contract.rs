@@ -69,6 +69,9 @@ pub trait MusicProvider: Send + Sync {
     fn allows_artwork(&self, _url: &Url) -> bool {
         false
     }
+    fn cover_url(&self, _source_id: &str, _large: bool) -> Option<String> {
+        None
+    }
     fn search(&self, _query: String, _offset: usize, _limit: usize) -> Call<'_, Vec<Track>> {
         unsupported()
     }

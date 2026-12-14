@@ -43,11 +43,13 @@ impl Model {
     }
 
     fn clear_cache(&mut self) -> Task<Message> {
-        self.artwork = Artwork::default();
+        self.artwork.clear();
         self.clear_audio_cache();
         let storage = self.storage.clone();
+        let db = self.db.clone();
         Task::perform(
             async move {
+                db.clear_artwork_previews().await?;
                 tokio::task::spawn_blocking(move || storage.clear_cache())
                     .await
                     .map_err(|e| e.to_string())??;

@@ -13,7 +13,9 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
         return None;
     };
     match key.as_ref() {
-        Key::Named(Named::Escape) => Some(Message::Dialog(None)),
+        Key::Named(Named::Escape) => Some(Message::Escape),
+        Key::Named(Named::F11) => Some(Message::Fullscreen),
+        Key::Character("m") if modifiers.is_empty() => Some(Message::Player(Player::Mute)),
         Key::Named(Named::Space) => Some(Message::Player(Player::Key(MediaKey::Toggle))),
         Key::Named(Named::ArrowRight) if modifiers.command() => {
             Some(Message::Player(Player::Key(MediaKey::Next)))
@@ -30,7 +32,15 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
 
 impl App {
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
+        let immersive = self.model.as_ref().is_some_and(|m| m.fullscreen.open());
         match message {
+            Message::Fullscreen => self.toggle_fullscreen(),
+            Message::Escape | Message::Mini if immersive => self.toggle_fullscreen(),
+            Message::Window(chrome::Action::Resized(_) | chrome::Action::Maximized(..))
+                if immersive =>
+            {
+                self.check_fullscreen()
+            }
             Message::Boot(result) => match result.and_then(Bootstrap::start) {
                 Ok((model, tasks)) => {
                     self.model = Some(Box::new(model));
@@ -70,7 +80,14 @@ impl App {
             Message::Close if self.model.is_none() => self.appearance.exit(),
             Message::Exit(Ok(())) => self.appearance.exit(),
             _ => match &mut self.model {
-                Some(model) => model.update(message),
+                Some(model) => {
+                    let task = model.update(message);
+                    if immersive {
+                        Task::batch([task, model.sync_screen()])
+                    } else {
+                        task
+                    }
+                }
                 None => Task::none(),
             },
         }
@@ -130,12 +147,8 @@ impl Model {
             }
             M::Loaded(ticket, result) => return self.loaded(ticket, result),
             M::Remote(ticket, result) => return self.remote_loaded(ticket, result),
-            M::Art(name, image) => {
-                self.artwork.insert(name, image);
-                if self.artwork.idle() {
-                    return self.load_art();
-                }
-            }
+            M::Art(event) => return self.artwork_loaded(event),
+            M::Screen(action) => return self.screen_action(action),
             M::Library(action) => return self.library_action(action),
             M::Attached(result) => {
                 self.importing = self.importing.saturating_sub(1);
@@ -182,6 +195,10 @@ impl Model {
                     self.notice = None;
                     self.dialog = Some(Dialog::Details(Box::new(track)));
                 }
+            }
+            M::Escape => {
+                self.notice = None;
+                self.dialog = None;
             }
             M::Dialog(dialog) => {
                 if matches!(dialog, Some(Dialog::CopyPlaylist | Dialog::Playlist)) {

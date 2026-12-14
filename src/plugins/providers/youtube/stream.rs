@@ -15,6 +15,14 @@ pub(super) struct Media {
 }
 
 pub(super) async fn read(client: &Client, id: &str) -> Result<Media, String> {
+    player(client, id, media).await
+}
+
+pub(super) async fn player<T: Send + 'static>(
+    client: &Client,
+    id: &str,
+    decode: impl FnOnce(&Value, &str) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     if !valid_id(id) {
         return Err("Неверный ID видео".into());
     }
@@ -25,13 +33,17 @@ pub(super) async fn read(client: &Client, id: &str) -> Result<Media, String> {
     tokio::task::spawn_blocking(move || {
         let data = page::extract(&html, "ytInitialPlayerResponse")
             .ok_or("На странице нет публичных данных проигрывателя")?;
-        parse(&data, &id)
+        parse(&data, &id, decode)
     })
     .await
     .map_err(|_| "Ошибка чтения данных трека")?
 }
 
-fn parse(data: &Value, id: &str) -> Result<Media, String> {
+fn parse<T>(
+    data: &Value,
+    id: &str,
+    decode: impl FnOnce(&Value, &str) -> Result<T, String>,
+) -> Result<T, String> {
     match data["playabilityStatus"]["status"].as_str() {
         Some("OK") => {}
         Some("LOGIN_REQUIRED" | "AGE_CHECK_REQUIRED") => {
@@ -43,6 +55,11 @@ fn parse(data: &Value, id: &str) -> Result<Media, String> {
     if details["videoId"] != id || details["isPrivate"] == true {
         return Err("Нет открытых данных выбранного трека".into());
     }
+    decode(data, id)
+}
+
+fn media(data: &Value, id: &str) -> Result<Media, String> {
+    let details = &data["videoDetails"];
     let mut track = bookmark(id);
     if let Some(title) = details["title"].as_str().filter(|t| !t.trim().is_empty()) {
         track.title = title.chars().take(1024).collect();
@@ -65,11 +82,16 @@ fn parse(data: &Value, id: &str) -> Result<Media, String> {
     })
 }
 
-fn sources(data: &Value) -> Result<Vec<AudioSource>, String> {
+pub(super) fn streaming_data(data: &Value) -> Result<&Value, String> {
     let streams = &data["streamingData"];
-    if data["videoDetails"]["isLive"] == true || streams.get("drmFamilies").is_some() {
+    if data["videoDetails"]["isLive"] == true || protected(streams) {
         return Err("Прямые трансляции и защищённые записи не поддерживаются".into());
     }
+    Ok(streams)
+}
+
+fn sources(data: &Value) -> Result<Vec<AudioSource>, String> {
+    let streams = streaming_data(data)?;
     let mut choices: Vec<_> = streams["adaptiveFormats"]
         .as_array()
         .into_iter()
@@ -88,8 +110,8 @@ fn sources(data: &Value) -> Result<Vec<AudioSource>, String> {
     Ok(choices.into_iter().map(|(_, source)| source).collect())
 }
 
-fn source(format: &Value) -> Option<(u64, AudioSource)> {
-    let protected = [
+fn protected(data: &Value) -> bool {
+    [
         "signatureCipher",
         "cipher",
         "drmFamilies",
@@ -97,18 +119,29 @@ fn source(format: &Value) -> Option<(u64, AudioSource)> {
         "licenseInfos",
     ]
     .iter()
-    .any(|k| format.get(*k).is_some());
-    if protected || format["audioTrack"]["audioIsDefault"] == false {
-        return None;
-    }
-    let mime = format["mimeType"].as_str()?;
-    if !mime.starts_with("audio/mp4;") || !mime.contains("mp4a.40.2\"") {
+    .any(|k| data.get(*k).is_some())
+}
+
+pub(super) fn direct_url(format: &Value) -> Option<Url> {
+    if protected(format) {
         return None;
     }
     let url = stream_url(format["url"].as_str()?).ok()?;
     if !url.domain()?.ends_with(".googlevideo.com") || url.path() != "/videoplayback" {
         return None;
     }
+    Some(url)
+}
+
+fn source(format: &Value) -> Option<(u64, AudioSource)> {
+    if format["audioTrack"]["audioIsDefault"] == false {
+        return None;
+    }
+    let mime = format["mimeType"].as_str()?;
+    if !mime.starts_with("audio/mp4;") || !mime.contains("mp4a.40.2\"") {
+        return None;
+    }
+    let url = direct_url(format)?;
     let bps = format["averageBitrate"]
         .as_u64()
         .or_else(|| format["bitrate"].as_u64())?;

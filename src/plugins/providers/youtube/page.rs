@@ -3,9 +3,18 @@ use serde_json::{Deserializer, Value};
 use std::time::Duration;
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
-const TOO_LARGE: &str = "Размер страницы YouTube превышает 8 МиБ";
+const TOO_LARGE: &str = "Превышен допустимый размер ответа YouTube";
 
 pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
+    request(client, url, "text/html", MAX_BYTES).await
+}
+
+pub(super) async fn request(
+    client: &Client,
+    url: Url,
+    accept: &'static str,
+    limit: usize,
+) -> Result<String, String> {
     if url.scheme() != "https"
         || !url
             .host_str()
@@ -18,7 +27,7 @@ pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
     }
     let request = client
         .get(url)
-        .header(reqwest::header::ACCEPT, "text/html")
+        .header(reqwest::header::ACCEPT, accept)
         .timeout(Duration::from_secs(18));
     let mut response = crate::network::get(request)
         .await
@@ -39,12 +48,12 @@ pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
         ));
     }
     let expected = response.content_length().unwrap_or_default();
-    if expected > MAX_BYTES as u64 {
+    if expected > limit as u64 {
         return Err(TOO_LARGE.into());
     }
     let mut data = Vec::with_capacity(expected as usize);
     while let Some(bytes) = response.chunk().await.map_err(|_| "Сбой чтения YouTube")? {
-        if bytes.len() > MAX_BYTES - data.len() {
+        if bytes.len() > limit - data.len() {
             return Err(TOO_LARGE.into());
         }
         data.extend_from_slice(&bytes);

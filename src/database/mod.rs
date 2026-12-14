@@ -1,3 +1,5 @@
+#[cfg(any(feature = "desktop", test))]
+mod artwork;
 mod catalog;
 mod downloads;
 mod history;
@@ -25,6 +27,7 @@ type Job = Box<dyn FnOnce(&mut Connection, &Storage) + Send>;
 const MIGRATIONS: &[&str] = &[
     include_str!("../../scripts/migrations/001_catalog.sql"),
     include_str!("../../scripts/migrations/002_queue_order.sql"),
+    include_str!("../../scripts/migrations/003_artwork_previews.sql"),
 ];
 const APP_ID: i32 = 0x4e47414c;
 

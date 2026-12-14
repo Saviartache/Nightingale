@@ -90,6 +90,7 @@ impl Bootstrap {
             downloads: BTreeMap::new(),
             catalog: Catalog::default(),
             player: Playback::restore(queue, position),
+            fullscreen: fullscreen::Screen::default(),
             artwork: Artwork::default(),
             saving: Saving::default(),
             dialog: None,

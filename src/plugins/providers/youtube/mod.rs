@@ -1,7 +1,11 @@
+#[cfg(feature = "desktop")]
+mod captions;
 mod catalog;
 mod page;
 mod playlist;
 mod stream;
+#[cfg(feature = "desktop")]
+pub(crate) mod video;
 
 use super::{AudioSource, Call, MusicProvider, ProviderCapabilities, registry::parse_url};
 use crate::core::Track;
@@ -11,6 +15,13 @@ const HOSTS: &[&str] = &["music.youtube.com", "www.youtube.com"];
 
 fn valid_id(id: &str) -> bool {
     id.len() == 11 && identifier(id)
+}
+
+fn track_id(track: &Track) -> Result<&str, String> {
+    if track.provider != "youtube" || track.id.strip_prefix("youtube:") != Some(&track.source_id) {
+        return Err("Неверный источник YouTube Music".into());
+    }
+    Ok(&track.source_id)
 }
 
 fn identifier(id: &str) -> bool {
@@ -83,6 +94,11 @@ impl MusicProvider for YouTubeMusicProvider {
         url.domain() == Some("i.ytimg.com") && url.as_str().len() <= 4096
     }
 
+    fn cover_url(&self, source_id: &str, large: bool) -> Option<String> {
+        let variant = if large { "maxresdefault" } else { "hqdefault" };
+        valid_id(source_id).then(|| format!("https://i.ytimg.com/vi/{source_id}/{variant}.jpg"))
+    }
+
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
             search: true,
@@ -125,12 +141,7 @@ impl MusicProvider for YouTubeMusicProvider {
     }
 
     fn sources(&self, track: Track) -> Call<'_, Vec<AudioSource>> {
-        Box::pin(async move {
-            if track.provider != self.id() || track.id != format!("youtube:{}", track.source_id) {
-                return Err("Неверный источник YouTube Music".into());
-            }
-            stream::read(&self.client, &track.source_id).await?.audio
-        })
+        Box::pin(async move { stream::read(&self.client, track_id(&track)?).await?.audio })
     }
 
     fn bookmark(&self, track: &Track) -> Track {

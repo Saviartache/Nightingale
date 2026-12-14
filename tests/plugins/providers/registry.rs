@@ -165,6 +165,21 @@ fn malformed_or_credentialed_links_never_reach_providers() {
 
 #[cfg(feature = "youtube")]
 #[test]
+fn saved_youtube_tracks_have_artwork_even_without_temporary_links() {
+    let registry = super::youtube_registry();
+    let youtube = registry.get("youtube").unwrap();
+    let track = registry.bookmark(&registry.track_link(super::WEB).unwrap());
+    assert!(track.artwork.is_none());
+    for (large, file) in [(false, "hqdefault.jpg"), (true, "maxresdefault.jpg")] {
+        let url = youtube.cover_url(&track.source_id, large).unwrap();
+        assert_eq!(url, format!("https://i.ytimg.com/vi/AbC_9-Fxy78/{file}"));
+        assert!(registry.artwork_url(youtube.id(), &url).is_some());
+    }
+    assert!(youtube.cover_url("../../secret", false).is_none());
+}
+
+#[cfg(feature = "youtube")]
+#[test]
 fn only_the_registered_provider_can_authorize_artwork() {
     let mut registry = super::youtube_registry();
     registry.register(TestService).unwrap();

@@ -3,7 +3,6 @@ use crate::core::engine::PlaybackEvent;
 use crate::core::{PlaybackSource, Track};
 use crate::downloads::DownloadEvent;
 use crate::platform::MediaKey;
-use iced::widget::image::Handle;
 use std::{path::PathBuf, sync::Arc};
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -69,11 +68,13 @@ pub enum Library {
 #[derive(Clone)]
 pub enum Player {
     Play(usize),
+    SelectQueued(usize),
     Append(usize),
     Remove(usize),
     Switch(bool),
     Key(MediaKey),
     Repeat,
+    Mute,
 }
 
 #[derive(Clone)]
@@ -94,6 +95,9 @@ pub enum Message {
     Close,
     Exit(Result<(), String>),
     Mini,
+    Fullscreen,
+    Escape,
+    Screen(super::fullscreen::Action),
     Window(super::chrome::Action),
     #[cfg(windows)]
     TaskbarTheme(bool),
@@ -105,7 +109,7 @@ pub enum Message {
     Scroll(usize, usize),
     Loaded(u64, Result<Results, String>),
     Remote(u64, Result<Vec<Track>, String>),
-    Art(String, Option<Handle>),
+    Art(super::artwork::Event),
     Input(Field, String),
     Dialog(Option<Dialog>),
     Details(usize),

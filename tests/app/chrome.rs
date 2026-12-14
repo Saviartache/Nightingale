@@ -67,3 +67,20 @@ fn showing_from_the_tray_preserves_the_mini_player() {
     assert_eq!(window.id(), Some(id));
     assert!(window.mini);
 }
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn reentering_fullscreen_invalidates_a_deferred_exit() {
+    let mut window = opened();
+    let id = window.id().unwrap();
+    let _ = window.enter_fullscreen(id);
+    let first = window.entered.unwrap();
+    let _ = window.exit_fullscreen(id);
+    assert_eq!(window.entered, Some(first));
+    let _ = window.enter_fullscreen(id);
+    let second = window.entered.unwrap();
+    assert_eq!(window.update(Action::LeaveFullscreen(first)).units(), 0);
+    assert_eq!(window.entered, Some(second));
+    assert!(window.update(Action::LeaveFullscreen(second)).units() > 0);
+    assert!(window.entered.is_none());
+}

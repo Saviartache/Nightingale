@@ -18,5 +18,6 @@ pub(super) const SHUFFLE: char = '\u{f049d}';
 pub(super) const REPEAT: char = '\u{f0456}';
 pub(super) const REPEAT_ONCE: char = '\u{f0458}';
 pub(super) const VOLUME_HIGH: char = '\u{f057e}';
+pub(super) const VOLUME_OFF: char = '\u{f0581}';
 pub(super) const ARROW_COLLAPSE: char = '\u{f0615}';
 pub(super) const ARROW_EXPAND: char = '\u{f0616}';

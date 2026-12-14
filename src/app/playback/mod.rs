@@ -71,6 +71,11 @@ impl Model {
                     return self.start(0, false, replace || self.player.queue.shuffle);
                 }
             }
+            Player::SelectQueued(index) => {
+                if self.player.queue.select(index) {
+                    return self.start(0, false, self.player.queue.shuffle);
+                }
+            }
             Player::Append(i) => {
                 if let Some(track) = self.rows().get(i).cloned() {
                     self.player.queue.push(track);
@@ -78,7 +83,7 @@ impl Model {
                         self.player.reset_position();
                     }
                     self.notify(Ok("Добавлено в очередь".into()));
-                    return Task::batch([self.save(true), self.prefetch()]);
+                    return Task::batch([self.save(true), self.load_art(), self.prefetch()]);
                 }
             }
             Player::Remove(i) => {
@@ -98,6 +103,16 @@ impl Model {
                 return self.prefetch();
             }
             Player::Key(key) => return self.handle_key(key),
+            Player::Mute => {
+                let gain = if self.config.volume > 0.0 {
+                    0.0
+                } else {
+                    self.config
+                        .volume_before_mute
+                        .unwrap_or_else(|| Config::default().volume)
+                };
+                return self.handle_key(MediaKey::Volume(gain));
+            }
         }
         Task::none()
     }
@@ -130,7 +145,12 @@ impl Model {
                 self.publish();
                 return Task::batch([self.save(true), self.prefetch()]);
             }
-            Volume(gain) => {
+            Volume(gain) if gain.is_finite() => {
+                if gain > 0.0 {
+                    self.config.volume_before_mute = None;
+                } else if self.config.volume > 0.0 {
+                    self.config.volume_before_mute = Some(self.config.volume);
+                }
                 self.config.volume = gain.clamp(0.0, 1.0);
                 Control::Volume(self.config.volume)
             }
