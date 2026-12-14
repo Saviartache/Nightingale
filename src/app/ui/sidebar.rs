@@ -37,11 +37,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
     list = list.push(Space::new().height(gap::SM)).push(
         row![
             container(Badge::accent("Плейлисты")).width(Fill),
-            tool(
-                glyph::PLUS,
-                "Новый плейлист",
-                Msg::Dialog(Some(Dialog::Playlist))
-            ),
+            tool(glyph::PLUS, Msg::Dialog(Some(Dialog::Playlist))),
         ]
         .align_y(Center),
     );

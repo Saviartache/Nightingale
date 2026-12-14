@@ -56,18 +56,14 @@ fn item(progress: &Progress) -> View<'_> {
         .spacing(gap::SM);
     if !matches!(progress.status, Status::Complete) {
         let control = match progress.status {
-            Status::Paused | Status::Failed(_) => tool(
-                icons::PLAY,
-                "Продолжить",
-                Msg::Transfer(Transfer::Resume(id())),
-            ),
-            _ => tool(icons::PAUSE, "Пауза", Msg::Transfer(Transfer::Pause(id()))),
+            Status::Paused | Status::Failed(_) => {
+                tool(icons::PLAY, Msg::Transfer(Transfer::Resume(id())))
+            }
+            _ => tool(icons::PAUSE, Msg::Transfer(Transfer::Pause(id()))),
         };
-        header = header.push(control).push(tool(
-            glyph::CLOSE,
-            "Отменить",
-            Msg::Transfer(Transfer::Cancel(id())),
-        ));
+        header = header
+            .push(control)
+            .push(tool(glyph::CLOSE, Msg::Transfer(Transfer::Cancel(id()))));
     }
     let body = column![header, ProgressBar::new(fraction), stats(progress)].spacing(gap::SM);
     Card::new(body).padding(gap::MD).width(Fill).into()
@@ -92,8 +88,8 @@ fn stats(progress: &Progress) -> View<'_> {
     };
     let detail = text(label).size(size::LEAD).wrapping(text::Wrapping::None);
     let detail = container(detail).width(Fill).clip(true);
-    if let Status::Failed(error) = &progress.status {
-        hint(detail.style(Tone::Danger.appearance()), error)
+    if matches!(progress.status, Status::Failed(_)) {
+        detail.style(Tone::Danger.appearance()).into()
     } else {
         detail.into()
     }

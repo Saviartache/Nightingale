@@ -12,20 +12,17 @@ fn key(key: MediaKey) -> Msg {
 fn controls(model: &Model) -> View<'_> {
     let player = &model.player;
     let queue = &player.queue;
-    let (symbol, label) = if player.starting() {
-        (icons::PAUSE, "Отменить запуск")
-    } else if player.playing {
-        (icons::PAUSE, "Пауза")
+    let symbol = if player.starting() || player.playing {
+        icons::PAUSE
     } else {
-        (icons::PLAY, "Воспроизвести")
+        icons::PLAY
     };
     let play = Button::icon(symbol)
         .variant(ButtonVariant::Primary)
         .on_press_maybe(queue.current().map(|_| key(MediaKey::Toggle)));
-    let (repeat, mode) = match queue.repeat {
-        Repeat::One => (icons::REPEAT_ONCE, "Повтор трека"),
-        Repeat::All => (icons::REPEAT, "Повтор очереди"),
-        Repeat::Off => (icons::REPEAT, "Повтор выключен"),
+    let repeat = match queue.repeat {
+        Repeat::One => icons::REPEAT_ONCE,
+        Repeat::All | Repeat::Off => icons::REPEAT,
     };
     let shuffle = Button::icon(icons::SHUFFLE)
         .variant(selected(queue.shuffle))
@@ -34,11 +31,11 @@ fn controls(model: &Model) -> View<'_> {
         .variant(selected(queue.repeat != Repeat::Off))
         .on_press(Msg::Player(Player::Repeat));
     row![
-        hint(shuffle, "Перемешать"),
-        tool(icons::SKIP_PREVIOUS, "Предыдущий", key(MediaKey::Previous)),
-        hint(play, label),
-        tool(icons::SKIP_NEXT, "Следующий", key(MediaKey::Next)),
-        hint(repeat, mode),
+        shuffle,
+        tool(icons::SKIP_PREVIOUS, key(MediaKey::Previous)),
+        play,
+        tool(icons::SKIP_NEXT, key(MediaKey::Next)),
+        repeat,
     ]
     .spacing(gap::XS)
     .align_y(Center)
@@ -110,25 +107,13 @@ pub(super) fn bar(model: &Model) -> View<'_> {
         .is_some_and(|t| t.local_path.is_some() && model.providers.can_stream(t))
     {
         actions = actions
-            .push(tool(
-                glyph::LINK,
-                "Слушать онлайн",
-                Msg::Player(Player::Switch(true)),
-            ))
-            .push(tool(
-                glyph::FILE,
-                "Локальный файл",
-                Msg::Player(Player::Switch(false)),
-            ));
+            .push(tool(glyph::LINK, Msg::Player(Player::Switch(true))))
+            .push(tool(glyph::FILE, Msg::Player(Player::Switch(false))));
     }
     let actions = actions
         .push(volume(model))
-        .push(tool(
-            icons::PLAYLIST_PLAY,
-            "Очередь",
-            Msg::Navigate(Page::Queue),
-        ))
-        .push(tool(icons::ARROW_COLLAPSE, "Мини-плеер", Msg::Mini));
+        .push(tool(icons::PLAYLIST_PLAY, Msg::Navigate(Page::Queue)))
+        .push(tool(icons::ARROW_COLLAPSE, Msg::Mini));
     Card::new(
         column![
             row![
@@ -147,7 +132,7 @@ pub(super) fn bar(model: &Model) -> View<'_> {
 }
 
 pub(super) fn mini(model: &Model) -> View<'_> {
-    let expand = tool(icons::ARROW_EXPAND, "Полное окно", Msg::Mini);
+    let expand = tool(icons::ARROW_EXPAND, Msg::Mini);
     container(
         column![
             row![now(model), expand].align_y(Center),

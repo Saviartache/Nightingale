@@ -9,7 +9,7 @@ mod sidebar;
 
 use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, Transfer};
 pub(super) use frame::{frame, root_style};
-use iced::widget::{Column, Row, Space, column, container, row, scrollable, text, tooltip};
+use iced::widget::{Column, Row, Space, column, container, row, scrollable, text};
 use iced::{Center, Element, Fill};
 use uikit::badge::Tone;
 use uikit::font::{self, glyph, icon};
@@ -61,7 +61,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
             .on_input(|s| Msg::Input(Field::Search, s))
             .on_submit(Msg::Find)
             .width(Fill),
-        tool(glyph::SEARCH, "Найти", Msg::Find),
+        tool(glyph::SEARCH, Msg::Find),
         Button::secondary("По ссылке")
             .hug()
             .on_press(Msg::Dialog(Some(Dialog::Link))),
@@ -99,8 +99,8 @@ fn notice(failed: bool, message: &str) -> View<'_> {
         .wrapping(text::Wrapping::None);
     row![
         badge,
-        hint(container(detail).width(Fill).clip(true), message),
-        tool(glyph::CLOSE, "Скрыть", Msg::Dismiss),
+        container(detail).width(Fill).clip(true),
+        tool(glyph::CLOSE, Msg::Dismiss),
     ]
     .align_y(Center)
     .spacing(gap::SM)
@@ -121,27 +121,12 @@ fn muted(label: &str) -> iced::widget::Text<'_> {
         })
 }
 
-fn tool<'a>(symbol: char, label: &'a str, message: Msg) -> View<'a> {
-    hint(
-        Button::icon(symbol)
-            .on_press(message)
-            .build()
-            .style(uikit::button::tab(false)),
-        label,
-    )
-}
-
-fn hint<'a>(content: impl Into<View<'a>>, label: &'a str) -> View<'a> {
-    tooltip(
-        content,
-        container(text(label).size(size::LEAD))
-            .max_width(420)
-            .padding(gap::SM)
-            .style(uikit::container::card),
-        tooltip::Position::FollowCursor,
-    )
-    .gap(gap::SM)
-    .into()
+fn tool<'a>(symbol: char, message: Msg) -> View<'a> {
+    Button::icon(symbol)
+        .on_press(message)
+        .build()
+        .style(uikit::button::tab(false))
+        .into()
 }
 
 fn list_scroll(row: f32) -> impl Fn(scrollable::Viewport) -> Msg {

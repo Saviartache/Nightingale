@@ -37,7 +37,6 @@ fn header(model: &Model) -> View<'_> {
     if let Page::Playlist(id, _) = page {
         header = header.push(tool(
             glyph::TRASH,
-            "Удалить плейлист",
             Msg::Dialog(Some(Dialog::DeletePlaylist(*id))),
         ));
     }
@@ -48,18 +47,10 @@ fn header(model: &Model) -> View<'_> {
             "Публичный плейлист"
         };
         header = header.push(Badge::accent(kind));
-        header = header.push(tool(
-            glyph::REFRESH,
-            "Обновить",
-            Msg::Navigate(page.clone()),
-        ));
+        header = header.push(tool(glyph::REFRESH, Msg::Navigate(page.clone())));
     }
     if matches!(page, Page::PublicPlaylist(..)) && !model.rows().is_empty() {
-        header = header.push(tool(
-            glyph::SAVE,
-            "Сохранить плейлист в медиатеке",
-            Msg::Dialog(Some(Dialog::CopyPlaylist)),
-        ));
+        header = header.push(tool(glyph::SAVE, Msg::Dialog(Some(Dialog::CopyPlaylist))));
     }
     if matches!(
         page,
@@ -205,18 +196,13 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
     if model.can_download(track) {
         line = line.push(tool(
             glyph::DOWNLOAD,
-            "Скачать",
             Msg::Transfer(Transfer::Queue(Some(index))),
         ));
     }
     let button = if queue {
-        tool(
-            glyph::MINUS,
-            "Убрать из очереди",
-            Msg::Player(Player::Remove(index)),
-        )
+        tool(glyph::MINUS, Msg::Player(Player::Remove(index)))
     } else {
-        tool(glyph::PLUS, "В очередь", Msg::Player(Player::Append(index)))
+        tool(glyph::PLUS, Msg::Player(Player::Append(index)))
     };
     container(line.push(button).align_y(Center).spacing(gap::SM))
         .center_y(ROW)

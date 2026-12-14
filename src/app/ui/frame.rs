@@ -1,5 +1,5 @@
 use super::super::chrome::{Action, Window};
-use super::{Msg, View, hint};
+use super::{Msg, View};
 use iced::widget::{column, container, mouse_area, stack};
 use iced::{Color, Fill, Theme, Vector, window};
 use uikit::window::{Frame, frame, header, resize_grip, theme_switch};
@@ -21,16 +21,11 @@ pub(super) fn corner(window: &Window) -> f32 {
 
 pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>) -> View<'a> {
     let id = window.id().unwrap_or_else(window::Id::unique);
-    let theme_hint = if cfg!(target_os = "macos") {
-        "Сменить тему (⌘T)"
-    } else {
-        "Сменить тему (Ctrl+T)"
-    };
     let title = header(id, "")
         .rounded(corner(window))
         .on_close(Msg::Close)
         .on_minimize(Msg::Window(Action::Minimize))
-        .extra(hint(theme_switch(Msg::NextTheme), theme_hint));
+        .extra(theme_switch(Msg::NextTheme));
     let title = if window.mini {
         title.without_maximize()
     } else {
