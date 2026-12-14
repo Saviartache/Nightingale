@@ -50,6 +50,7 @@ pub enum Field {
 #[derive(Clone)]
 pub enum Library {
     Pick,
+    Attach,
     Import(Vec<PathBuf>),
     Favorite(usize),
     Create,
@@ -107,6 +108,7 @@ pub enum Message {
     Library(Library),
     Updated(Result<String, String>),
     Imported(Result<String, String>),
+    Attached(Result<Option<Box<Track>>, String>),
     Changed(Result<Box<Track>, String>),
     Removed(String, Result<(), String>),
     Player(Player),

@@ -75,7 +75,7 @@ impl Model {
         if self.saving.closing
             && !matches!(
                 message,
-                M::Exit(_) | M::Saved(_) | M::Download(_) | M::Imported(_)
+                M::Exit(_) | M::Saved(_) | M::Download(_) | M::Imported(_) | M::Attached(_)
             )
         {
             return Task::none();
@@ -108,6 +108,22 @@ impl Model {
                 }
             }
             M::Library(action) => return self.library_action(action),
+            M::Attached(result) => {
+                self.importing = self.importing.saturating_sub(1);
+                let task = match result {
+                    Ok(Some(track)) => {
+                        self.notify(Ok("Локальная копия подключена".into()));
+                        self.changed(*track)
+                    }
+                    Ok(None) => Task::none(),
+                    Err(error) => self.error(error),
+                };
+                return if self.saving.closing {
+                    self.finish()
+                } else {
+                    task
+                };
+            }
             M::Imported(result) => {
                 self.importing = self.importing.saturating_sub(1);
                 self.notify(result);

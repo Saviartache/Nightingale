@@ -36,6 +36,44 @@ async fn import_uses_content_hash_and_preserves_catalog_edits() {
 }
 
 #[tokio::test]
+async fn attached_file_plays_offline_without_changing_provider_identity() {
+    use crate::core::{PlaybackSource, ProviderRegistry};
+    use crate::providers::youtube;
+    let temp = tempfile::tempdir().unwrap();
+    let store = Storage::at(temp.path().join("store")).unwrap();
+    let db = Database::open(&store).unwrap();
+    let path = temp.path().join("song.wav");
+    fs::write(&path, wav()).unwrap();
+    let link = "https://music.youtube.com/watch?v=AbC_9-Fxy78";
+    let mut remote = youtube::from_link(link).unwrap();
+    remote.title = "My track".into();
+    let saved = crate::library::attach(&store, &db, remote.clone(), path.clone())
+        .await
+        .unwrap();
+    assert_eq!(saved.id, remote.id);
+    assert_eq!(saved.title, remote.title);
+    assert_eq!(saved.format, "wav");
+    let registry = ProviderRegistry::default();
+    let source = registry.resolve(saved.clone(), false).await.unwrap();
+    assert_eq!(source, PlaybackSource::Local(saved.local_path.unwrap()));
+    assert!(
+        crate::library::attach(&store, &db, remote, path.clone())
+            .await
+            .is_err()
+    );
+    db.remove_local(saved.id.clone()).await.unwrap();
+    assert!(
+        db.get(saved.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .local_path
+            .is_none()
+    );
+    assert_eq!(fs::read(path).unwrap(), wav());
+}
+
+#[tokio::test]
 async fn registration_rejects_external_paths_and_malformed_audio() {
     let temp = tempfile::tempdir().unwrap();
     let store = Storage::at(temp.path().join("store")).unwrap();

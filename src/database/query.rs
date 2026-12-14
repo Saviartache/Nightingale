@@ -30,6 +30,27 @@ pub(super) fn select(db: &Connection, sql: &str, values: impl Params) -> DbResul
 }
 
 impl Database {
+    pub async fn merge_saved(&self, mut tracks: Vec<Track>) -> Result<Vec<Track>, String> {
+        if tracks.is_empty() {
+            return Ok(tracks);
+        }
+        self.run(move |db, _| {
+            let tx = db.transaction()?;
+            let mut query = tx.prepare_cached(
+                "SELECT c.*, t.edited FROM catalog c JOIN tracks t ON t.rid=c.rid
+                 WHERE c.id=?1 AND c.provider=?2 AND c.source_id=?3",
+            )?;
+            for item in &mut tracks {
+                let mut rows = query.query([&item.id, &item.provider, &item.source_id])?;
+                if let Some(row) = rows.next()? {
+                    merge(item, row)?;
+                }
+            }
+            Ok(tracks)
+        })
+        .await
+    }
+
     pub async fn get(&self, id: String) -> Result<Option<Track>, String> {
         self.run(move |db, _| {
             Ok(db
@@ -130,4 +151,39 @@ impl Database {
         })
         .await
     }
+}
+
+fn merge(item: &mut Track, row: &Row<'_>) -> DbResult<()> {
+    item.favorite = row.get("favorite")?;
+    item.local_path = row.get("path")?;
+    let local = item.local_path.is_some();
+    let edited = row.get::<_, bool>("edited")?;
+    if local || edited || item.title.is_empty() {
+        item.title = row.get("title")?;
+    }
+    if local || edited || item.artist.is_empty() {
+        item.artist = row.get("artist")?;
+    }
+    if local || edited || item.album.is_empty() {
+        item.album = row.get("album")?;
+    }
+    let duration = u64::try_from(row.get::<_, i64>("duration_ms")?)?;
+    if duration > 0 && (local || item.duration_ms == 0) {
+        item.duration_ms = duration;
+    }
+    if local || item.format.is_empty() {
+        item.format = row.get("format")?;
+    }
+    if local || item.quality.is_empty() {
+        item.quality = row.get("quality")?;
+    }
+    let art = row.get::<_, Option<String>>("artwork")?;
+    if item.artwork.is_none()
+        || art
+            .as_ref()
+            .is_some_and(|path| path.starts_with("artwork/"))
+    {
+        item.artwork = art;
+    }
+    Ok(())
 }

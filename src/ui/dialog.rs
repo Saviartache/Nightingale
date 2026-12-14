@@ -135,6 +135,11 @@ fn details<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     .spacing(gap::LG)
     .align_y(Center);
     let mut panel = column![header, editor(track)].spacing(gap::MD);
+    if track.provider != "local" && track.local_path.is_none() {
+        panel = panel.push(
+            Button::secondary("Привязать свой аудиофайл").on_press(Msg::Library(Library::Attach)),
+        );
+    }
     if !model.catalog.playlists.is_empty() {
         let mut lists = Column::new().spacing(gap::XS);
         for (id, name) in &model.catalog.playlists {

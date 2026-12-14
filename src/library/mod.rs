@@ -23,6 +23,33 @@ pub async fn import(storage: &Storage, db: &Database, path: PathBuf) -> Result<T
     ingest(storage, db, move |storage| copy_audio(storage, &path)).await
 }
 
+pub async fn attach(
+    storage: &Storage,
+    db: &Database,
+    mut track: Track,
+    path: PathBuf,
+) -> Result<Track, String> {
+    if track.provider == "local"
+        || track.local_path.is_some()
+        || db
+            .get(track.id.clone())
+            .await?
+            .is_some_and(|t| t.local_path.is_some())
+    {
+        return Err("У трека уже есть локальная копия".into());
+    }
+    ingest(storage, db, move |storage| {
+        let file = copy_audio(storage, &path)?;
+        track.local_path = file.local_path;
+        track.format = file.format;
+        track.quality = file.quality;
+        track.duration_ms = file.duration_ms;
+        track.artwork = file.artwork.or(track.artwork);
+        Ok(track)
+    })
+    .await
+}
+
 pub async fn register(
     storage: &Storage,
     db: &Database,

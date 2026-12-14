@@ -11,6 +11,24 @@ impl Model {
             Library::Pick => {
                 return Task::perform(pick(), |paths| Message::Library(Library::Import(paths)));
             }
+            Library::Attach => {
+                let Some(Dialog::Details(track)) = self.dialog.take() else {
+                    return Task::none();
+                };
+                let track = self.providers.bookmark(&track);
+                self.importing += 1;
+                return Task::perform(
+                    async move {
+                        let Some(file) = picker().pick_file().await else {
+                            return Ok(None);
+                        };
+                        let path = file.path().to_owned();
+                        let saved = crate::library::attach(&storage, &db, track, path).await?;
+                        Ok(Some(Box::new(saved)))
+                    },
+                    Message::Attached,
+                );
+            }
             Library::Import(paths) if !paths.is_empty() => {
                 self.importing += 1;
                 let job = import(storage, db, paths);
@@ -236,13 +254,17 @@ impl Model {
     }
 }
 
-async fn pick() -> Vec<PathBuf> {
+fn picker() -> rfd::AsyncFileDialog {
     rfd::AsyncFileDialog::new()
         .set_title("Импорт музыки")
         .add_filter(
             "Аудио",
             &["mp3", "m4a", "flac", "wav", "ogg", "aiff", "aif"],
         )
+}
+
+async fn pick() -> Vec<PathBuf> {
+    picker()
         .pick_files()
         .await
         .unwrap_or_default()

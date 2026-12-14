@@ -211,3 +211,46 @@ async fn old_queue_and_favorites_do_not_undo_edits_or_recreate_removed_copies() 
     assert!(db.save_queue(vec![old.clone()], 0, 0).await.is_err());
     assert!(db.get(old.id).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn merge_saved_restores_offline_identity_without_reordering_public_results() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let mut saved = Track {
+        id: "youtube:abcdefghijk".into(),
+        provider: "youtube".into(),
+        source_id: "abcdefghijk".into(),
+        format: "flac".into(),
+        quality: "Lossless".into(),
+        ..track()
+    };
+    db.upsert(saved.clone()).await.unwrap();
+    saved.artist = "Редакция".into();
+    db.edit(saved.clone()).await.unwrap();
+    db.favorite(saved.id.clone(), true).await.unwrap();
+    let public = Track {
+        id: saved.id.clone(),
+        provider: saved.provider.clone(),
+        source_id: saved.source_id.clone(),
+        title: "Remote".into(),
+        artwork: Some("https://i.ytimg.com/image.jpg".into()),
+        duration_ms: 123_000,
+        ..Track::default()
+    };
+    let mut batch = vec![public.clone(); 5];
+    batch[0].id = "missing".into();
+    batch[2].provider = "different".into();
+    batch[3].source_id = "different".into();
+    let merged = db.merge_saved(batch.clone()).await.unwrap();
+    saved.favorite = true;
+    saved.artwork = public.artwork.clone();
+    saved.duration_ms = public.duration_ms;
+    batch[1] = saved.clone();
+    batch[4] = saved.clone();
+    assert_eq!(merged, batch);
+    let art = format!("artwork/{}.jpg", hex(&Sha256::digest(b"cover")));
+    fs::write(storage.resolve(&art).unwrap(), b"cover").unwrap();
+    saved.artwork = Some(art);
+    db.upsert(saved.clone()).await.unwrap();
+    assert_eq!(db.merge_saved(vec![public]).await.unwrap(), [saved]);
+}

@@ -166,7 +166,7 @@ async fn remote(
     {
         return Err(error);
     }
-    Ok(tracks)
+    db.merge_saved(tracks).await
 }
 
 async fn fetch(
@@ -189,10 +189,16 @@ async fn fetch(
         Page::History => db.recent().await?,
         Page::Favorites => local.favorites().await?,
         Page::Playlist(id, _) => local.playlist(id.to_string()).await?,
-        Page::PublicPlaylist(id) => providers.get("youtube")?.playlist(id).await?,
+        Page::PublicPlaylist(id) => {
+            let tracks = providers.get("youtube")?.playlist(id).await?;
+            db.merge_saved(tracks).await?
+        }
         Page::Artist(name) => db.artist(name).await?,
         Page::Album(name) => db.album(name).await?,
-        Page::YouTube => providers.get("youtube")?.recommendations().await?,
+        Page::YouTube => {
+            let tracks = providers.get("youtube")?.recommendations().await?;
+            db.merge_saved(tracks).await?
+        }
         Page::Search(query) => {
             let mut tracks = local.search(query, offset, PAGE_SIZE + 1).await?;
             more = tracks.len() > PAGE_SIZE;
