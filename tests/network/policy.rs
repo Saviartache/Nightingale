@@ -23,8 +23,22 @@ fn rejects_private_and_mapped_addresses() {
 fn tunnel_addresses_are_restricted_to_media_services() {
     let address = "198.18.0.19".parse().unwrap();
     assert!(!routable(address));
-    for host in ["www.youtube.com", "i.ytimg.com", "rr1.googlevideo.com"] {
+    for host in [
+        "www.youtube.com",
+        "youtube.googleapis.com",
+        "oauth2.googleapis.com",
+        "i.ytimg.com",
+        "rr1.googlevideo.com",
+    ] {
         assert_eq!(tunnel_address(host, address), cfg!(feature = "youtube"));
+        assert!(!tunnel_address(&format!("{host}.invalid"), address));
+    }
+    for host in ["ffmpeg.org", "ffmpeg.martin-riedl.de", "api.github.com"] {
+        assert_eq!(
+            tunnel_address(host, address),
+            cfg!(all(feature = "youtube", feature = "desktop"))
+        );
+        assert!(!tunnel_address(&format!("{host}.invalid"), address));
     }
     for host in ["easylist.to", "easylist-downloads.adblockplus.org"] {
         assert_eq!(tunnel_address(host, address), cfg!(feature = "adblock"));
