@@ -33,7 +33,7 @@ async fn cached_rules_filter_offline_and_respect_per_provider_policy() {
     let header = format!("[Adblock Plus 2.0]\n! {}\n", "x".repeat(1024));
     std::fs::write(
         storage.resolve("filters/easylist.txt").unwrap(),
-        format!("{header}audio.example##.advert\n##.sponsored\n"),
+        format!("{header}audio.example##.advert\n##.sponsored\n###promotion\n||ads.example^\n"),
     )
     .unwrap();
     std::fs::write(
@@ -46,21 +46,35 @@ async fn cached_rules_filter_offline_and_respect_per_provider_policy() {
         .dns_resolver(Offline)
         .build()
         .unwrap();
-    let engine = Filters::default().with(AdBlock::new(storage, client));
-    engine.refresh().await.unwrap();
     let page = "https://audio.example/";
+    let plugin = AdBlock::new(storage, client);
+    plugin.refresh(false).await.unwrap();
+    {
+        let rules = plugin.rules();
+        let compiled = rules.as_ref().unwrap();
+        assert!(
+            compiled
+                .url_cosmetic_resources(page)
+                .hide_selectors
+                .is_empty()
+        );
+        assert!(
+            compiled
+                .hidden_class_id_selectors(["sponsored"], ["promotion"], &Default::default())
+                .is_empty()
+        );
+    }
+    let engine = Filters::default().with(plugin);
+    let ads = "https://ads.example/ad.mp3";
     let tracker = "https://tracker.example/play.mp3";
     assert!(engine.blocked("a", tracker, page, "media"));
+    assert!(engine.blocked("a", ads, page, "media"));
     assert!(!engine.blocked("a", page, page, "media"));
-    assert_eq!(engine.selectors("a", page), [".advert"]);
-    assert_eq!(
-        engine.dom_selectors("a", page, &["sponsored"], &[]),
-        [".advert", ".sponsored"]
-    );
     engine.set_enabled("a", false);
     assert!(!engine.blocked("a", tracker, page, "media"));
-    assert!(engine.selectors("a", page).is_empty());
+    assert!(!engine.blocked("a", ads, page, "media"));
     assert!(engine.blocked("b", tracker, page, "media"));
     assert!(engine.force_refresh().await.is_err());
     assert!(engine.blocked("b", tracker, page, "media"));
+    assert!(engine.blocked("b", ads, page, "media"));
 }

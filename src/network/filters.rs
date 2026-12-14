@@ -13,10 +13,6 @@ pub trait RequestFilter: Send + Sync {
     fn refresh(&self, _force: bool) -> BoxFuture<'_, Result<(), String>> {
         Box::pin(std::future::ready(Ok(())))
     }
-
-    fn dom_selectors(&self, _url: &str, _classes: &[&str], _ids: &[&str]) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 #[derive(Clone, Default)]
@@ -77,29 +73,5 @@ impl Filters {
                 .plugins
                 .iter()
                 .any(|plugin| plugin.blocked(provider, url, source, kind))
-    }
-
-    pub fn selectors(&self, provider: &str, url: &str) -> Vec<String> {
-        self.dom_selectors(provider, url, &[], &[])
-    }
-
-    pub fn dom_selectors(
-        &self,
-        provider: &str,
-        url: &str,
-        classes: &[&str],
-        ids: &[&str],
-    ) -> Vec<String> {
-        if !self.enabled(provider) {
-            return Vec::new();
-        }
-        let mut selectors: Vec<_> = self
-            .plugins
-            .iter()
-            .flat_map(|plugin| plugin.dom_selectors(url, classes, ids))
-            .collect();
-        selectors.sort_unstable();
-        selectors.dedup();
-        selectors
     }
 }

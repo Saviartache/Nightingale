@@ -95,22 +95,4 @@ impl RequestFilter for AdBlock {
         Request::new(url, source, kind, "get")
             .is_ok_and(|request| engine.check_network_request(&request).should_block())
     }
-
-    /// Return selectors as data only. Never run filter-provided scripts.
-    fn dom_selectors(&self, url: &str, classes: &[&str], ids: &[&str]) -> Vec<String> {
-        let rules = self.rules();
-        let Some(engine) = rules.as_ref() else {
-            return Vec::new();
-        };
-        let mut resources = engine.url_cosmetic_resources(url);
-        if !resources.generichide {
-            let generic = engine.hidden_class_id_selectors(classes, ids, &resources.exceptions);
-            resources.hide_selectors.extend(generic);
-        }
-        resources
-            .hide_selectors
-            .into_iter()
-            .filter(|s| !s.contains(['{', '}', '<', ';', '@']))
-            .collect()
-    }
 }

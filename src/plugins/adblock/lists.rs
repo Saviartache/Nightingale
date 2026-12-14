@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use adblock::Engine;
-use adblock::lists::{FilterSet, ParseOptions};
+use adblock::lists::{FilterSet, ParseOptions, RuleTypes};
 use reqwest::Client;
 use tempfile::NamedTempFile;
 use tokio::task::spawn_blocking;
@@ -38,7 +38,13 @@ pub(super) async fn load(
 fn compile(lists: Vec<String>) -> Engine {
     let mut set = FilterSet::new(false);
     for text in lists {
-        set.add_filter_list(text, ParseOptions::default());
+        set.add_filter_list(
+            text,
+            ParseOptions {
+                rule_types: RuleTypes::NetworkOnly,
+                ..ParseOptions::default()
+            },
+        );
     }
     Engine::new_with_filter_set(set)
 }
