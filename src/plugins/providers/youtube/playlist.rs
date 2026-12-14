@@ -8,7 +8,7 @@ use crate::core::Track;
 #[path = "../../../../tests/plugins/providers/playlist.rs"]
 mod tests;
 
-fn valid_playlist(id: &str) -> bool {
+pub(super) fn valid_playlist(id: &str) -> bool {
     (1..=128).contains(&id.len()) && identifier(id)
 }
 
@@ -56,7 +56,7 @@ fn parse(data: &Value, id: &str) -> Result<Vec<Track>, String> {
             .any(|v| v.get("continuationItemRenderer").is_some())
     {
         return Err(
-            "YouTube показал только часть плейлиста. Выберите более короткий список".into(),
+            "YouTube показал часть плейлиста. Войдите в Google для загрузки всех страниц".into(),
         );
     }
     let tracks: Vec<_> = list

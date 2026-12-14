@@ -56,6 +56,18 @@ async fn run() -> Result<(), Box<dyn Error>> {
         return probe.play(saved).await;
     }
     let provider = YouTubeMusicProvider::new(probe.client.clone());
+    if mode.as_deref() == Some("--catalog") {
+        let tracks = provider.recommendations().await?;
+        if tracks.is_empty()
+            || tracks
+                .iter()
+                .any(|t| t.artist.is_empty() || t.title.is_empty())
+        {
+            return Err("Missing music results or metadata".into());
+        }
+        println!("Music catalog returned {} tracks", tracks.len());
+        return Ok(());
+    }
     let results = provider.search("Big Buck Bunny".into(), 0, 5).await?;
     println!("Search returned {} results", results.len());
     let track = provider.metadata(TRACK.into()).await?;
@@ -63,6 +75,11 @@ async fn run() -> Result<(), Box<dyn Error>> {
         return Err("Unexpected track ID".into());
     }
     println!("Metadata received, duration = {} ms", track.duration_ms);
+    if mode.as_deref() == Some("--streams") {
+        let sources = provider.sources(track).await?;
+        println!("Available audio streams: {}", sources.len());
+        return Ok(());
+    }
     probe.registry.register(provider)?;
     if mode.as_deref() == Some("--download") {
         probe

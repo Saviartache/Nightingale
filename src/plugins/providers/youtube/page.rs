@@ -6,7 +6,12 @@ const MAX_BYTES: usize = 8 * 1024 * 1024;
 const TOO_LARGE: &str = "Превышен допустимый размер ответа YouTube";
 
 pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
-    request(client, url, "text/html", MAX_BYTES).await
+    tokio::time::timeout(
+        Duration::from_secs(12),
+        request(client, url, "text/html", MAX_BYTES),
+    )
+    .await
+    .map_err(|_| super::TIMEOUT)?
 }
 
 pub(super) async fn request(
@@ -29,7 +34,7 @@ pub(super) async fn request(
         .get(url)
         .header(reqwest::header::ACCEPT, accept)
         .timeout(Duration::from_secs(18));
-    let mut response = crate::network::get(request)
+    let response = crate::network::get(request)
         .await
         .map_err(|_| "Не удалось получить страницу YouTube")?;
     if response.status().is_redirection()
@@ -47,6 +52,11 @@ pub(super) async fn request(
             response.status()
         ));
     }
+    let data = body(response, limit).await?;
+    String::from_utf8(data).map_err(|_| "Страница YouTube имеет неверную кодировку".into())
+}
+
+pub(super) async fn body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
     let expected = response.content_length().unwrap_or_default();
     if expected > limit as u64 {
         return Err(TOO_LARGE.into());
@@ -58,7 +68,7 @@ pub(super) async fn request(
         }
         data.extend_from_slice(&bytes);
     }
-    String::from_utf8(data).map_err(|_| "Страница YouTube имеет неверную кодировку".into())
+    Ok(data)
 }
 
 pub(super) fn extract(html: &str, marker: &str) -> Option<Value> {

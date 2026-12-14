@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nightingale · YouTube</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #f3f5ff; background: #101222; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+           background: radial-gradient(ellipse at 38% 30%, #293052, transparent 70%); }
+    main { width: min(94vw, 1100px); min-width: 220px; padding: 1.4rem 0; }
+    header, footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+                     gap: .75rem; padding: 1rem 0; }
+    h1 { font: 600 1.2rem ui-monospace, monospace; letter-spacing: .02em; margin: 0; }
+    #stage { aspect-ratio: 16 / 9; min-height: 220px; background: #090a12; box-shadow: 0 16px 70px #08091866; }
+    iframe { display: block; width: 100%; height: 100%; min-height: 220px; border: 0; }
+    p { margin: 0; color: #c3cae2; }
+    #status { color: #c2cffb; }
+    a { color: #c1d9ff; text-underline-offset: .25em; }
+  </style>
+  <script defer src="/player.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Nightingale</h1>
+      <p role="status" id="status">Подключаем YouTube…</p>
+    </header>
+    <div id="stage"><div id="player"></div></div>
+    <footer>
+      <p>Очередью и воспроизведением можно управлять из Nightingale.</p>
+      <a id="original" hidden target="_blank" rel="noopener">Открыть в YouTube Music ↗</a>
+    </footer>
+  </main>
+</body>
+</html>

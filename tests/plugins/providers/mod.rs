@@ -120,6 +120,9 @@ async fn youtube_bookmark_keeps_metadata_but_no_temporary_urls() {
     assert!(caps.playlists);
     assert!(provider.playlist("not/an/id".into()).await.is_err());
     assert!(caps.download && caps.filtering && !caps.favorites);
+    assert!(caps.account && caps.external_link);
+    assert!(provider.playlists().await.is_err());
+    assert!(provider.open_original(Track::default()).await.is_err());
     assert!(provider.favorites().await.is_err());
     let tracks = provider.search(WEB.into(), 0, 1).await.unwrap();
     let track = &tracks[0];

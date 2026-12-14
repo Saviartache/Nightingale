@@ -1,5 +1,6 @@
 use crate::core::{PlaybackSource, Track};
 use reqwest::Url;
+use std::path::PathBuf;
 use std::{future::Future, pin::Pin};
 use tokio::sync::broadcast;
 
@@ -7,6 +8,8 @@ pub type Call<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + '
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ProviderCapabilities {
+    pub account: bool,
+    pub external_link: bool,
     /// Generic file links are matched after service-specific links.
     pub file_links: bool,
     pub temporary_urls: bool,
@@ -71,6 +74,21 @@ pub trait MusicProvider: Send + Sync {
     }
     fn cover_url(&self, _source_id: &str, _large: bool) -> Option<String> {
         None
+    }
+    fn account(&self) -> Call<'_, bool> {
+        unsupported()
+    }
+    fn login(&self, _credentials: Option<PathBuf>) -> Call<'_, ()> {
+        unsupported()
+    }
+    fn logout(&self) -> Call<'_, ()> {
+        unsupported()
+    }
+    fn playlists(&self) -> Call<'_, Vec<(String, String)>> {
+        unsupported()
+    }
+    fn open_original(&self, _track: Track) -> Call<'_, ()> {
+        unsupported()
     }
     fn search(&self, _query: String, _offset: usize, _limit: usize) -> Call<'_, Vec<Track>> {
         unsupported()

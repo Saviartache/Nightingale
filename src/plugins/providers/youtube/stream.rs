@@ -47,7 +47,7 @@ fn parse<T>(
     match data["playabilityStatus"]["status"].as_str() {
         Some("OK") => {}
         Some("LOGIN_REQUIRED" | "AGE_CHECK_REQUIRED") => {
-            return Err("Запись недоступна без входа или подтверждения возраста".into());
+            return Err("Запись требует подтверждения на YouTube. В сведениях о треке выберите «В браузере»".into());
         }
         _ => return Err("YouTube не разрешает воспроизведение этой записи".into()),
     }
@@ -101,7 +101,7 @@ fn sources(data: &Value) -> Result<Vec<AudioSource>, String> {
         .collect();
     if choices.is_empty() {
         if streams.get("serverAbrStreamingUrl").is_some() {
-            return Err("YouTube предлагает только SABR без прямой дорожки. В сведениях о треке можно привязать свой файл".into());
+            return Err("YouTube предлагает только SABR. Откройте трек через «В браузере» или привяжите свой файл".into());
         }
         return Err("YouTube не предоставил открытый аудиопоток AAC для этой записи".into());
     }
