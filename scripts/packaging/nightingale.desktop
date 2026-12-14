@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Nightingale
+GenericName=Music Player
+GenericName[ru]=Музыкальный плеер
+Exec=nightingale
+Icon=nightingale
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=nightingale

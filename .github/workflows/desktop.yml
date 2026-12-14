@@ -1,0 +1,108 @@
+name: Nightingale
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  desktop:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, runner: ubuntu-24.04, extension: deb }
+          - { name: windows-x64, runner: windows-2025, extension: exe }
+          - { name: macos-arm64, runner: macos-26, extension: pkg }
+          - { name: macos-x64, runner: macos-26-intel, extension: pkg }
+    steps:
+      - name: Checkout client
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read pinned UI kit revision
+        id: kit
+        shell: bash
+        run: |
+          revision=$(git rev-parse --verify HEAD:vendor/rust-ui-kit)
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout private UI kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Saviartache/rust-iced-ui
+          ref: ${{ steps.kit.outputs.revision }}
+          path: vendor/rust-ui-kit
+          ssh-key: ${{ secrets.NIGHTINGALE_UI_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Install Linux development packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libdbus-1-dev libgtk-3-dev \
+            libwayland-dev libxkbcommon-dev libx11-dev libxcb1-dev \
+            libegl1-mesa-dev libgl1-mesa-dev dpkg-dev desktop-file-utils
+          desktop-file-validate scripts/packaging/nightingale.desktop
+
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        run: choco install innosetup --version=6.7.1 -y --no-progress
+
+      - run: rustup toolchain install
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --all-targets
+      - run: cmake -S scripts/packaging -B target/packaging
+      - if: runner.os == 'macOS'
+        run: cmake --build target/packaging --target package
+      - if: runner.os != 'macOS'
+        run: cpack --config target/packaging/CPackConfig.cmake -C Release
+      - if: runner.os == 'Linux'
+        run: dpkg-deb --info target/installers/*.deb
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: target/installers/*.${{ matrix.extension }}
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: desktop
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish installers and checksums
+        working-directory: installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          hashes=$(sha256sum -- *.deb *.exe *.pkg)
+          gh release create "$GITHUB_REF_NAME" ./*.deb ./*.exe ./*.pkg \
+            --verify-tag --title "Nightingale $GITHUB_REF_NAME" \
+            --generate-notes --notes "$(printf '## SHA-256\n\n```\n%s\n```\n' "$hashes")"
