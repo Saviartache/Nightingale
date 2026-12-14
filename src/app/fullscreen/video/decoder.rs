@@ -33,7 +33,9 @@ pub(super) fn executable() -> Result<PathBuf, String> {
         .filter(|dir| dir.is_absolute())
         .map(|dir| dir.join(name))
         .find(|path| path.is_file())
-        .ok_or_else(|| "Для показа видео установите FFmpeg. Звук доступен без него.".into())
+        .ok_or_else(|| {
+            "Для видео включите автозагрузку FFmpeg в настройках или установите его вручную".into()
+        })
 }
 
 fn open(program: PathBuf, position: u64) -> Result<Child, String> {

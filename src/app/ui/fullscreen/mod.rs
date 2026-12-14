@@ -11,6 +11,7 @@ use uikit::color::with_alpha;
 
 const NIGHT: Color = color!(0x0b0d19);
 const CORNER: f32 = 18.0;
+const FOOTER_WIDTH: f32 = 1260.0;
 
 pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
     let Some(track) = model.player.queue.current() else {
@@ -33,10 +34,11 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
         column![
             header(model, track),
             stage(model, track),
-            model
-                .notice
-                .as_ref()
-                .map(|(failed, message)| notice(*failed, message)),
+            model.notice.as_ref().map(|(failed, message)| {
+                container(notice(*failed, message))
+                    .width(Fill)
+                    .max_width(FOOTER_WIDTH)
+            }),
             footer(model, track),
         ]
         .align_x(Center)
@@ -153,7 +155,12 @@ fn media<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
                     .border_radius(radius::SURFACE)
                     .into();
             }
-            return container(muted("Загружаем видео…")).center(Fill).into();
+            let loading = if model.config.auto_ffmpeg {
+                "Готовим видео и FFmpeg…"
+            } else {
+                "Загружаем видео…"
+            };
+            return container(muted(loading)).center(Fill).into();
         }
         let side = area.width.min(area.height).min(720.0);
         if side < 1.0 {
@@ -238,6 +245,6 @@ fn footer<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     column![controls, player::timeline(model)]
         .spacing(gap::LG)
         .width(Fill)
-        .max_width(1260)
+        .max_width(FOOTER_WIDTH)
         .into()
 }

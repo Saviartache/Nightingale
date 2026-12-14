@@ -1,4 +1,5 @@
 mod decoder;
+mod installer;
 
 use super::{Action, Arc, Message, Model, Task};
 use crate::app::Playback;
@@ -115,23 +116,23 @@ impl Model {
         };
         let client = self.client.clone();
         let filters = self.filters.clone();
+        let storage = self.storage.clone();
+        let automatic = self.config.auto_ffmpeg;
         let (clock, rx) = watch::channel(Clock::new(&self.player));
         let frames = iced::stream::try_channel(1, async move |output| {
             tokio::time::sleep(Duration::from_millis(150)).await;
-            let program = tokio::task::spawn_blocking(decoder::executable)
-                .await
-                .map_err(|_| "Не удалось найти FFmpeg")??;
             let url = video::source(&client, &track).await?;
             if filters.blocked("youtube", url.as_str(), url.as_str(), "media") {
                 return Err("Видеопоток заблокирован фильтром".into());
             }
+            let program = installer::resolve(storage, &client, automatic).await?;
             let response = crate::network::get(client.get(url))
                 .await
                 .map_err(|_| "Не удалось подключиться к видеопотоку")?;
             if !response.status().is_success() {
                 return Err(format!("Видео недоступно · HTTP {}", response.status()));
             }
-            decoder::play(program, response, rx, output).await
+            decoder::play(program.verified().await?, response, rx, output).await
         });
         let ticket = Arc::new(());
         let stamp = ticket.clone();
