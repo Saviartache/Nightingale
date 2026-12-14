@@ -1,7 +1,7 @@
 use reqwest::{Client, Url};
 use serde_json::Value;
 
-use super::{HOSTS, catalog::video, identifier, page, parse_url};
+use super::{HOSTS, catalog::video, identifier, page};
 use crate::core::Track;
 
 #[cfg(test)]
@@ -10,10 +10,6 @@ mod tests;
 
 fn valid_playlist(id: &str) -> bool {
     (1..=128).contains(&id.len()) && identifier(id)
-}
-
-pub fn playlist_link(link: &str) -> Option<String> {
-    from_url(&parse_url(link)?)
 }
 
 pub(super) fn from_url(url: &Url) -> Option<String> {

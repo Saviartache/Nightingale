@@ -7,8 +7,6 @@ use super::{AudioSource, Call, MusicProvider, ProviderCapabilities, registry::pa
 use crate::core::Track;
 use reqwest::{Client, Url};
 
-pub use playlist::playlist_link;
-
 const HOSTS: &[&str] = &["music.youtube.com", "www.youtube.com"];
 
 fn valid_id(id: &str) -> bool {
@@ -28,10 +26,6 @@ fn bookmark(id: &str) -> Track {
         title: format!("YouTube · {id}"),
         ..Track::default()
     }
-}
-
-pub fn from_link(link: &str) -> Option<Track> {
-    from_url(&parse_url(link)?)
 }
 
 fn from_url(url: &Url) -> Option<Track> {
@@ -108,7 +102,7 @@ impl MusicProvider for YouTubeMusicProvider {
             if offset != 0 || limit == 0 {
                 return Ok(Vec::new());
             }
-            if let Some(track) = from_link(&query) {
+            if let Some(track) = parse_url(&query).as_ref().and_then(from_url) {
                 return Ok(vec![track]);
             }
             catalog::search(&self.client, &query, limit).await

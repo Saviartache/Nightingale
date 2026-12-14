@@ -3,7 +3,7 @@ mod direct;
 mod local;
 mod registry;
 #[cfg(feature = "youtube")]
-pub mod youtube;
+mod youtube;
 
 #[cfg(test)]
 #[path = "../../../tests/plugins/providers/mod.rs"]

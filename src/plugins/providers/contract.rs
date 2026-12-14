@@ -18,7 +18,6 @@ pub struct ProviderCapabilities {
     pub playlists: bool,
     pub playback: bool,
     pub download: bool,
-    pub sync: bool,
     pub events: bool,
     pub filtering: bool,
 }
@@ -88,9 +87,6 @@ pub trait MusicProvider: Send + Sync {
     fn favorite(&self, _id: String, _value: bool) -> Call<'_, ()> {
         unsupported()
     }
-    fn playlists(&self) -> Call<'_, Vec<(String, String)>> {
-        unsupported()
-    }
     fn playlist(&self, _id: String) -> Call<'_, Vec<Track>> {
         unsupported()
     }
@@ -119,9 +115,6 @@ pub trait MusicProvider: Send + Sync {
                 .filter(|s| s.download.is_some())
                 .collect())
         })
-    }
-    fn sync(&self) -> Call<'_, ()> {
-        unsupported()
     }
     fn subscribe(&self) -> Result<broadcast::Receiver<ProviderEvent>, String> {
         Err("Провайдер не отправляет события".into())

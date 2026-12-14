@@ -85,18 +85,6 @@ impl MusicProvider for LocalLibraryProvider {
         })
     }
 
-    fn playlists(&self) -> Call<'_, Vec<(String, String)>> {
-        Box::pin(async move {
-            Ok(self
-                .database
-                .playlists()
-                .await?
-                .into_iter()
-                .map(|(id, name)| (id.to_string(), name))
-                .collect())
-        })
-    }
-
     fn playlist(&self, id: String) -> Call<'_, Vec<Track>> {
         Box::pin(async move {
             let id = id.parse().map_err(|_| "Неверный номер плейлиста")?;

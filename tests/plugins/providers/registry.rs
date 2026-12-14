@@ -1,7 +1,5 @@
 use crate::core::{PlaybackSource, Track};
 use crate::database::Database;
-#[cfg(feature = "youtube")]
-use crate::plugins::providers::YouTubeMusicProvider;
 use crate::plugins::providers::{
     Call, DirectProvider, MusicProvider, ProviderCapabilities, ProviderRegistry, builtins,
 };
@@ -136,10 +134,7 @@ fn malformed_or_credentialed_links_never_reach_providers() {
 #[cfg(feature = "youtube")]
 #[test]
 fn only_the_registered_provider_can_authorize_artwork() {
-    let mut registry = ProviderRegistry::default();
-    registry
-        .register(YouTubeMusicProvider::new(reqwest::Client::new()))
-        .unwrap();
+    let mut registry = super::youtube_registry();
     registry.register(TestService).unwrap();
     let cover = "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg";
     assert!(registry.artwork_url("youtube", cover).is_some());

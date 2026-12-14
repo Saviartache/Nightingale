@@ -1,6 +1,6 @@
-use super::{DirectProvider, LocalLibraryProvider, MusicProvider, ProviderEvent, ProviderRegistry};
 #[cfg(feature = "youtube")]
-use super::{YouTubeMusicProvider, youtube};
+use super::YouTubeMusicProvider;
+use super::{DirectProvider, LocalLibraryProvider, ProviderEvent, ProviderRegistry};
 use crate::core::{PlaybackSource, Track};
 use crate::database::Database;
 use crate::downloads::Download;
@@ -13,13 +13,23 @@ mod registry;
 const WEB: &str = "https://music.youtube.com/watch?v=AbC_9-Fxy78";
 
 #[cfg(feature = "youtube")]
+fn youtube_registry() -> ProviderRegistry {
+    let mut registry = ProviderRegistry::default();
+    registry
+        .register(YouTubeMusicProvider::new(reqwest::Client::new()))
+        .unwrap();
+    registry
+}
+
+#[cfg(feature = "youtube")]
 #[test]
 fn playlist_links_use_the_public_playlist_route_only() {
+    let registry = youtube_registry();
     let id = "PL_1AbC-abc";
     for domain in ["www.youtube.com", "music.youtube.com"] {
         let link = format!("https://{domain}/playlist?list={id}&si=ignored");
-        assert_eq!(youtube::playlist_link(&link).as_deref(), Some(id));
-        assert!(youtube::from_link(&link).is_none());
+        assert_eq!(registry.playlist_link(&link), Some(("youtube", id.into())));
+        assert!(registry.track_link(&link).is_err());
     }
     for invalid in [
         "https://www.youtube.com/watch?v=AbC_9-Fxy78&list=PLabc",
@@ -32,7 +42,7 @@ fn playlist_links_use_the_public_playlist_route_only() {
         "https://www.youtube.com/playlist?list=a%2Fb",
         "https://www.youtube.com/playlist?list=",
     ] {
-        assert!(youtube::playlist_link(invalid).is_none(), "{invalid}");
+        assert!(registry.playlist_link(invalid).is_none(), "{invalid}");
     }
 }
 
@@ -76,13 +86,14 @@ async fn local_copy_takes_priority_even_when_provider_is_unregistered() {
 #[cfg(feature = "youtube")]
 #[test]
 fn youtube_links_are_canonical_and_host_scoped() {
-    let expected = youtube::from_link(WEB).unwrap();
+    let registry = youtube_registry();
+    let expected = registry.track_link(WEB).unwrap();
     for link in [
         "https://youtu.be/AbC_9-Fxy78?t=2",
         "https://www.youtube.com/watch?list=X&v=AbC_9-Fxy78",
         "https://youtube.com/watch?v=AbC_9-Fxy78#foo",
     ] {
-        assert_eq!(youtube::from_link(link).unwrap(), expected);
+        assert_eq!(registry.track_link(link).unwrap(), expected);
     }
     for invalid in [
         "http://youtu.be/AbC_9-Fxy78",
@@ -93,24 +104,23 @@ fn youtube_links_are_canonical_and_host_scoped() {
         "https://music.youtube.com:8443/watch?v=AbC_9-Fxy78",
         "https://music.youtube.com/watch?v=AbC_9%2FFxy78",
         "https://music.youtube.com/watch?v=short",
+        &format!("{WEB}&v=AbC_9-Fxy78"),
     ] {
-        assert!(youtube::from_link(invalid).is_none(), "{invalid}");
+        assert!(registry.track_link(invalid).is_err(), "{invalid}");
     }
-    assert!(youtube::from_link(&format!("{WEB}&v=AbC_9-Fxy78")).is_none());
 }
 
 #[cfg(feature = "youtube")]
 #[tokio::test]
 async fn youtube_bookmark_keeps_metadata_but_no_temporary_urls() {
-    let provider = YouTubeMusicProvider::new(reqwest::Client::new());
+    let registry = youtube_registry();
+    let provider = registry.get("youtube").unwrap();
     let caps = provider.capabilities();
     assert!(caps.search && caps.playback && caps.metadata && caps.temporary_urls);
     assert!(caps.playlists);
-    assert!(provider.playlists().await.is_err());
     assert!(provider.playlist("not/an/id".into()).await.is_err());
-    assert!(caps.download && caps.filtering && !caps.sync && !caps.favorites);
+    assert!(caps.download && caps.filtering && !caps.favorites);
     assert!(provider.favorites().await.is_err());
-    assert!(provider.sync().await.is_err());
     let tracks = provider.search(WEB.into(), 0, 1).await.unwrap();
     let track = &tracks[0];
     assert_eq!(track.id, "youtube:AbC_9-Fxy78");
@@ -135,7 +145,11 @@ async fn local_provider_serves_its_catalog_and_publishes_changes_offline() {
     let root = tempfile::tempdir().unwrap();
     let storage = Storage::at(root.path().join("store")).unwrap();
     let db = Database::open(&storage).unwrap();
-    let provider = LocalLibraryProvider::new(db.clone());
+    let mut registry = ProviderRegistry::default();
+    registry
+        .register(LocalLibraryProvider::new(db.clone()))
+        .unwrap();
+    let provider = registry.local().unwrap();
     let caps = provider.capabilities();
     assert!(caps.library && caps.playlists && caps.favorites && caps.search);
     assert!(!caps.temporary_urls && !caps.download);
@@ -153,6 +167,7 @@ async fn local_provider_serves_its_catalog_and_publishes_changes_offline() {
     );
     let playlist = db.create_playlist("Test".into()).await.unwrap();
     db.add_to_playlist(playlist, item.id.clone()).await.unwrap();
+    assert_eq!(db.playlists().await.unwrap(), [(playlist, "Test".into())]);
     assert_eq!(provider.playlist(playlist.to_string()).await.unwrap(), page);
     assert!(provider.playlist("invalid".into()).await.is_err());
     let mut events = provider.subscribe().unwrap();
