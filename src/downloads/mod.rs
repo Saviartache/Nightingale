@@ -31,6 +31,7 @@ enum Command {
     Add(Vec<Download>),
     Limit(usize),
     Pause(String),
+    PauseProvider(&'static str),
     Resume(String),
     Cancel(String),
     Shutdown,
@@ -106,6 +107,10 @@ impl DownloadManager {
 
     pub fn pause(&self, id: String) -> Result<(), String> {
         self.send(Command::Pause(id))
+    }
+
+    pub fn pause_provider(&self, id: &'static str) -> Result<(), String> {
+        self.send(Command::PauseProvider(id))
     }
 
     pub fn resume(&self, id: String) -> Result<(), String> {

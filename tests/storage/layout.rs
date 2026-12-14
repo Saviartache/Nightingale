@@ -1,6 +1,22 @@
 use super::Storage;
 
 #[test]
+fn navigation_preferences_default_to_visible_and_round_trip() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let mut config: super::Config = serde_json::from_str(r#"{"volume":0.3}"#).unwrap();
+    assert!(config.disabled_providers.is_empty());
+    assert!(config.sidebar_visible("home"));
+    config.disabled_providers.insert("youtube".into());
+    config.hidden_sidebar.insert("home".into());
+    storage.save_config(&config).unwrap();
+    let saved = storage.config().unwrap();
+    assert_eq!(saved, config);
+    assert!(!saved.sidebar_visible("home"));
+    assert!(saved.sidebar_visible("settings"));
+}
+
+#[test]
 fn fresh_storage_creates_only_directories_for_enabled_modules() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();

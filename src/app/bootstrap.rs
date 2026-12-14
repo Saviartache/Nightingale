@@ -60,6 +60,7 @@ impl Bootstrap {
             queue: (mut queue, position),
         } = Arc::try_unwrap(self).map_err(|_| "Повторная инициализация")?;
         let providers = plugins::providers::builtins(db.clone(), client.clone())?;
+        providers.apply_disabled(&config.disabled_providers);
         let filters = plugins::filters(&storage, &client);
         providers.configure_filters(&filters, config.block_ads);
         let (native, audio) =
@@ -98,7 +99,7 @@ impl Bootstrap {
             importing: 0,
         };
         let tasks = Task::batch([
-            model.navigate(Page::Home),
+            model.navigate(model.start_page()),
             Task::run(audio, |(revision, event)| Message::Audio(revision, event)),
             Task::run(events, |event| Message::Download(Box::new(event))),
             window::oldest()

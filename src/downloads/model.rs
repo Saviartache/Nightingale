@@ -31,6 +31,7 @@ pub enum Status {
 #[derive(Clone, Debug)]
 pub struct Progress {
     pub id: String,
+    pub provider: String,
     pub title: String,
     pub downloaded: u64,
     pub total: Option<u64>,
@@ -152,6 +153,7 @@ impl Job {
     pub fn progress(&self, status: Status, downloaded: u64) -> Progress {
         Progress {
             id: self.id().into(),
+            provider: self.spec.track.provider.clone(),
             title: self.spec.track.title.clone(),
             status,
             downloaded,

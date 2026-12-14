@@ -20,6 +20,7 @@ pub(super) struct Playback {
     pub(super) duration: u64,
     pub(super) active: bool,
     pub(super) playing: bool,
+    pub(super) streaming: bool,
     pub(super) media: Option<MediaSession>,
     request: Option<iced::task::Handle>,
     revision: u64,
@@ -195,6 +196,7 @@ impl Model {
             self.notify(Err(error));
         }
         self.player.active = false;
+        self.player.streaming = false;
         self.player.playing = false;
         if let Some(request) = self.player.request.take() {
             request.abort();

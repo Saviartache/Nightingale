@@ -129,6 +129,42 @@ async fn resumes_with_if_range_and_registers_exactly_one_local_copy() {
 }
 
 #[tokio::test]
+async fn disabled_provider_pauses_recovered_direct_downloads_before_network_access() {
+    let temp = tempfile::tempdir().unwrap();
+    let (mut ctx, _events) = setup(Storage::at(temp.path().to_owned()).unwrap());
+    ctx.providers
+        .register(crate::plugins::providers::DirectProvider)
+        .unwrap();
+    ctx.providers.apply_disabled(&["direct".into()].into());
+    let job = Job::new(Download::direct("https://example.org/song.wav").unwrap());
+    job.save(&ctx).await.unwrap();
+    let (manager, stream) = DownloadManager::new(
+        ctx.storage,
+        ctx.db.clone(),
+        ctx.client,
+        ctx.filters,
+        1,
+        ctx.providers,
+    );
+    let mut events = std::pin::pin!(stream);
+    timeout(LIMIT, async {
+        let Some(DownloadEvent::Progress(progress)) = events.next().await else {
+            panic!("expected persisted download")
+        };
+        assert_eq!(progress.status, Status::Paused);
+        assert_eq!(progress.provider, "direct");
+        manager.resume(progress.id).unwrap();
+        assert!(matches!(events.next().await, Some(DownloadEvent::Error(_))));
+        manager.shutdown().unwrap();
+        assert!(matches!(events.next().await, Some(DownloadEvent::Stopped)));
+    })
+    .await
+    .unwrap();
+    let saved = ctx.db.downloads().await.unwrap();
+    assert!(serde_json::from_str::<Job>(&saved[0]).unwrap().paused);
+}
+
+#[tokio::test]
 async fn recovered_paused_job_can_be_cancelled_without_network() {
     let temp = tempfile::tempdir().unwrap();
     let (ctx, _events) = setup(Storage::at(temp.path().to_owned()).unwrap());

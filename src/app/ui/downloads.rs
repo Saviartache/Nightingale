@@ -11,10 +11,12 @@ pub(super) fn view(model: &Model) -> View<'_> {
         Button::secondary("Скачано")
             .hug()
             .on_press(Msg::Navigate(Page::Downloaded)),
+    ]
+    .push(model.providers.remote().next().map(|_| {
         Button::primary("Добавить ссылку")
             .hug()
-            .on_press(Msg::Dialog(Some(Dialog::Link))),
-    ]
+            .on_press(Msg::Dialog(Some(Dialog::Link)))
+    }))
     .align_y(Center)
     .spacing(gap::SM);
     let rows = if model.downloads.is_empty() {
@@ -31,7 +33,8 @@ fn list(model: &Model) -> View<'_> {
     let spacer = |n: usize| Space::new().height(n as f32 * ROW);
     let mut rows = Column::with_capacity(range.len() + 2).push(spacer(range.start));
     for progress in model.downloads.values().skip(range.start).take(range.len()) {
-        rows = rows.push(container(item(progress)).center_y(ROW));
+        let disabled = model.providers.is_disabled(&progress.provider);
+        rows = rows.push(container(item(progress, disabled)).center_y(ROW));
     }
     rows = rows.push(spacer(count - range.end));
     scrollable(rows.padding(scrollbar::safe(0)))
@@ -41,21 +44,22 @@ fn list(model: &Model) -> View<'_> {
         .into()
 }
 
-fn item(progress: &Progress) -> View<'_> {
+fn item(progress: &Progress, disabled: bool) -> View<'_> {
     let id = || progress.id.clone();
     let fraction = progress
         .total
         .filter(|&n| n != 0)
         .map_or(0.0, |n| progress.downloaded as f32 / n as f32);
-    let title = text(&progress.title)
-        .size(size::TITLE)
-        .wrapping(text::Wrapping::None);
-    let mut header = row![container(title).clip(true).width(Fill)]
+    let title = label(&progress.title, size::TITLE, LabelTone::Normal);
+    let mut header = row![title]
         .height(uikit::control::CONTROL_HEIGHT)
         .align_y(Center)
         .spacing(gap::SM);
     if !matches!(progress.status, Status::Complete) {
         let control = match progress.status {
+            Status::Paused | Status::Failed(_) if disabled => {
+                tool(icons::COG, Msg::Navigate(Page::Settings))
+            }
             Status::Paused | Status::Failed(_) => {
                 tool(icons::PLAY, Msg::Transfer(Transfer::Resume(id())))
             }
@@ -65,14 +69,22 @@ fn item(progress: &Progress) -> View<'_> {
             .push(control)
             .push(tool(glyph::CLOSE, Msg::Transfer(Transfer::Cancel(id()))));
     }
-    let body = column![header, ProgressBar::new(fraction), stats(progress)].spacing(gap::SM);
+    let body = column![
+        header,
+        ProgressBar::new(fraction),
+        stats(progress, disabled)
+    ]
+    .spacing(gap::SM);
     Card::new(body).padding(gap::MD).width(Fill).into()
 }
 
-fn stats(progress: &Progress) -> View<'_> {
+fn stats(progress: &Progress, disabled: bool) -> View<'_> {
     let mib = |n| format!("{:.1} МиБ", n as f64 / 1_048_576.0);
     let bytes = mib(progress.downloaded);
     let label = match &progress.status {
+        Status::Paused | Status::Failed(_) if disabled => {
+            format!("Провайдер отключён   ·   {bytes}")
+        }
         Status::Queued => "В очереди".into(),
         Status::Paused => format!("Приостановлено   ·   {bytes}"),
         Status::Complete => format!("Готово   ·   {bytes}"),
@@ -88,7 +100,7 @@ fn stats(progress: &Progress) -> View<'_> {
     };
     let detail = text(label).size(size::LEAD).wrapping(text::Wrapping::None);
     let detail = container(detail).width(Fill).clip(true);
-    if matches!(progress.status, Status::Failed(_)) {
+    if matches!(progress.status, Status::Failed(_)) && !disabled {
         detail.style(Tone::Danger.appearance()).into()
     } else {
         detail.into()

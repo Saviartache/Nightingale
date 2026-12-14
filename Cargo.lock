@@ -2652,6 +2652,7 @@ dependencies = [
  "souvlaki",
  "tempfile",
  "tokio",
+ "unicode-segmentation",
  "windows 0.62.2",
  "windows-registry",
 ]

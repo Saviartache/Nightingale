@@ -1,6 +1,7 @@
 mod catalog;
 mod dialog;
 mod downloads;
+mod ellipsis;
 mod frame;
 mod icons;
 mod player;
@@ -8,6 +9,7 @@ mod settings;
 mod sidebar;
 
 use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, Transfer};
+use ellipsis::{Tone as LabelTone, label};
 pub(super) use frame::{frame, root_style};
 use iced::widget::{Column, Row, Space, column, container, row, scrollable, text};
 use iced::{Center, Element, Fill};
@@ -19,6 +21,7 @@ use uikit::tokens::{ink, radius, type_scale as size};
 use uikit::widgets::{Badge, Button, ButtonVariant, Card, TextInput};
 
 type View<'a> = Element<'a, Msg>;
+pub(super) const TRACK_ROW: f32 = 60.0;
 
 pub(super) fn startup(error: Option<&str>) -> View<'_> {
     let panel = match error {
@@ -62,12 +65,16 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
             .on_submit(Msg::Find)
             .width(Fill),
         tool(glyph::SEARCH, Msg::Find),
-        Button::secondary("По ссылке")
-            .hug()
-            .on_press(Msg::Dialog(Some(Dialog::Link))),
+        model.providers.remote().next().map(|_| {
+            Button::secondary("По ссылке")
+                .hug()
+                .on_press(Msg::Dialog(Some(Dialog::Link)))
+        }),
         Button::primary(import)
             .hug()
             .on_press_maybe((model.importing == 0).then_some(Msg::Library(Library::Pick))),
+        (!model.config.sidebar_visible("settings"))
+            .then(|| tool(icons::COG, Msg::Navigate(Page::Settings))),
     ]
     .spacing(gap::SM);
     let mut main = column![search, content]
@@ -89,21 +96,54 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
 }
 
 fn notice(failed: bool, message: &str) -> View<'_> {
-    let badge = if failed {
-        Badge::new("Ошибка").tone(Tone::Danger)
+    let (symbol, title) = if failed {
+        (glyph::WARNING, "Ошибка")
     } else {
-        Badge::new("Готово").tone(Tone::Positive)
+        (glyph::CHECK_CIRCLE, "Готово")
+    };
+    let accent = move |theme: &iced::Theme| {
+        let colors = theme.extended_palette();
+        if failed {
+            colors.danger.strong.color
+        } else {
+            colors.success.strong.color
+        }
     };
     let detail = text(message)
         .size(size::LEAD)
-        .wrapping(text::Wrapping::None);
-    row![
-        badge,
-        container(detail).width(Fill).clip(true),
-        tool(glyph::CLOSE, Msg::Dismiss),
-    ]
-    .align_y(Center)
-    .spacing(gap::SM)
+        .wrapping(text::Wrapping::WordOrGlyph);
+    let detail = scrollable(detail.width(Fill))
+        .direction(scrollbar::vertical())
+        .style(scrollbar::style());
+    let marker = row![icon(symbol).size(22), text(title).size(size::TITLE)]
+        .align_y(Center)
+        .spacing(gap::SM);
+    let marker = container(marker).style(move |theme| container::Style {
+        text_color: Some(accent(theme)),
+        ..Default::default()
+    });
+    container(
+        row![
+            marker,
+            container(detail).max_height(90).width(Fill),
+            tool(glyph::CLOSE, Msg::Dismiss),
+        ]
+        .align_y(Center)
+        .spacing(gap::MD),
+    )
+    .padding([gap::SM, gap::MD])
+    .style(move |theme| {
+        let color = accent(theme);
+        container::Style {
+            background: Some(uikit::color::mix(theme.palette().background, color, 0.095).into()),
+            border: iced::Border {
+                color: uikit::color::with_alpha(color, 0.45),
+                width: 1.0,
+                radius: radius::SURFACE.into(),
+            },
+            ..Default::default()
+        }
+    })
     .into()
 }
 

@@ -47,6 +47,9 @@ impl Download {
 
 impl Job {
     pub(super) async fn resolve(&mut self, ctx: &Context) -> Result<String, String> {
+        if ctx.providers.is_disabled(&self.spec.track.provider) {
+            return Err("Провайдер отключён в настройках".into());
+        }
         if let Some(url) = &self.spec.url {
             return Ok(url.clone());
         }

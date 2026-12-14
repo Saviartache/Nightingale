@@ -60,21 +60,41 @@ pub(super) async fn remote(
     db.merge_saved(tracks).await
 }
 
+async fn local_page(
+    db: &Database,
+    providers: &ProviderRegistry,
+    query: Option<String>,
+    offset: usize,
+) -> Result<Vec<Track>, String> {
+    let local = providers.local()?;
+    let disabled: Vec<_> = providers
+        .registered_remote()
+        .map(|p| p.id())
+        .filter(|id| providers.is_disabled(id))
+        .collect();
+    let limit = PAGE_SIZE + 1;
+    if !disabled.is_empty() {
+        return db
+            .search_excluding(query.unwrap_or_default(), offset, limit, disabled)
+            .await;
+    }
+    match query {
+        Some(query) => local.search(query, offset, limit).await,
+        None => local.library(offset, limit).await,
+    }
+}
+
 pub(super) async fn fetch(
     db: Database,
     providers: ProviderRegistry,
     page: Page,
     offset: usize,
 ) -> Result<Results, String> {
-    let mut more = false;
-    let tracks = match page {
+    let paginated = matches!(page, Page::Library | Page::Search(_));
+    let mut tracks = match page {
         Page::Home => providers.local()?.recommendations().await?,
-        Page::Library => {
-            let mut tracks = providers.local()?.library(offset, PAGE_SIZE + 1).await?;
-            more = tracks.len() > PAGE_SIZE;
-            tracks.truncate(PAGE_SIZE);
-            tracks
-        }
+        Page::Library => local_page(&db, &providers, None, offset).await?,
+        Page::Search(query) => local_page(&db, &providers, Some(query), offset).await?,
         Page::Downloaded => db.downloaded().await?,
         Page::History => db.recent().await?,
         Page::Favorites => providers.local()?.favorites().await?,
@@ -89,17 +109,14 @@ pub(super) async fn fetch(
             let tracks = providers.get(provider)?.recommendations().await?;
             db.merge_saved(tracks).await?
         }
-        Page::Search(query) => {
-            let mut tracks = providers
-                .local()?
-                .search(query, offset, PAGE_SIZE + 1)
-                .await?;
-            more = tracks.len() > PAGE_SIZE;
-            tracks.truncate(PAGE_SIZE);
-            tracks
-        }
         _ => Vec::new(),
     };
+    let more = paginated && tracks.len() > PAGE_SIZE;
+    if paginated {
+        tracks.truncate(PAGE_SIZE);
+    } else {
+        tracks.retain(|t| t.local_path.is_some() || !providers.is_disabled(&t.provider));
+    }
     Ok(Results {
         tracks,
         playlists: db.playlists().await?,

@@ -51,6 +51,12 @@ impl Model {
                     Err(error) => return self.error(error),
                 };
                 let count = jobs.len();
+                if jobs
+                    .iter()
+                    .any(|job| self.providers.is_disabled(&job.track.provider))
+                {
+                    return self.error("Для загрузки включите провайдер в настройках".into());
+                }
                 if let Err(error) = self.manager.enqueue(jobs) {
                     return self.error(error);
                 }

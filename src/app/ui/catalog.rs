@@ -1,11 +1,10 @@
+use super::TRACK_ROW as ROW;
 use super::*;
 use iced::widget::column;
 
-const ROW: f32 = 60.0;
-
 pub(super) fn view(model: &Model) -> View<'_> {
     let mut body = column![header(model)].spacing(gap::MD);
-    if !model.rows().is_empty() {
+    if !model.rows().is_empty() || model.catalog.more {
         body = body.push(tracks(model));
     } else if model.catalog.request.is_some() {
         body = body.push(muted("Загрузка…"));
@@ -31,7 +30,7 @@ fn header(model: &Model) -> View<'_> {
         Page::Search(_) => "Результаты поиска",
         Page::Settings | Page::Downloads => unreachable!(),
     };
-    let mut header = row![container(heading(label)).clip(true).width(Fill)]
+    let mut header = row![ellipsis::label(label, size::DISPLAY, LabelTone::Normal)]
         .spacing(gap::SM)
         .align_y(Center);
     if let Page::Playlist(id, _) = page {
@@ -101,6 +100,10 @@ fn empty(model: &Model) -> View<'_> {
             "Нет прослушиваний",
             "Здесь появятся треки, которые вы слушали.",
         ),
+        Page::Downloaded if model.providers.remote().next().is_none() => (
+            "Скачанной музыки пока нет",
+            "Включите провайдер в настройках, чтобы скачивать музыку.",
+        ),
         Page::Downloaded => (
             "Скачанной музыки пока нет",
             "Нажмите кнопку загрузки рядом с треком или добавьте ссылку.",
@@ -131,7 +134,7 @@ fn empty(model: &Model) -> View<'_> {
             );
         }
         body = body.push(actions.spacing(gap::SM));
-    } else if page == &Page::Downloaded {
+    } else if page == &Page::Downloaded && model.providers.remote().next().is_some() {
         body = body.push(
             Button::primary("Добавить ссылку")
                 .hug()
@@ -211,13 +214,8 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
 
 fn track_title<'a>(model: &'a Model, track: &'a Track, index: usize) -> View<'a> {
     let title = column![
-        text(&track.title)
-            .size(size::TITLE)
-            .style(|theme: &iced::Theme| text::Style {
-                color: Some(theme.palette().text),
-            })
-            .wrapping(text::Wrapping::None),
-        muted(artist(model, track)).wrapping(text::Wrapping::None),
+        label(&track.title, size::TITLE, LabelTone::Normal),
+        label(artist(model, track), size::LEAD, LabelTone::Muted),
     ]
     .spacing(gap::XS);
     let content = row![

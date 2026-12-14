@@ -1,10 +1,23 @@
 use super::{LOCAL_LIBRARY, MusicProvider};
 use crate::core::{PlaybackSource, Track};
 use reqwest::Url;
-use std::{collections::BTreeMap, sync::Arc};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+struct Registration {
+    provider: Box<dyn MusicProvider>,
+    disabled: AtomicBool,
+}
+
+impl Registration {
+    fn enabled(&self) -> Option<&dyn MusicProvider> {
+        (!self.disabled.load(Ordering::Relaxed)).then_some(self.provider.as_ref())
+    }
+}
 
 #[derive(Clone, Default)]
-pub struct ProviderRegistry(Arc<BTreeMap<&'static str, Arc<dyn MusicProvider>>>);
+pub struct ProviderRegistry(Arc<BTreeMap<&'static str, Arc<Registration>>>);
 
 impl ProviderRegistry {
     pub fn register(&mut self, provider: impl MusicProvider + 'static) -> Result<(), String> {
@@ -12,20 +25,55 @@ impl ProviderRegistry {
         if id.is_empty() || self.0.contains_key(id) {
             return Err("Неверный или занятый идентификатор провайдера".into());
         }
-        Arc::make_mut(&mut self.0).insert(id, Arc::new(provider));
+        let registration = Registration {
+            provider: Box::new(provider),
+            disabled: AtomicBool::new(false),
+        };
+        Arc::make_mut(&mut self.0).insert(id, Arc::new(registration));
         Ok(())
     }
 
+    pub fn apply_disabled(&self, disabled: &BTreeSet<String>) {
+        for (&id, entry) in self.0.iter() {
+            entry.disabled.store(
+                id != LOCAL_LIBRARY && disabled.contains(id),
+                Ordering::Relaxed,
+            );
+        }
+    }
+
+    pub(crate) fn is_disabled(&self, id: &str) -> bool {
+        self.0
+            .get(id)
+            .is_some_and(|entry| entry.enabled().is_none())
+    }
+
     pub fn get(&self, id: &str) -> Result<&dyn MusicProvider, String> {
-        self.find(id).ok_or_else(|| format!("Нет провайдера {id}"))
+        let entry = self
+            .0
+            .get(id)
+            .ok_or_else(|| format!("Нет провайдера {id}"))?;
+        entry.enabled().ok_or_else(|| {
+            format!(
+                "Включите «{}» в настройках провайдеров",
+                entry.provider.name()
+            )
+        })
     }
 
     pub fn find(&self, id: &str) -> Option<&dyn MusicProvider> {
-        self.0.get(id).map(Arc::as_ref)
+        self.0.get(id)?.enabled()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &dyn MusicProvider> {
-        self.0.values().map(Arc::as_ref)
+        self.0.values().filter_map(|entry| entry.enabled())
+    }
+
+    pub fn registered_remote(&self) -> impl Iterator<Item = &dyn MusicProvider> {
+        self.0
+            .values()
+            .map(|entry| entry.provider.as_ref())
+            .filter(|p| p.id() != LOCAL_LIBRARY)
     }
 
     pub fn local(&self) -> Result<&dyn MusicProvider, String> {
@@ -86,8 +134,10 @@ impl ProviderRegistry {
     }
 
     pub fn bookmark(&self, track: &Track) -> Track {
-        self.find(&track.provider)
-            .map_or_else(|| track.clone(), |p| p.bookmark(track))
+        // Disabled services still own the serialization rules for saved queue entries.
+        self.0
+            .get(track.provider.as_str())
+            .map_or_else(|| track.clone(), |entry| entry.provider.bookmark(track))
     }
 
     pub async fn resolve(&self, track: Track, online: bool) -> Result<PlaybackSource, String> {

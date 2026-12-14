@@ -67,21 +67,42 @@ impl Database {
         offset: usize,
         limit: usize,
     ) -> Result<Vec<Track>, String> {
+        self.search_excluding(query, offset, limit, Vec::new())
+            .await
+    }
+
+    pub(crate) async fn search_excluding(
+        &self,
+        query: String,
+        offset: usize,
+        limit: usize,
+        disabled: Vec<&'static str>,
+    ) -> Result<Vec<Track>, String> {
         if query.len() > 4096 {
             return Err("Слишком длинный поисковый запрос".into());
         }
         self.run(move |db, _| {
             let limit = i64::try_from(limit)?;
             let offset = i64::try_from(offset)?;
+            let excluded = (!disabled.is_empty())
+                .then(|| serde_json::to_string(&disabled))
+                .transpose()?;
             if query.trim().is_empty() {
                 return select(
                     db,
                     "WITH page AS MATERIALIZED (
-                         SELECT rid FROM tracks ORDER BY title COLLATE NOCASE, id LIMIT ? OFFSET ?
+                         SELECT t.rid FROM tracks t
+                         WHERE ?3 IS NULL OR NOT EXISTS (
+                             SELECT 1 FROM track_sources s
+                             WHERE s.track_id=t.id AND s.preferred=1
+                             AND s.provider IN (SELECT value FROM json_each(?3))
+                             AND NOT EXISTS (SELECT 1 FROM local_files WHERE track_id=t.id)
+                         )
+                         ORDER BY t.title COLLATE NOCASE, t.id LIMIT ?1 OFFSET ?2
                      )
                      SELECT c.* FROM page p CROSS JOIN catalog c ON c.rid=p.rid
                      ORDER BY c.title COLLATE NOCASE, c.id",
-                    [limit, offset],
+                    params![limit, offset, excluded],
                 );
             }
             let terms: Vec<_> = query
@@ -97,10 +118,16 @@ impl Database {
                 db,
                 "WITH page AS MATERIALIZED (
                      SELECT rowid AS rid FROM track_search WHERE track_search MATCH ?1
+                     AND (?4 IS NULL OR NOT EXISTS (
+                         SELECT 1 FROM tracks t JOIN track_sources s ON s.track_id=t.id
+                         WHERE t.rid=track_search.rowid AND s.preferred=1
+                         AND s.provider IN (SELECT value FROM json_each(?4))
+                         AND NOT EXISTS (SELECT 1 FROM local_files WHERE track_id=t.id)
+                     ))
                      ORDER BY rowid DESC LIMIT ?2 OFFSET ?3
                  )
                  SELECT c.* FROM page p CROSS JOIN catalog c ON c.rid=p.rid ORDER BY p.rid DESC",
-                params![terms.join(" "), limit, offset],
+                params![terms.join(" "), limit, offset, excluded],
             )
         })
         .await

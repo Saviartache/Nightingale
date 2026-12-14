@@ -99,7 +99,9 @@ impl Model {
             if let Some(path) = track.local_path {
                 return self.play(PlaybackSource::Local(path));
             }
-            if let Some(source) = player.sources.get(&track) {
+            if let Some(source) = player.sources.get(&track)
+                && self.providers.can_stream(&track)
+            {
                 player.retry_cached = true;
                 return self.play(source);
             }
@@ -134,6 +136,7 @@ impl Model {
     }
 
     fn play(&mut self, source: PlaybackSource) -> Task<Message> {
+        let streaming = matches!(source, PlaybackSource::Direct(..));
         if let Err(error) = self
             .native
             .play(source, self.player.position, self.config.volume)
@@ -141,6 +144,7 @@ impl Model {
             return self.error(error);
         }
         self.player.active = true;
+        self.player.streaming = streaming;
         self.player.playing = true;
         Task::none()
     }

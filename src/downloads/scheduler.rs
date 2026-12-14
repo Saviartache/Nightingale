@@ -15,11 +15,16 @@ pub(super) enum Stop {
 
 pub(super) type Outcome = Result<Option<(Track, u64)>, String>;
 
+struct Active {
+    provider: String,
+    control: watch::Sender<Option<Stop>>,
+}
+
 #[derive(Default)]
 struct Scheduler {
     limit: usize,
     waiting: VecDeque<Job>,
-    active: HashMap<String, watch::Sender<Option<Stop>>>,
+    active: HashMap<String, Active>,
     running: FuturesUnordered<BoxFuture<'static, (Job, Outcome)>>,
 }
 
@@ -54,6 +59,7 @@ pub(super) async fn run(
                 Command::Add(batch) => scheduler.enqueue(context, batch).await,
                 Command::Resume(id) => scheduler.control(context, &id, None).await,
                 Command::Pause(id) => scheduler.control(context, &id, Some(Stop::Pause)).await,
+                Command::PauseProvider(id) => scheduler.pause_provider(context, id).await,
                 Command::Cancel(id) => scheduler.control(context, &id, Some(Stop::Cancel)).await,
             },
             Some((job, result)) = scheduler.running.next(), if !scheduler.running.is_empty() => {
@@ -64,8 +70,8 @@ pub(super) async fn run(
             context.emit(DownloadEvent::Error(error)).await?;
         }
     }
-    for control in scheduler.active.values() {
-        control.send_modify(|stop| {
+    for active in scheduler.active.values() {
+        active.control.send_modify(|stop| {
             stop.get_or_insert(Stop::Shutdown);
         });
     }
@@ -76,7 +82,7 @@ pub(super) async fn run(
 }
 
 impl Scheduler {
-    async fn add(&mut self, ctx: &mut Context, job: Job, persist: bool) -> Result<(), String> {
+    async fn add(&mut self, ctx: &mut Context, mut job: Job, persist: bool) -> Result<(), String> {
         if self.active.contains_key(job.id()) || self.waiting.iter().any(|j| j.id() == job.id()) {
             return Ok(());
         }
@@ -87,12 +93,14 @@ impl Scheduler {
         if job.spec.url.is_some()
             && ctx
                 .providers
-                .get(&job.spec.track.provider)
-                .is_ok_and(|p| p.capabilities().temporary_urls)
+                .registered_remote()
+                .any(|p| p.id() == job.spec.track.provider && p.capabilities().temporary_urls)
         {
             return Err("Временная ссылка не может храниться в очереди".into());
         }
-        if persist {
+        let suspend = !job.paused && ctx.providers.is_disabled(&job.spec.track.provider);
+        if persist || suspend {
+            job.paused |= suspend;
             job.save(ctx).await?;
         }
         let status = if job.paused {
@@ -107,14 +115,22 @@ impl Scheduler {
 
     fn fill(&mut self, ctx: &Context) {
         while self.running.len() < self.limit {
-            let Some(index) = self.waiting.iter().position(|job| !job.paused) else {
+            let Some(index) = self.waiting.iter().position(|job| {
+                !job.paused && !ctx.providers.is_disabled(&job.spec.track.provider)
+            }) else {
                 break;
             };
             let Some(mut job) = self.waiting.remove(index) else {
                 break;
             };
             let (sender, receiver) = watch::channel(None);
-            self.active.insert(job.id().into(), sender);
+            self.active.insert(
+                job.id().into(),
+                Active {
+                    provider: job.spec.track.provider.clone(),
+                    control: sender,
+                },
+            );
             let mut context = ctx.clone();
             let future = async move {
                 let result = transfer::run(&mut context, &mut job, receiver).await;
@@ -131,15 +147,31 @@ impl Scheduler {
         Ok(())
     }
 
+    async fn pause_provider(&mut self, ctx: &mut Context, id: &str) -> Result<(), String> {
+        for active in self.active.values().filter(|a| a.provider == id) {
+            active.control.send_modify(|stop| {
+                stop.get_or_insert(Stop::Pause);
+            });
+        }
+        for job in &mut self.waiting {
+            if !job.paused && job.spec.track.provider == id {
+                job.paused = true;
+                job.save(ctx).await?;
+                ctx.progress(job, Status::Paused).await?;
+            }
+        }
+        Ok(())
+    }
+
     async fn control(
         &mut self,
         ctx: &mut Context,
         id: &str,
         stop: Option<Stop>,
     ) -> Result<(), String> {
-        if let Some(control) = self.active.get(id) {
+        if let Some(active) = self.active.get(id) {
             if stop.is_some() {
-                control.send_replace(stop);
+                active.control.send_replace(stop);
             }
             return Ok(());
         }
@@ -151,6 +183,9 @@ impl Scheduler {
             cancel(ctx, job).await?;
             self.waiting.remove(index);
             return Ok(());
+        }
+        if stop.is_none() && ctx.providers.is_disabled(&job.spec.track.provider) {
+            return Err("Для продолжения загрузки включите провайдер в настройках".into());
         }
         job.paused = stop.is_some();
         job.save(ctx).await?;
@@ -168,7 +203,10 @@ impl Scheduler {
         mut job: Job,
         result: Outcome,
     ) -> Result<(), String> {
-        let stop = self.active.remove(job.id()).and_then(|s| *s.borrow());
+        let stop = self
+            .active
+            .remove(job.id())
+            .and_then(|a| *a.control.borrow());
         if let Ok(Some((track, size))) = result {
             ctx.db.remove_download(job.id().into()).await?;
             let mut progress = job.progress(Status::Complete, size);

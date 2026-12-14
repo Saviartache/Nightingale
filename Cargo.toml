@@ -26,11 +26,12 @@ storage = ["dep:dirs", "dep:serde_json", "dep:tempfile"]
 catalog = ["storage", "dep:image", "dep:lofty", "dep:rusqlite", "dep:sha2"]
 youtube = ["catalog"]
 adblock = ["storage", "dep:adblock"]
-desktop = ["catalog", "dep:iced", "dep:uikit", "dep:rfd", "dep:souvlaki", "dep:nightingale-icons", "dep:windows", "dep:windows-registry"]
+desktop = ["catalog", "dep:iced", "dep:uikit", "dep:rfd", "dep:souvlaki", "dep:nightingale-icons", "dep:windows", "dep:windows-registry", "dep:unicode-segmentation"]
 desktop-test = ["desktop"]
 
 [dependencies]
-iced = { version = "=0.14.0", optional = true, default-features = false, features = ["wgpu", "crisp", "tokio", "x11", "wayland", "image-without-codecs"] }
+iced = { version = "=0.14.0", optional = true, default-features = false, features = ["advanced", "wgpu", "crisp", "tokio", "x11", "wayland", "image-without-codecs"] }
+unicode-segmentation = { version = "1.14.0", optional = true }
 uikit = { package = "rust-ui-kit", path = "vendor/rust-ui-kit", optional = true, default-features = false, features = ["nerd-font", "image-without-codecs", "serde", "tray"] }
 rusqlite = { version = "=0.44.0", optional = true, features = ["bundled", "backup"] }
 futures = "0.3.34"

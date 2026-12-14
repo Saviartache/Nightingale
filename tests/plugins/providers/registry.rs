@@ -79,6 +79,38 @@ fn service_navigation_and_link_handling_follow_the_build_features() {
 }
 
 #[tokio::test]
+async fn disabled_services_are_blocked_for_all_workers_but_local_copies_still_play() {
+    let mut registry = ProviderRegistry::default();
+    registry.register(TestService).unwrap();
+    registry.register(DirectProvider).unwrap();
+    let worker = registry.clone();
+    let mut file = registry
+        .track_link("https://files.example/song.mp3")
+        .unwrap();
+    registry.apply_disabled(&["direct".into(), "test-service".into()].into());
+    assert!(worker.services().next().is_none());
+    assert!(worker.remote().next().is_none());
+    assert_eq!(worker.registered_remote().count(), 2);
+    assert!(
+        worker
+            .playlist_link("https://catalog.example/hits")
+            .is_none()
+    );
+    assert!(worker.track_link("https://files.example/song.mp3").is_err());
+    assert!(!worker.can_stream(&file));
+    assert!(worker.resolve(file.clone(), false).await.is_err());
+    file.local_path = Some("music/song.mp3".into());
+    assert!(matches!(
+        worker.resolve(file.clone(), false).await.unwrap(),
+        PlaybackSource::Local(path) if path == "music/song.mp3"
+    ));
+    assert!(worker.resolve(file.clone(), true).await.is_err());
+    registry.apply_disabled(&Default::default());
+    assert!(worker.can_stream(&file));
+    assert_eq!(worker.services().count(), 1);
+}
+
+#[tokio::test]
 async fn providers_cannot_apply_another_services_stream_policy() {
     let mut registry = ProviderRegistry::default();
     registry.register(TestService).unwrap();

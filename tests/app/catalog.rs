@@ -84,6 +84,76 @@ async fn catalog_routes_by_service_id_and_preserves_playlist_repeats() {
 }
 
 #[tokio::test]
+async fn disabled_provider_is_filtered_from_saved_and_remote_search() {
+    use crate::plugins::providers::LocalLibraryProvider;
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let db = Database::open(&storage).unwrap();
+    let mut plugins = ProviderRegistry::default();
+    plugins
+        .register(LocalLibraryProvider::new(db.clone()))
+        .unwrap();
+    plugins.register(Service("first")).unwrap();
+    plugins.register(Service("second")).unwrap();
+    let song = Service("first").track("song");
+    db.upsert(song.clone()).await.unwrap();
+    plugins.apply_disabled(&["first".into(), "local".into()].into());
+    let search = Page::Search("song".into());
+    let result = fetch(db.clone(), plugins.clone(), search.clone(), 0)
+        .await
+        .unwrap();
+    assert!(result.tracks.is_empty());
+    let songs = remote(db.clone(), plugins.clone(), "song".into())
+        .await
+        .unwrap();
+    assert_eq!(songs, [Service("second").track("song")]);
+    plugins.apply_disabled(&Default::default());
+    assert_eq!(fetch(db, plugins, search, 0).await.unwrap().tracks, [song]);
+}
+
+#[tokio::test]
+async fn hidden_tracks_do_not_consume_library_or_search_pages() {
+    use crate::plugins::providers::LocalLibraryProvider;
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let db = Database::open(&storage).unwrap();
+    let mut plugins = ProviderRegistry::default();
+    plugins
+        .register(LocalLibraryProvider::new(db.clone()))
+        .unwrap();
+    plugins.register(Service("off")).unwrap();
+    plugins.register(Service("on")).unwrap();
+    plugins.apply_disabled(&["off".into()].into());
+    let mut tracks: Vec<_> = (0..200)
+        .map(|i| Service("on").track(&format!("song z{i:03}")))
+        .collect();
+    let mut saved = Service("off").track("song b");
+    let path = format!("music/{}.wav", "0".repeat(64));
+    std::fs::write(storage.resolve(&path).unwrap(), b"audio").unwrap();
+    saved.local_path = Some(path);
+    tracks.push(saved.clone());
+    // Both alphabetical order and descending FTS rowid put these hidden tracks first.
+    tracks.extend((0..201).map(|i| Service("off").track(&format!("song a{i:03}"))));
+    db.import_playlist("songs".into(), tracks).await.unwrap();
+
+    for page in [Page::Library, Page::Search("song".into())] {
+        let first = fetch(db.clone(), plugins.clone(), page.clone(), 0)
+            .await
+            .unwrap();
+        assert_eq!(first.tracks.len(), 200);
+        assert_eq!(first.tracks[0], saved);
+        assert!(first.more);
+        let next = fetch(db.clone(), plugins.clone(), page, first.local_count)
+            .await
+            .unwrap();
+        assert_eq!(next.tracks.len(), 1);
+        assert_eq!(next.tracks[0].provider, "on");
+        assert!(!first.tracks.contains(&next.tracks[0]));
+        assert!(!next.more);
+    }
+}
+
+#[tokio::test]
 async fn metadata_cannot_replace_the_linked_track_or_user_edits() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::Read;
 
@@ -13,6 +14,10 @@ pub struct Config {
     pub repeat: String,
     pub block_ads: bool,
     pub download_limit: usize,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub disabled_providers: BTreeSet<String>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub hidden_sidebar: BTreeSet<String>,
 }
 
 impl Default for Config {
@@ -23,11 +28,17 @@ impl Default for Config {
             repeat: "off".into(),
             block_ads: true,
             download_limit: 3,
+            disabled_providers: BTreeSet::new(),
+            hidden_sidebar: BTreeSet::new(),
         }
     }
 }
 
 impl Config {
+    pub fn sidebar_visible(&self, id: &str) -> bool {
+        !self.hidden_sidebar.contains(id)
+    }
+
     fn validate(&self) -> Result<(), String> {
         if !(0.0..=1.0).contains(&self.volume)
             || !(1..=8).contains(&self.download_limit)

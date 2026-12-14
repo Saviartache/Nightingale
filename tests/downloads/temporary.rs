@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::core::{PlaybackSource, Track};
-use crate::downloads::{Download, Job};
+use crate::downloads::{Download, DownloadEvent, DownloadManager, Job, Status};
 use crate::plugins::providers::{AudioSource, Call, MusicProvider, ProviderCapabilities};
 use crate::storage::Storage;
 
@@ -58,6 +58,7 @@ impl MusicProvider for Expiring {
         Box::pin(async move {
             let url = temporary_url(n);
             match track.source_id.as_str() {
+                "pending" => return std::future::pending().await,
                 "expired" => return Err(format!("Источник недоступен {url}")),
                 "offline" => return Err("Провайдер недоступен".into()),
                 _ => {}
@@ -77,6 +78,66 @@ impl MusicProvider for Expiring {
             Ok(list)
         })
     }
+}
+
+#[tokio::test]
+async fn disabling_provider_pauses_active_and_waiting_jobs_and_keeps_resume_available() {
+    use futures::StreamExt;
+    use std::time::Duration;
+
+    let temp = tempfile::tempdir().unwrap();
+    let (mut ctx, _events) = setup(Storage::at(temp.path().to_owned()).unwrap());
+    ctx.providers
+        .register(Expiring(AtomicUsize::new(0)))
+        .unwrap();
+    let (manager, stream) = DownloadManager::new(
+        ctx.storage,
+        ctx.db.clone(),
+        ctx.client,
+        ctx.filters,
+        1,
+        ctx.providers.clone(),
+    );
+    let batch = ["catalog:1", "catalog:2"].map(|id| {
+        Download::temporary(Track {
+            id: id.into(),
+            source_id: "pending".into(),
+            ..track()
+        })
+        .unwrap()
+    });
+    manager.enqueue(batch.into()).unwrap();
+    let mut events = std::pin::pin!(stream);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let mut paused = std::collections::BTreeSet::new();
+        while paused.len() < 2 {
+            let Some(DownloadEvent::Progress(progress)) = events.next().await else {
+                panic!("expected download progress")
+            };
+            match progress.status {
+                Status::Queued => {}
+                Status::Running => {
+                    ctx.providers.apply_disabled(&["catalog".into()].into());
+                    manager.pause_provider("catalog").unwrap();
+                }
+                Status::Paused => assert!(paused.insert(progress.id)),
+                status => panic!("unexpected status {status:?}"),
+            }
+        }
+        ctx.providers.apply_disabled(&Default::default());
+        manager.resume("catalog:1".into()).unwrap();
+        for expected in [Status::Queued, Status::Running] {
+            let Some(DownloadEvent::Progress(progress)) = events.next().await else {
+                panic!("expected resumed download")
+            };
+            assert_eq!(progress.status, expected);
+        }
+        manager.shutdown().unwrap();
+        assert!(matches!(events.next().await, Some(DownloadEvent::Stopped)));
+    })
+    .await
+    .unwrap();
+    assert_eq!(ctx.db.downloads().await.unwrap().len(), 2);
 }
 
 #[tokio::test]

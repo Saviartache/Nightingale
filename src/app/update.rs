@@ -226,6 +226,9 @@ impl Model {
 
     fn settings(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Provider(id, enabled) => return self.set_provider(id, enabled),
+            Message::Sidebar(id, visible) => self.set_sidebar(id, visible),
+            Message::ResetSidebar => self.config.hidden_sidebar.clear(),
             Message::Block(enabled) => {
                 self.config.block_ads = enabled;
                 self.providers.configure_filters(&self.filters, enabled);

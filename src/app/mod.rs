@@ -10,6 +10,7 @@ mod library;
 mod message;
 mod persistence;
 mod playback;
+mod preferences;
 mod quality;
 mod transfers;
 mod tray;

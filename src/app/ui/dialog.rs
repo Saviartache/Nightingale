@@ -62,10 +62,24 @@ fn form<'a>(model: &'a Model, content: impl Into<View<'a>>) -> Modal<'a, Msg> {
 
 fn link(model: &Model) -> Modal<'_, Msg> {
     let add = Msg::Library(Library::Link(false));
+    let files = model
+        .providers
+        .remote()
+        .any(|p| p.capabilities().file_links);
+    let services = model
+        .providers
+        .remote()
+        .any(|p| !p.capabilities().file_links);
+    let hint = match (files, services) {
+        (true, true) => {
+            "Вставьте ссылку на трек, открытый плейлист или аудиофайл по HTTPS без параметров."
+        }
+        (true, false) => "Вставьте прямую HTTPS-ссылку на аудиофайл без параметров.",
+        (false, true) => "Вставьте ссылку на трек или открытый плейлист подключённого сервиса.",
+        (false, false) => "Включите провайдер в настройках, чтобы добавлять ссылки.",
+    };
     let body = column![
-        muted(
-            "Вставьте ссылку на трек или открытый плейлист подключённого сервиса либо прямую HTTPS-ссылку на аудиофайл без параметров."
-        ),
+        muted(hint),
         TextInput::new("https://", &model.link)
             .on_input(|s| Msg::Input(Field::Link, s))
             .on_submit(add.clone()),
