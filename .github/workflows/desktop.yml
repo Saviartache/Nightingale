@@ -1,8 +1,7 @@
-name: Nightingale
+name: Nightingale installers
 
 on:
   push:
-    branches: [main]
     tags: ["v*.*.*"]
   workflow_dispatch:
 
