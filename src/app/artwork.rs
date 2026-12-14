@@ -2,6 +2,7 @@ use super::*;
 use iced::futures::{StreamExt, stream};
 use iced::widget::image::Handle;
 use image::{ImageReader, Limits};
+use reqwest::Url;
 use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read};
 
@@ -30,36 +31,56 @@ impl Artwork {
 
 impl Model {
     pub(super) fn load_art(&mut self) -> Task<Message> {
-        let visible: HashSet<_> = self.rows()[self.range()]
+        let tracks = self.rows()[self.range()]
             .iter()
-            .chain(self.player.queue.current())
-            .filter_map(|t| t.artwork.clone())
-            .collect();
-        let art = &mut self.artwork;
-        if art.cache.len() > 96 {
-            art.cache.retain(|name, _| visible.contains(name));
+            .chain(self.player.queue.current());
+        let mut visible = HashSet::new();
+        let mut jobs = Vec::new();
+        let limit = 32usize.saturating_sub(self.artwork.pending.len());
+        for track in tracks {
+            let Some(name) = &track.artwork else {
+                continue;
+            };
+            if !visible.insert(name.as_str())
+                || jobs.len() == limit
+                || self.artwork.cache.contains_key(name)
+                || self.artwork.pending.contains(name)
+            {
+                continue;
+            }
+            if name.starts_with("artwork/") {
+                jobs.push((name.clone(), None));
+            } else if let Some(url) = self.providers.artwork_url(&track.provider, name) {
+                jobs.push((name.clone(), Some(url)));
+            }
         }
-        let jobs: Vec<_> = visible
-            .into_iter()
-            .filter(|name| !art.cache.contains_key(name) && !art.pending.contains(name))
-            .take(32usize.saturating_sub(art.pending.len()))
-            .collect();
+        if self.artwork.cache.len() > 96 {
+            let keep: HashSet<_> = visible.into_iter().map(str::to_owned).collect();
+            self.artwork.cache.retain(|name, _| keep.contains(name));
+        }
         if jobs.is_empty() {
             return Task::none();
         }
-        art.pending.extend(jobs.iter().cloned());
+        self.artwork
+            .pending
+            .extend(jobs.iter().map(|(name, _)| name.clone()));
         let storage = self.storage.clone();
         let client = self.client.clone();
         let jobs = stream::iter(jobs)
-            .map(move |name| read(storage.clone(), client.clone(), name))
+            .map(move |(name, url)| read(storage.clone(), client.clone(), name, url))
             .buffer_unordered(3);
         Task::run(jobs, |(name, handle)| Message::Art(name, handle))
     }
 }
 
-async fn read(storage: Storage, client: reqwest::Client, name: String) -> (String, Option<Handle>) {
-    let remote = if name.starts_with("https://i.ytimg.com/") {
-        match fetch(client, &name).await {
+async fn read(
+    storage: Storage,
+    client: reqwest::Client,
+    name: String,
+    url: Option<Url>,
+) -> (String, Option<Handle>) {
+    let remote = if let Some(url) = url {
+        match fetch(client, url).await {
             Some(data) => Some(data),
             None => return (name, None),
         }
@@ -71,7 +92,7 @@ async fn read(storage: Storage, client: reqwest::Client, name: String) -> (Strin
         let data = match remote {
             Some(data) => data,
             None if path.starts_with("artwork/") => {
-                let file = std::fs::File::open(storage.resolve(&path).ok()?).ok()?;
+                let file = std::fs::File::open(storage.media_path(&path).ok()?).ok()?;
                 let mut data = Vec::new();
                 file.take(MAX_BYTES as u64 + 1)
                     .read_to_end(&mut data)
@@ -108,9 +129,9 @@ fn thumbnail(data: Vec<u8>) -> Option<Handle> {
     ))
 }
 
-async fn fetch(client: reqwest::Client, name: &str) -> Option<Vec<u8>> {
+async fn fetch(client: reqwest::Client, url: Url) -> Option<Vec<u8>> {
     let mut response = client
-        .get(name)
+        .get(url)
         .timeout(std::time::Duration::from_secs(10))
         .send()
         .await

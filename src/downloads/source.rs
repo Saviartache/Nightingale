@@ -1,5 +1,6 @@
-use crate::content_blocker::{public_url, stream_url};
-use crate::core::{AudioSource, MusicProvider, Track};
+use crate::core::{Track, supports_format};
+use crate::network::{public_url, stream_url};
+use crate::plugins::providers::{AudioSource, MusicProvider};
 
 use super::{Context, Download, Job};
 
@@ -28,7 +29,7 @@ impl Download {
                 return false;
             };
             source.format.make_ascii_lowercase();
-            if !Self::supports(&source.format) || source.quality.contains("://") {
+            if !supports_format(&source.format) || source.quality.contains("://") {
                 return false;
             }
             if caps.temporary_urls {

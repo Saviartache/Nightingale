@@ -12,17 +12,17 @@ mod persistence;
 mod playback;
 mod quality;
 mod transfers;
-#[path = "../ui/mod.rs"]
 mod ui;
 mod update;
 
-use crate::content_blocker::ContentBlocker;
-use crate::core::{ProviderRegistry, Track};
+use crate::core::Track;
+use crate::core::engine::NativePlaybackEngine;
+use crate::core::queue::Queue;
 use crate::database::Database;
 use crate::downloads::{DownloadManager, Progress};
-use crate::engine::NativePlaybackEngine;
+use crate::network::Filters;
 use crate::platform::MediaSession;
-use crate::player::Queue;
+use crate::plugins::providers::ProviderRegistry;
 use crate::storage::{Config, Storage};
 use iced::{Element, Subscription, Task, keyboard, window};
 use std::collections::BTreeMap;
@@ -32,6 +32,7 @@ use artwork::Artwork;
 use bootstrap::Bootstrap;
 pub(crate) use message::*;
 use persistence::Saving;
+use playback::Playback;
 
 pub fn run() -> iced::Result {
     iced::application(App::new, App::update, App::view)
@@ -66,26 +67,12 @@ struct Catalog {
     visible: usize,
 }
 
-#[derive(Default)]
-struct Playback {
-    queue: Queue,
-    position: u64,
-    duration: u64,
-    active: bool,
-    playing: bool,
-    request: Option<iced::task::Handle>,
-    revision: u64,
-    recorded: bool,
-    checkpoint: u64,
-    media: Option<MediaSession>,
-}
-
 pub(crate) struct Model {
     storage: Storage,
     db: Database,
     providers: ProviderRegistry,
     client: reqwest::Client,
-    blocker: ContentBlocker,
+    filters: Filters,
     config: Config,
     native: NativePlaybackEngine,
     manager: DownloadManager,

@@ -83,7 +83,12 @@ impl Model {
         if self.saving.closing
             && !matches!(
                 message,
-                M::Exit(_) | M::Saved(_) | M::Download(_) | M::Imported(_) | M::Attached(_)
+                M::Exit(_)
+                    | M::Saved(_)
+                    | M::Download(_)
+                    | M::Imported(_)
+                    | M::Attached(_)
+                    | M::Removed(..)
             )
         {
             return Task::none();
@@ -145,11 +150,13 @@ impl Model {
                 return self.load(false);
             }
             M::Changed(Ok(track)) => return self.changed(*track),
-            M::Removed(id, Ok(())) => return self.removed(id),
-            M::Removed(_, Err(e)) | M::Changed(Err(e)) => self.notify(Err(e)),
+            M::Removed(id, result) => return self.removed(id, result),
+            M::Changed(Err(e)) => self.notify(Err(e)),
             M::Player(action) => return self.player_action(action),
             M::Resolved(ticket, result) => return self.resolved(ticket, result),
-            M::Audio(event) => return self.audio(event),
+            M::Prepared(ticket, result) => return self.prepared(ticket, result),
+            M::Buffered(ticket, success) => self.buffered(ticket, success),
+            M::Audio(revision, event) => return self.audio(revision, event),
             M::Transfer(action) => return self.transfer(action),
             M::Download(event) => return self.download_event(*event),
             M::Notice(result) => self.notify(result),
@@ -205,15 +212,15 @@ impl Model {
         match message {
             Message::Block(enabled) => {
                 self.config.block_ads = enabled;
-                for provider in self.providers.iter().filter(|p| p.capabilities().filtering) {
-                    self.blocker.set_enabled(provider.id(), enabled);
-                }
+                self.providers.configure_filters(&self.filters, enabled);
+                self.clear_audio_cache();
+                return self.prefetch();
             }
             Message::RefreshRules => {
-                let blocker = self.blocker.clone();
+                let filters = self.filters.clone();
                 return Task::perform(
                     async move {
-                        blocker
+                        filters
                             .force_refresh()
                             .await
                             .map(|_| "Правила фильтрации актуальны".into())

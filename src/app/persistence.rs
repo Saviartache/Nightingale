@@ -1,5 +1,5 @@
 use super::*;
-use crate::player::Repeat;
+use crate::core::queue::Repeat;
 
 #[derive(Default)]
 pub(super) struct Saving {
@@ -8,6 +8,7 @@ pub(super) struct Saving {
     rewrite: bool,
     pub(super) closing: bool,
     pub(super) stopped: bool,
+    pub(super) removals: usize,
     restore: bool,
 }
 
@@ -26,18 +27,12 @@ impl Model {
         if queue.current().is_none() && !full {
             return Task::none();
         }
-        let tracks = full.then(|| {
-            queue
-                .tracks
-                .iter()
-                .map(|t| self.providers.bookmark(t))
-                .collect()
-        });
+        let snapshot = full.then(|| queue.snapshot(|t| self.providers.bookmark(t)));
         self.saving.running = true;
         Task::perform(
             async move {
-                match tracks {
-                    Some(tracks) => db.save_queue(tracks, index, position).await,
+                match snapshot {
+                    Some(queue) => db.save_playback(queue, position).await,
                     None => db.checkpoint(index, position).await,
                 }
             },
@@ -77,6 +72,7 @@ impl Model {
         if !self.saving.closing
             || self.saving.running
             || !self.saving.stopped
+            || self.saving.removals != 0
             || self.importing != 0
         {
             return Task::none();
@@ -93,12 +89,7 @@ impl Model {
         let config = self.config.clone();
         let db = self.db.clone();
         let restore = self.saving.restore;
-        let tracks = queue
-            .tracks
-            .iter()
-            .map(|t| self.providers.bookmark(t))
-            .collect();
-        let index = queue.index;
+        let snapshot = queue.snapshot(|t| self.providers.bookmark(t));
         let position = self.player.position;
         Task::perform(
             async move {
@@ -108,7 +99,7 @@ impl Model {
                 if restore {
                     db.restore().await
                 } else {
-                    db.save_queue(tracks, index, position).await
+                    db.save_playback(snapshot, position).await
                 }
             },
             Message::Exit,

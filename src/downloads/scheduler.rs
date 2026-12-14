@@ -1,6 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 
-use iced::futures::{FutureExt, StreamExt, future::BoxFuture, stream::FuturesUnordered};
+use futures::{FutureExt, StreamExt, future::BoxFuture, stream::FuturesUnordered};
 use tokio::sync::{mpsc, watch};
 
 use super::{CAPACITY, Command, Context, DownloadEvent, Job, Status, files, transfer};

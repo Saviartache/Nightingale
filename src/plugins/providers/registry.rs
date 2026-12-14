@@ -1,0 +1,123 @@
+use super::{LOCAL_LIBRARY, MusicProvider};
+use crate::core::{PlaybackSource, Track};
+use reqwest::Url;
+use std::{collections::BTreeMap, sync::Arc};
+
+#[derive(Clone, Default)]
+pub struct ProviderRegistry(Arc<BTreeMap<&'static str, Arc<dyn MusicProvider>>>);
+
+impl ProviderRegistry {
+    pub fn register(&mut self, provider: impl MusicProvider + 'static) -> Result<(), String> {
+        let id = provider.id();
+        if id.is_empty() || self.0.contains_key(id) {
+            return Err("Неверный или занятый идентификатор провайдера".into());
+        }
+        Arc::make_mut(&mut self.0).insert(id, Arc::new(provider));
+        Ok(())
+    }
+
+    pub fn get(&self, id: &str) -> Result<&dyn MusicProvider, String> {
+        self.find(id).ok_or_else(|| format!("Нет провайдера {id}"))
+    }
+
+    pub fn find(&self, id: &str) -> Option<&dyn MusicProvider> {
+        self.0.get(id).map(Arc::as_ref)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &dyn MusicProvider> {
+        self.0.values().map(Arc::as_ref)
+    }
+
+    pub fn local(&self) -> Result<&dyn MusicProvider, String> {
+        self.get(LOCAL_LIBRARY)
+    }
+
+    pub fn remote(&self) -> impl Iterator<Item = &dyn MusicProvider> {
+        self.iter().filter(|p| p.id() != LOCAL_LIBRARY)
+    }
+
+    pub fn services(&self) -> impl Iterator<Item = &dyn MusicProvider> {
+        self.remote().filter(|p| p.capabilities().recommendations)
+    }
+
+    pub fn configure_filters(&self, filters: &crate::network::Filters, enabled: bool) {
+        if filters.is_empty() {
+            return;
+        }
+        for provider in self.iter() {
+            filters.set_enabled(provider.id(), enabled && provider.capabilities().filtering);
+        }
+    }
+
+    pub fn can_stream(&self, track: &Track) -> bool {
+        track.provider != LOCAL_LIBRARY
+            && self
+                .find(&track.provider)
+                .is_some_and(|p| p.capabilities().playback)
+    }
+
+    pub fn track_link(&self, raw: &str) -> Result<Track, String> {
+        let url = parse_url(raw).ok_or("Нужна публичная HTTPS-ссылка без учётных данных")?;
+        let services = self.iter().filter(|p| !p.capabilities().file_links);
+        let files = self.iter().filter(|p| p.capabilities().file_links);
+        for provider in services.chain(files) {
+            let Some(track) = provider.track_link(&url)? else {
+                continue;
+            };
+            if track.provider != provider.id() || track.id.is_empty() || track.source_id.is_empty()
+            {
+                return Err("Провайдер вернул неверный идентификатор трека".into());
+            }
+            return Ok(track);
+        }
+        Err("Ссылка не поддерживается".into())
+    }
+
+    pub fn playlist_link(&self, raw: &str) -> Option<(&'static str, String)> {
+        let url = parse_url(raw)?;
+        self.iter()
+            .filter(|p| p.capabilities().playlists)
+            .find_map(|p| p.playlist_link(&url).map(|id| (p.id(), id)))
+    }
+
+    pub fn artwork_url(&self, provider: &str, raw: &str) -> Option<Url> {
+        let url = parse_url(raw)?;
+        self.find(provider)?.allows_artwork(&url).then_some(url)
+    }
+
+    pub fn bookmark(&self, track: &Track) -> Track {
+        self.find(&track.provider)
+            .map_or_else(|| track.clone(), |p| p.bookmark(track))
+    }
+
+    pub async fn resolve(&self, track: Track, online: bool) -> Result<PlaybackSource, String> {
+        if !online && let Some(path) = track.local_path {
+            return Ok(PlaybackSource::Local(path));
+        }
+        let provider = self.get(&track.provider)?;
+        if !provider.capabilities().playback {
+            return Err("Провайдер не поддерживает воспроизведение".into());
+        }
+        let source = provider.play(track).await?;
+        if matches!(source, PlaybackSource::Direct(id, _) if id != provider.id()) {
+            return Err("Провайдер вернул поток другого сервиса".into());
+        }
+        Ok(source)
+    }
+}
+
+pub(super) fn parse_url(link: &str) -> Option<Url> {
+    if link.len() > 8192 || link.chars().any(char::is_control) {
+        return None;
+    }
+    let url = Url::parse(link).ok()?;
+    if url.scheme() != "https"
+        || url.domain().is_none()
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    Some(url)
+}

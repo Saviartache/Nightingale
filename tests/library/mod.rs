@@ -37,15 +37,14 @@ async fn import_uses_content_hash_and_preserves_catalog_edits() {
 
 #[tokio::test]
 async fn attached_file_plays_offline_without_changing_provider_identity() {
-    use crate::core::{PlaybackSource, ProviderRegistry};
-    use crate::providers::youtube;
+    use crate::core::PlaybackSource;
+    use crate::plugins::providers::{DirectProvider, ProviderRegistry};
     let temp = tempfile::tempdir().unwrap();
     let store = Storage::at(temp.path().join("store")).unwrap();
     let db = Database::open(&store).unwrap();
     let path = temp.path().join("song.wav");
     fs::write(&path, wav()).unwrap();
-    let link = "https://music.youtube.com/watch?v=AbC_9-Fxy78";
-    let mut remote = youtube::from_link(link).unwrap();
+    let mut remote = DirectProvider::track("https://example.net/song.wav").unwrap();
     remote.title = "My track".into();
     let saved = crate::library::attach(&store, &db, remote.clone(), path.clone())
         .await

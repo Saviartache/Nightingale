@@ -1,5 +1,7 @@
 mod config;
+#[cfg(feature = "catalog")]
 mod media;
+#[cfg(feature = "desktop")]
 pub(crate) mod theme;
 
 use std::fs;
@@ -8,6 +10,7 @@ use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
 pub use config::Config;
+#[cfg(feature = "catalog")]
 pub(crate) use media::{MAX_BYTES, file_hash, media_digest, stream_hash};
 
 pub const PROJECT_ID: &str = "k7m2x9a4";
@@ -28,6 +31,7 @@ fn write_json(path: &Path, value: &impl serde::Serialize) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "catalog")]
 pub(crate) fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8] = b"0123456789abcdef";
     let mut result = String::with_capacity(bytes.len() * 2);

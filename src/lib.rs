@@ -1,12 +1,17 @@
+#[cfg(feature = "desktop")]
 pub mod app;
-pub mod content_blocker;
+mod config;
 pub mod core;
+#[cfg(feature = "catalog")]
 pub mod database;
+#[cfg(feature = "catalog")]
 pub mod downloads;
-pub mod engine;
+#[cfg(feature = "catalog")]
 pub mod library;
-mod network;
+pub mod network;
+#[cfg(feature = "desktop")]
 pub mod platform;
-pub mod player;
-pub mod providers;
+#[cfg(any(feature = "catalog", feature = "adblock"))]
+pub mod plugins;
+#[cfg(feature = "storage")]
 pub mod storage;

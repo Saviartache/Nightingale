@@ -1,5 +1,6 @@
-use crate::core::{ProviderRegistry, Track};
+use crate::core::Track;
 use crate::downloads::Download;
+use crate::plugins::providers::ProviderRegistry;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Quality {

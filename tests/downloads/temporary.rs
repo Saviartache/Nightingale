@@ -1,13 +1,21 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::core::{AudioSource, Call, MusicProvider, PlaybackSource, ProviderCapabilities, Track};
+use crate::core::{PlaybackSource, Track};
 use crate::downloads::{Download, Job};
+use crate::plugins::providers::{AudioSource, Call, MusicProvider, ProviderCapabilities};
 use crate::storage::Storage;
 
 use super::recovery::setup;
 
 struct Expiring(AtomicUsize);
+
+fn temporary_url(revision: usize) -> String {
+    if cfg!(feature = "youtube") {
+        format!("https://rr1.googlevideo.com/videoplayback?x={revision}")
+    } else {
+        format!("https://cdn.example.org/videoplayback/{revision}")
+    }
+}
 
 fn track() -> Track {
     Track {
@@ -48,7 +56,7 @@ impl MusicProvider for Expiring {
     fn downloads(&self, track: Track) -> Call<'_, Vec<AudioSource>> {
         let n = self.0.fetch_add(1, Ordering::Relaxed);
         Box::pin(async move {
-            let url = format!("https://rr1.googlevideo.com/videoplayback?x={n}");
+            let url = temporary_url(n);
             match track.source_id.as_str() {
                 "expired" => return Err(format!("Источник недоступен {url}")),
                 "offline" => return Err("Провайдер недоступен".into()),
@@ -81,6 +89,7 @@ async fn provider_errors_keep_the_reason_without_exposing_urls() {
     request.source_id = "expired".into();
     let error = Download::sources(&provider, request).await.unwrap_err();
     assert!(!error.contains("googlevideo"));
+    assert!(!error.contains("videoplayback"));
     assert!(!error.contains("?x="));
 }
 
@@ -88,13 +97,13 @@ async fn provider_errors_keep_the_reason_without_exposing_urls() {
 async fn resume_rechecks_permissions_keeps_quality_and_never_stores_the_temporary_url() {
     let temp = tempfile::tempdir().unwrap();
     let (mut ctx, _events) = setup(Storage::at(temp.path().to_owned()).unwrap());
-    Arc::make_mut(&mut ctx.providers)
+    ctx.providers
         .register(Expiring(AtomicUsize::new(0)))
         .unwrap();
     let mut job = Job::new(Download::temporary(track()).unwrap());
     let url = job.resolve(&ctx).await.unwrap();
-    assert!(url.ends_with("?x=0"));
-    assert!(Download::new(track(), &url).is_err());
+    assert_eq!(url, temporary_url(0));
+    assert!(Download::new(track(), "https://rr1.googlevideo.com/videoplayback?x=0").is_err());
     let records = ctx.db.downloads().await.unwrap();
     assert_eq!(records.len(), 1);
     assert!(!records[0].contains("https://"));
@@ -102,7 +111,7 @@ async fn resume_rechecks_permissions_keeps_quality_and_never_stores_the_temporar
     let mut restored: Job = serde_json::from_str(&records[0]).unwrap();
     assert_eq!(restored.spec.track.quality, "256");
     assert_eq!(restored.spec.track.format, "m4a");
-    assert!(restored.resolve(&ctx).await.unwrap().ends_with("?x=1"));
+    assert_eq!(restored.resolve(&ctx).await.unwrap(), temporary_url(1));
     assert!(restored.resolve(&ctx).await.is_err());
     assert_eq!(restored.spec.track.quality, "256");
 }

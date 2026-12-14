@@ -1,0 +1,156 @@
+use crate::core::{PlaybackSource, Track};
+use crate::database::Database;
+#[cfg(feature = "youtube")]
+use crate::plugins::providers::YouTubeMusicProvider;
+use crate::plugins::providers::{
+    Call, DirectProvider, MusicProvider, ProviderCapabilities, ProviderRegistry, builtins,
+};
+use crate::storage::Storage;
+use reqwest::Url;
+
+struct TestService;
+
+impl MusicProvider for TestService {
+    fn id(&self) -> &'static str {
+        "test-service"
+    }
+
+    fn name(&self) -> &'static str {
+        "Test Service"
+    }
+
+    fn capabilities(&self) -> ProviderCapabilities {
+        ProviderCapabilities {
+            recommendations: true,
+            playlists: true,
+            playback: true,
+            ..Default::default()
+        }
+    }
+
+    fn track_link(&self, url: &Url) -> Result<Option<Track>, String> {
+        let matches = url.domain() == Some("catalog.example") && url.path() == "/song.mp3";
+        Ok(matches.then(|| Track {
+            provider: self.id().into(),
+            source_id: "song".into(),
+            id: "test-service:song".into(),
+            ..Track::default()
+        }))
+    }
+
+    fn playlist_link(&self, url: &Url) -> Option<String> {
+        (url.domain() == Some("catalog.example") && url.path() == "/hits").then(|| "hits".into())
+    }
+
+    fn recommendations(&self) -> Call<'_, Vec<Track>> {
+        self.playlist("hits".into())
+    }
+
+    fn play(&self, _: Track) -> Call<'_, PlaybackSource> {
+        Box::pin(async {
+            Ok(PlaybackSource::Direct(
+                "other-service",
+                "https://files.example/song.mp3".into(),
+            ))
+        })
+    }
+
+    fn playlist(&self, id: String) -> Call<'_, Vec<Track>> {
+        Box::pin(async move {
+            assert_eq!(id, "hits");
+            let url = Url::parse("https://catalog.example/song.mp3").unwrap();
+            Ok(vec![self.track_link(&url)?.unwrap()])
+        })
+    }
+}
+
+#[test]
+fn service_navigation_and_link_handling_follow_the_build_features() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let db = Database::open(&storage).unwrap();
+    let registry = builtins(db, reqwest::Client::new()).unwrap();
+    assert!(registry.local().is_ok());
+    assert!(registry.get("direct").is_ok());
+    let youtube = cfg!(feature = "youtube");
+    let video = "https://music.youtube.com/watch?v=AbC_9-Fxy78";
+    let playlist = "https://www.youtube.com/playlist?list=PLabc";
+    assert_eq!(registry.track_link(video).is_ok(), youtube);
+    assert_eq!(registry.playlist_link(playlist).is_some(), youtube);
+    assert_eq!(registry.services().any(|p| p.id() == "youtube"), youtube);
+}
+
+#[tokio::test]
+async fn providers_cannot_apply_another_services_stream_policy() {
+    let mut registry = ProviderRegistry::default();
+    registry.register(TestService).unwrap();
+    let track = registry
+        .track_link("https://catalog.example/song.mp3")
+        .unwrap();
+    assert!(registry.resolve(track, false).await.is_err());
+}
+
+#[tokio::test]
+async fn registration_adds_catalog_and_link_routes_before_generic_files() {
+    let mut registry = ProviderRegistry::default();
+    registry.register(DirectProvider).unwrap();
+    let before = registry.clone();
+    registry.register(TestService).unwrap();
+    let track = registry
+        .track_link("https://catalog.example/song.mp3")
+        .unwrap();
+    assert_eq!(track.provider, "test-service");
+    let services: Vec<_> = registry.services().collect();
+    assert_eq!(services.len(), 1);
+    assert_eq!(services[0].name(), "Test Service");
+    let entries = services[0].recommendations().await.unwrap();
+    assert_eq!(entries, [track]);
+    let hits = "https://catalog.example/hits";
+    let (provider, id) = registry.playlist_link(hits).unwrap();
+    let playlist = registry.get(provider).unwrap().playlist(id).await.unwrap();
+    assert_eq!(entries, playlist);
+    let file = registry
+        .track_link("https://files.example/song.mp3")
+        .unwrap();
+    assert_eq!(file.provider, "direct");
+    assert_eq!(before.services().count(), 0);
+    assert!(before.playlist_link(hits).is_none());
+}
+
+#[test]
+fn malformed_or_credentialed_links_never_reach_providers() {
+    let mut registry = ProviderRegistry::default();
+    registry.register(TestService).unwrap();
+    for domain in [
+        "http://catalog.example",
+        "https://a@catalog.example",
+        "https://:b@catalog.example",
+        "https://catalog.example:8080",
+        "https://catal\nog.example",
+    ] {
+        assert!(registry.track_link(&format!("{domain}/song.mp3")).is_err());
+        assert!(registry.playlist_link(&format!("{domain}/hits")).is_none());
+    }
+}
+
+#[cfg(feature = "youtube")]
+#[test]
+fn only_the_registered_provider_can_authorize_artwork() {
+    let mut registry = ProviderRegistry::default();
+    registry
+        .register(YouTubeMusicProvider::new(reqwest::Client::new()))
+        .unwrap();
+    registry.register(TestService).unwrap();
+    let cover = "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg";
+    assert!(registry.artwork_url("youtube", cover).is_some());
+    assert!(registry.artwork_url("test-service", cover).is_none());
+    assert!(registry.artwork_url("missing", cover).is_none());
+    for url in [
+        "https://i.ytimg.com.invalid/cover",
+        "http://i.ytimg.com/cover",
+        "https://user@i.ytimg.com/cover",
+        "https://i.ytimg.com:9000/cover",
+    ] {
+        assert!(registry.artwork_url("youtube", url).is_none());
+    }
+}

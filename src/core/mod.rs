@@ -1,7 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-mod provider;
-pub use provider::*;
+pub mod engine;
+pub mod queue;
+
+pub fn supports_format(format: &str) -> bool {
+    matches!(format, "mp3" | "flac" | "wav" | "m4a" | "ogg" | "aiff")
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Track {

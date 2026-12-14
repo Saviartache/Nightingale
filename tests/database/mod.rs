@@ -8,6 +8,7 @@ use crate::storage::{Config, Storage, hex};
 
 mod playlists;
 mod profile;
+mod queue;
 
 fn storage() -> (tempfile::TempDir, Storage) {
     let temp = tempfile::tempdir().unwrap();

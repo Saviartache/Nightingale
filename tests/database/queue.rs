@@ -1,0 +1,122 @@
+use super::{Database, storage, track};
+use crate::core::queue::Queue;
+
+#[tokio::test]
+async fn playback_registers_new_tracks_and_preserves_edits_in_recent_history() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let mut second = track();
+    second.id = "local:2".into();
+    second.source_id = "2".into();
+    db.record_playback(track()).await.unwrap();
+    db.record_playback(second.clone()).await.unwrap();
+    let mut edited = track();
+    edited.title = "My title".into();
+    db.edit(edited.clone()).await.unwrap();
+    db.record_playback(track()).await.unwrap();
+    assert_eq!(db.recent().await.unwrap(), [edited, second]);
+}
+
+#[tokio::test]
+async fn saved_shuffle_keeps_duplicate_slots_and_history_after_checkpoint_and_backup() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let mut list = Queue::restore(vec![track(); 4], 2);
+    assert!(list.restore_order(vec![1, 2, 0, 3]));
+    db.save_playback(list, 123).await.unwrap();
+    db.checkpoint(0, 234).await.unwrap();
+    db.backup().await.unwrap();
+    db.save_queue(Vec::new(), 0, 0).await.unwrap();
+    db.restore().await.unwrap();
+    let (mut restored, position) = Database::open(&storage)
+        .unwrap()
+        .playback(false)
+        .await
+        .unwrap();
+    assert_eq!(position, 234);
+    assert!(restored.shuffle);
+    assert_eq!(restored.index, 0);
+    assert!(restored.previous());
+    assert_eq!(restored.index, 2);
+    assert!(restored.advance(true));
+    assert!(restored.advance(true));
+    assert_eq!(restored.index, 3);
+    assert!(!restored.advance(true));
+    restored.toggle_shuffle();
+    db.save_playback(restored, 345).await.unwrap();
+    assert!(!db.playback(true).await.unwrap().0.shuffle);
+}
+
+#[tokio::test]
+async fn legacy_backup_migrates_in_isolation_and_keeps_saved_position() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    db.save_queue(vec![track(); 2], 1, 1234).await.unwrap();
+    db.backup().await.unwrap();
+    let path = storage.resolve("backups/database.sqlite3").unwrap();
+    {
+        let old = rusqlite::Connection::open(&path).unwrap();
+        old.execute_batch(
+            "ALTER TABLE playback_queue DROP COLUMN shuffle_rank;
+             PRAGMA user_version=1;",
+        )
+        .unwrap();
+    }
+    db.save_queue(Vec::new(), 0, 0).await.unwrap();
+    db.restore().await.unwrap();
+    let (queue, ms) = db.playback(true).await.unwrap();
+    assert!(queue.shuffle);
+    assert_eq!((queue.index, ms), (1, 1234));
+    let old = rusqlite::Connection::open(path).unwrap();
+    let version: u32 = old
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 1);
+}
+
+#[tokio::test]
+async fn invalid_queue_cannot_replace_the_live_library() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let path = storage.resolve("backups/database.sqlite3").unwrap();
+    for corrupt in [
+        "UPDATE playback_queue SET shuffle_rank=1",
+        "UPDATE playback_queue SET shuffle_rank=0 WHERE slot=0",
+        "UPDATE playback_queue SET shuffle_rank=NULL WHERE slot=1",
+        "UPDATE playback_queue SET position_ms=0",
+        "UPDATE track_sources SET preferred=0",
+    ] {
+        let mut list = Queue::restore(vec![track(); 3], 1);
+        assert!(list.restore_order(vec![1, 0, 2]));
+        db.save_playback(list, 123).await.unwrap();
+        db.backup().await.unwrap();
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(corrupt)
+            .unwrap();
+        db.save_queue(vec![track()], 0, 456).await.unwrap();
+        assert!(db.restore().await.is_err(), "{corrupt}");
+        assert_eq!(db.queue().await.unwrap(), (vec![track()], 0, 456));
+    }
+}
+
+#[tokio::test]
+async fn snapshot_accepts_gaps_when_a_cascade_removed_the_current_track() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let mut list = Queue::restore(vec![track(); 3], 1);
+    assert!(list.restore_order(vec![2, 1, 0]));
+    db.save_playback(list, 123).await.unwrap();
+    db.backup().await.unwrap();
+    rusqlite::Connection::open(storage.resolve("backups/database.sqlite3").unwrap())
+        .unwrap()
+        .execute_batch("DELETE FROM playback_queue WHERE slot=1")
+        .unwrap();
+    db.restore().await.unwrap();
+    let (queue, ms) = db.playback(false).await.unwrap();
+    assert_eq!(ms, 0);
+    assert_eq!(queue.shuffle_order(), Some([1, 0].as_slice()));
+    db.checkpoint(1, 1200).await.unwrap();
+    let (queue, ms) = db.playback(false).await.unwrap();
+    assert_eq!((queue.index, ms), (1, 1200));
+}

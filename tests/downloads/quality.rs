@@ -1,5 +1,6 @@
 use super::*;
-use crate::core::{AudioSource, Call, MusicProvider, PlaybackSource, ProviderCapabilities};
+use crate::core::PlaybackSource;
+use crate::plugins::providers::{AudioSource, Call, MusicProvider, ProviderCapabilities};
 
 struct Lazy;
 
@@ -32,7 +33,7 @@ impl MusicProvider for Lazy {
             Ok(["256", "128"]
                 .into_iter()
                 .map(|rate| {
-                    let url = format!("https://rr1.googlevideo.com/videoplayback?x={rate}");
+                    let url = format!("https://cdn.example.org/audio/{rate}.m4a");
                     AudioSource {
                         playback: PlaybackSource::Direct("album", url.clone()),
                         download: Some(url),

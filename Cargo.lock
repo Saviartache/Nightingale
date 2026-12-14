@@ -2264,11 +2264,12 @@ version = "0.1.0"
 dependencies = [
  "adblock",
  "dirs",
+ "futures",
  "iced",
  "image",
  "lofty",
+ "nightingale-icons",
  "reqwest",
- "resvg",
  "rfd",
  "rodio",
  "rusqlite",
@@ -2279,6 +2280,14 @@ dependencies = [
  "souvlaki",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "nightingale-icons"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "resvg",
  "winresource",
 ]
 

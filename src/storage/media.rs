@@ -19,9 +19,22 @@ pub(crate) fn media_digest(relative: &str) -> Option<&str> {
         return None;
     }
     match (directory, extension) {
-        ("music", "mp3" | "flac" | "wav" | "ogg" | "m4a" | "aiff")
-        | ("artwork", "png" | "jpg" | "webp") => Some(digest),
+        ("music", format) if crate::core::supports_format(format) => Some(digest),
+        ("artwork", "png" | "jpg" | "webp") => Some(digest),
         _ => None,
+    }
+}
+
+impl crate::core::engine::LocalMedia for Storage {
+    fn open_audio(&self, path: &str) -> Result<File, String> {
+        if !path.starts_with("music/") {
+            return Err("Недопустимый аудиоисточник".into());
+        }
+        let path = self.media_path(path)?;
+        if !path.is_file() {
+            return Err("Файл отсутствует в медиатеке".into());
+        }
+        File::open(path).map_err(|_| "Не удалось открыть аудиофайл".into())
     }
 }
 

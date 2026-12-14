@@ -54,7 +54,7 @@ impl Database {
                 return Err("Файл вне медиатеки".into());
             }
             let path = storage.media_path(&relative)?;
-            if provider == "local" {
+            if provider == crate::config::LOCAL_LIBRARY {
                 tx.execute("DELETE FROM tracks WHERE id=?", [id])?;
             } else {
                 tx.execute("DELETE FROM local_files WHERE track_id=?", [id])?;

@@ -3,8 +3,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::content_blocker::public_url;
-use crate::core::Track;
+use crate::core::{Track, supports_format};
+use crate::network::public_url;
+use crate::plugins::providers::DirectProvider;
 use crate::storage::{Storage, hex};
 
 use super::Context;
@@ -48,18 +49,7 @@ pub struct Download {
 
 impl Download {
     pub fn direct(url: &str) -> Result<Self, String> {
-        let url = public_url(url)?;
-        let name = url.path().rsplit('/').next().unwrap_or_default();
-        let (title, format) = name.rsplit_once('.').ok_or("Укажите ссылку на аудиофайл")?;
-        let track = Track {
-            id: format!("direct:{}", hex(&Sha256::digest(url.as_str()))),
-            provider: "direct".into(),
-            source_id: url.to_string(),
-            title: title.into(),
-            format: format.to_ascii_lowercase(),
-            ..Track::default()
-        };
-        Self::new(track, url.as_str())
+        Self::new(DirectProvider::track(url)?, url)
     }
 
     pub fn new(mut track: Track, url: &str) -> Result<Self, String> {
@@ -110,7 +100,7 @@ impl Download {
             return Err("Для загрузки нужны стабильные идентификаторы трека".into());
         }
         let auto = self.url.is_none() && track.format.is_empty() && track.quality.is_empty();
-        if !auto && !Self::supports(&track.format) {
+        if !auto && !supports_format(&track.format) {
             return Err("Доступны MP3, FLAC, WAV, M4A, OGG Vorbis и AIFF".into());
         }
         if track.id.is_empty()
@@ -118,15 +108,12 @@ impl Download {
             || track.source_id.is_empty()
             || track.title.trim().is_empty()
             || track.local_path.is_some()
-            || (track.provider == "direct" && self.url.as_ref() != Some(&track.source_id))
+            || (track.provider == crate::config::DIRECT_LINK
+                && self.url.as_ref() != Some(&track.source_id))
         {
             return Err("Некорректный источник загрузки".into());
         }
         Ok(())
-    }
-
-    pub(super) fn supports(format: &str) -> bool {
-        matches!(format, "mp3" | "flac" | "wav" | "m4a" | "ogg" | "aiff")
     }
 }
 

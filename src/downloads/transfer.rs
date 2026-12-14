@@ -31,11 +31,11 @@ pub(super) async fn run(ctx: &mut Context, job: &mut Job, mut stop: Control) -> 
 async fn open(ctx: &mut Context, job: &mut Job) -> Result<Source, String> {
     let url = job.resolve(ctx).await?;
     let provider = &job.spec.track.provider;
-    if ctx.blocker.enabled(provider) {
-        if let Err(error) = ctx.blocker.refresh().await {
+    if ctx.filters.enabled(provider) {
+        if let Err(error) = ctx.filters.refresh().await {
             ctx.emit(DownloadEvent::Error(error)).await?;
         }
-        if ctx.blocker.blocked(provider, &url, &url, "media") {
+        if ctx.filters.blocked(provider, &url, &url, "media") {
             return Err("Источник заблокирован правилами фильтрации".into());
         }
     }

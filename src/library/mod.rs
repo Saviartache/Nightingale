@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 use tokio::sync::Semaphore;
 
+use crate::config::LOCAL_LIBRARY;
 use crate::core::Track;
 use crate::database::Database;
 use crate::storage::{MAX_BYTES, Storage, file_hash, stream_hash};
@@ -29,7 +30,7 @@ pub async fn attach(
     mut track: Track,
     path: PathBuf,
 ) -> Result<Track, String> {
-    if track.provider == "local"
+    if track.provider == LOCAL_LIBRARY
         || track.local_path.is_some()
         || db
             .get(track.id.clone())
@@ -101,9 +102,9 @@ fn copy_audio(storage: &Storage, path: &Path) -> ImportResult<Track> {
     let hash = stream_hash(&mut source, &mut temp)?;
     temp.rewind()?;
     let mut track = Track {
-        id: format!("local:{hash}"),
+        id: format!("{LOCAL_LIBRARY}:{hash}"),
         source_id: hash.clone(),
-        provider: "local".into(),
+        provider: LOCAL_LIBRARY.into(),
         ..Track::default()
     };
     metadata::populate(storage, temp.as_file_mut(), &mut track)?;

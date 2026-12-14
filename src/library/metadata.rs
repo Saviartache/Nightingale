@@ -42,7 +42,7 @@ pub(super) fn populate(storage: &Storage, file: &mut File, track: &mut Track) ->
     let Some(tag) = audio.primary_tag().or_else(|| audio.first_tag()) else {
         return Ok(());
     };
-    let default_title = track.provider == "direct"
+    let default_title = track.provider == crate::config::DIRECT_LINK
         && track
             .source_id
             .rsplit('/')

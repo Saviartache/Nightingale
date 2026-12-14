@@ -1,0 +1,22 @@
+// Material Design glyphs from the UI kit's ZedMono Nerd Font Mono.
+pub(super) const HOME: char = '\u{f02dc}';
+pub(super) const MUSIC_BOX_MULTIPLE: char = '\u{f0333}';
+pub(super) const STAR: char = '\u{f04ce}';
+pub(super) const HISTORY: char = '\u{f02da}';
+pub(super) const PLAYLIST_PLAY: char = '\u{f0411}';
+pub(super) const CLOUD_DOWNLOAD: char = '\u{f0162}';
+pub(super) const DOWNLOAD_CIRCLE: char = '\u{f1464}';
+pub(super) const PLAYLIST_MUSIC: char = '\u{f0cb8}';
+pub(super) const COG: char = '\u{f0493}';
+
+pub(super) const MUSIC_NOTE: char = '\u{f0387}';
+pub(super) const PLAY: char = '\u{f040a}';
+pub(super) const PAUSE: char = '\u{f03e4}';
+pub(super) const SKIP_PREVIOUS: char = '\u{f04ae}';
+pub(super) const SKIP_NEXT: char = '\u{f04ad}';
+pub(super) const SHUFFLE: char = '\u{f049d}';
+pub(super) const REPEAT: char = '\u{f0456}';
+pub(super) const REPEAT_ONCE: char = '\u{f0458}';
+pub(super) const VOLUME_HIGH: char = '\u{f057e}';
+pub(super) const ARROW_COLLAPSE: char = '\u{f0615}';
+pub(super) const ARROW_EXPAND: char = '\u{f0616}';

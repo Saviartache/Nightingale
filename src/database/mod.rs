@@ -1,5 +1,6 @@
 mod catalog;
 mod downloads;
+mod history;
 mod maintenance;
 mod media;
 mod playlists;
@@ -21,7 +22,10 @@ use crate::storage::Storage;
 type DbResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 type Job = Box<dyn FnOnce(&mut Connection, &Storage) + Send>;
 
-const MIGRATIONS: &[&str] = &[include_str!("../../scripts/migrations/001_catalog.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../../scripts/migrations/001_catalog.sql"),
+    include_str!("../../scripts/migrations/002_queue_order.sql"),
+];
 const APP_ID: i32 = 0x4e47414c;
 
 #[derive(Clone, Debug)]
@@ -82,6 +86,11 @@ fn connect(storage: &Storage) -> DbResult<Connection> {
          PRAGMA journal_mode=WAL;
          PRAGMA synchronous=NORMAL;",
     )?;
+    migrate(&mut db)?;
+    Ok(db)
+}
+
+fn migrate(db: &mut Connection) -> DbResult<()> {
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let version = tx.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))? as usize;
     let id: i32 = tx.pragma_query_value(None, "application_id", |row| row.get(0))?;
@@ -94,5 +103,5 @@ fn connect(storage: &Storage) -> DbResult<Connection> {
         tx.pragma_update(None, "user_version", u32::try_from(index + 1)?)?;
     }
     tx.commit()?;
-    Ok(db)
+    Ok(())
 }

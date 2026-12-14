@@ -1,0 +1,137 @@
+mod edits;
+mod import;
+
+use super::*;
+use crate::plugins::providers::LOCAL_LIBRARY;
+
+impl Model {
+    pub(super) fn library_action(&mut self, action: Library) -> Task<Message> {
+        match action {
+            Library::Pick => Task::perform(import::pick(), |paths| {
+                Message::Library(Library::Import(paths))
+            }),
+            Library::Attach => self.attach_file(),
+            Library::Import(paths) => self.import_files(paths),
+            Library::Link(download) => self.open_link(download),
+            Library::Favorite(i) => self.toggle_favorite(i),
+            Library::Create => self.create_playlist(false),
+            Library::CopyPlaylist => self.create_playlist(true),
+            Library::Delete(id) => self.delete_playlist(id),
+            Library::Unlink(playlist, id) => self.unlink_track(playlist, id),
+            Library::Add(id) => self.add_to_playlist(id),
+            Library::Edit => self.edit_track(),
+            Library::Remove(id) => self.remove_copy(id),
+            Library::Backup => self.backup(),
+            Library::ClearCache => self.clear_cache(),
+            Library::Restore => {
+                self.dialog = None;
+                self.close(true)
+            }
+        }
+    }
+
+    fn backup(&self) -> Task<Message> {
+        let db = self.db.clone();
+        Task::perform(
+            async move {
+                db.backup()
+                    .await
+                    .map(|_| "Резервная копия базы сохранена".into())
+            },
+            Message::Notice,
+        )
+    }
+
+    fn clear_cache(&mut self) -> Task<Message> {
+        self.artwork = Artwork::default();
+        self.clear_audio_cache();
+        let storage = self.storage.clone();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || storage.clear_cache())
+                    .await
+                    .map_err(|e| e.to_string())??;
+                Ok("Кеш очищен".into())
+            },
+            Message::Notice,
+        )
+    }
+
+    fn remove_copy(&mut self, id: String) -> Task<Message> {
+        self.dialog = None;
+        self.saving.removals += 1;
+        if self.player.queue.current().is_some_and(|t| t.id == id) {
+            self.stop();
+            self.player.position = 0;
+        }
+        let db = self.db.clone();
+        let target = id.clone();
+        Task::perform(async move { db.remove_local(target).await }, move |r| {
+            Message::Removed(id.clone(), r)
+        })
+    }
+
+    pub(super) fn changed(&mut self, track: Track) -> Task<Message> {
+        for item in self
+            .catalog
+            .tracks
+            .iter_mut()
+            .chain(&mut self.player.queue.tracks)
+        {
+            if item.id == track.id {
+                item.clone_from(&track);
+            }
+        }
+        self.publish();
+        let task = if matches!(
+            self.catalog.page,
+            Page::Favorites | Page::Artist(_) | Page::Album(_)
+        ) {
+            self.load(false)
+        } else {
+            self.load_art()
+        };
+        Task::batch([task, self.prefetch()])
+    }
+
+    pub(super) fn removed(&mut self, id: String, result: Result<(), String>) -> Task<Message> {
+        self.saving.removals -= 1;
+        if let Err(error) = result {
+            self.notify(Err(error));
+            return self.finish();
+        }
+        let current = self.player.queue.current().is_some_and(|t| t.id == id);
+        if current && (self.player.active || self.player.starting()) {
+            self.stop();
+        }
+        let queue = &mut self.player.queue;
+        for i in (0..queue.tracks.len()).rev() {
+            if queue.tracks[i].id == id {
+                if queue.tracks[i].provider == LOCAL_LIBRARY {
+                    queue.remove(i);
+                } else {
+                    queue.tracks[i].local_path = None;
+                }
+            }
+        }
+        if current {
+            self.player.reset_position();
+        }
+        self.downloads.remove(&id);
+        if self.saving.closing {
+            return self.finish();
+        }
+        Task::batch([self.save(true), self.load(false), self.prefetch()])
+    }
+}
+
+async fn save_if_missing(
+    db: &Database,
+    providers: &ProviderRegistry,
+    track: &Track,
+) -> Result<(), String> {
+    if db.get(track.id.clone()).await?.is_none() {
+        db.upsert(providers.bookmark(track)).await?;
+    }
+    Ok(())
+}

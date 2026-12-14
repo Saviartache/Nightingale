@@ -1,7 +1,7 @@
 use std::fs;
 use std::time::Duration;
 
-use iced::futures::{StreamExt, channel::mpsc};
+use futures::{StreamExt, channel::mpsc};
 use reqwest::Client;
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -9,31 +9,49 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::time::timeout;
 
-use crate::content_blocker::ContentBlocker;
 use crate::database::Database;
 use crate::downloads::{
     Context, Download, DownloadEvent, DownloadManager, Job, Status, files, transfer,
 };
 use crate::library::tests::wav;
+use crate::network::{Filters, RequestFilter};
 use crate::storage::{Storage, hex};
 
 const LIMIT: Duration = Duration::from_secs(5);
 
+struct RejectMedia;
+
+impl RequestFilter for RejectMedia {
+    fn blocked(&self, provider: &str, url: &str, _source: &str, kind: &str) -> bool {
+        provider == "direct" && url == "https://example.org/song.wav" && kind == "media"
+    }
+}
+
 pub(super) fn setup(storage: Storage) -> (Context, mpsc::Receiver<DownloadEvent>) {
     let client = Client::builder().no_proxy().timeout(LIMIT).build().unwrap();
-    let blocker = ContentBlocker::new(storage.clone(), client.clone());
-    blocker.set_enabled("direct", false);
     let (events, receiver) = mpsc::channel(16);
     let db = Database::open(&storage).unwrap();
     let context = Context {
         storage,
         db,
         client,
-        blocker,
+        filters: Filters::default(),
         providers: Default::default(),
         events,
     };
     (context, receiver)
+}
+
+#[tokio::test]
+async fn plugin_veto_stops_the_download_before_the_transfer() {
+    let temp = tempfile::tempdir().unwrap();
+    let (mut ctx, _events) = setup(Storage::at(temp.path().to_owned()).unwrap());
+    ctx.filters = Filters::default().with(RejectMedia);
+    let mut job = Job::new(Download::direct("https://example.org/song.wav").unwrap());
+    let (_sender, stop) = watch::channel(None);
+    let error = transfer::run(&mut ctx, &mut job, stop).await.unwrap_err();
+    assert_eq!(error, "Источник заблокирован правилами фильтрации");
+    assert!(!job.part(&ctx.storage).unwrap().exists());
 }
 
 async fn serve(listener: TcpListener, data: &[u8]) {
@@ -123,7 +141,7 @@ async fn recovered_paused_job_can_be_cancelled_without_network() {
         ctx.storage,
         ctx.db.clone(),
         ctx.client,
-        ctx.blocker,
+        ctx.filters,
         1,
         Default::default(),
     );
@@ -189,7 +207,7 @@ async fn crash_after_atomic_rename_finishes_registration_without_network() {
         ctx.storage,
         ctx.db.clone(),
         ctx.client,
-        ctx.blocker,
+        ctx.filters,
         1,
         Default::default(),
     );

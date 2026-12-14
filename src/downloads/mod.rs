@@ -9,14 +9,13 @@ mod transfer;
 #[path = "../../tests/downloads/mod.rs"]
 mod tests;
 
-use iced::futures::{SinkExt, Stream, channel::mpsc::Sender};
+use futures::{SinkExt, Stream, StreamExt, channel::mpsc::Sender, stream};
 use reqwest::Client;
-use std::sync::Arc;
 use tokio::sync::mpsc;
 
-use crate::content_blocker::ContentBlocker;
-use crate::core::ProviderRegistry;
 use crate::database::Database;
+use crate::network::Filters;
+use crate::plugins::providers::ProviderRegistry;
 use crate::storage::Storage;
 
 use model::Job;
@@ -42,8 +41,8 @@ struct Context {
     storage: Storage,
     db: Database,
     client: Client,
-    blocker: ContentBlocker,
-    providers: Arc<ProviderRegistry>,
+    filters: Filters,
+    providers: ProviderRegistry,
     events: Sender<DownloadEvent>,
 }
 
@@ -64,18 +63,19 @@ impl DownloadManager {
         storage: Storage,
         db: Database,
         client: Client,
-        blocker: ContentBlocker,
+        filters: Filters,
         concurrency: usize,
         providers: ProviderRegistry,
     ) -> (Self, impl Stream<Item = DownloadEvent> + Send + 'static) {
         let (sender, commands) = mpsc::channel(16);
-        let stream = iced::stream::channel(32, async move |events| {
+        let (events, receiver) = futures::channel::mpsc::channel(32);
+        let worker = async move {
             let mut context = Context {
                 storage,
                 db,
                 client,
-                blocker,
-                providers: Arc::new(providers),
+                filters,
+                providers,
                 events,
             };
             let result = scheduler::run(&mut context, commands, concurrency.clamp(1, 8)).await;
@@ -85,8 +85,9 @@ impl DownloadManager {
                 return;
             }
             let _ = context.emit(DownloadEvent::Stopped).await;
-        });
-        (Self(sender), stream)
+        };
+        let runner = stream::once(worker).filter_map(|()| std::future::ready(None));
+        (Self(sender), stream::select(receiver, runner))
     }
 
     pub fn enqueue(&self, downloads: Vec<Download>) -> Result<(), String> {

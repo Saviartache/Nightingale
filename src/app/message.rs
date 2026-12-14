@@ -1,7 +1,7 @@
 use super::{Bootstrap, catalog::Results};
+use crate::core::engine::PlaybackEvent;
 use crate::core::{PlaybackSource, Track};
 use crate::downloads::DownloadEvent;
-use crate::engine::PlaybackEvent;
 use crate::platform::MediaKey;
 use iced::widget::image::Handle;
 use std::{path::PathBuf, sync::Arc};
@@ -15,14 +15,14 @@ pub enum Page {
     Downloaded,
     Downloads,
     Queue,
-    YouTube,
+    Service(&'static str),
     Settings,
     History,
     Search(String),
     Artist(String),
     Album(String),
     Playlist(i64, String),
-    PublicPlaylist(String),
+    PublicPlaylist(&'static str, String),
 }
 
 #[derive(Clone)]
@@ -63,7 +63,7 @@ pub enum Library {
     Backup,
     ClearCache,
     Restore,
-    Direct(bool),
+    Link(bool),
 }
 
 #[derive(Clone)]
@@ -115,7 +115,9 @@ pub enum Message {
     Removed(String, Result<(), String>),
     Player(Player),
     Resolved(u64, Result<PlaybackSource, String>),
-    Audio(PlaybackEvent),
+    Prepared(u64, Result<PlaybackSource, String>),
+    Buffered(u64, bool),
+    Audio(u64, PlaybackEvent),
     Transfer(Transfer),
     Download(Box<DownloadEvent>),
     Block(bool),
