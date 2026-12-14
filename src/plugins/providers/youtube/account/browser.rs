@@ -1,5 +1,5 @@
 use super::SCOPE;
-use base64::prelude::{BASE64_URL_SAFE_NO_PAD as BASE64, Engine};
+use base64::prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD as BASE64, Engine};
 use reqwest::Url;
 use sha2::{Digest, Sha256};
 use std::time::Duration;
@@ -48,7 +48,10 @@ pub(in super::super) async fn open(url: Url) -> Result<(), String> {
         .map_err(|_| "Не удалось открыть системный браузер".into())
 }
 
-pub(super) async fn authorize(id: &str) -> Result<Authorization, String> {
+pub(super) async fn authorize(
+    id: &str,
+    launch: impl AsyncFnOnce(Url) -> Result<(), String>,
+) -> Result<Authorization, String> {
     let listener = TcpListener::bind(("127.0.0.1", 0))
         .await
         .map_err(|_| LOCAL_ERROR)?;
@@ -56,7 +59,7 @@ pub(super) async fn authorize(id: &str) -> Result<Authorization, String> {
     let redirect = format!("http://{host}");
     let state = random()?;
     let verifier = random()?;
-    open(consent_url(id, &redirect, &state, &challenge(&verifier))).await?;
+    launch(consent_url(id, &redirect, &state, &challenge(&verifier))).await?;
     let code = timeout(Duration::from_secs(180), receive(listener, &host, &state))
         .await
         .map_err(|_| "Время входа в Google истекло. Повторите вход")??;
@@ -93,16 +96,33 @@ pub(super) async fn read(
         used += bytes;
     }
     let outcome = callback(std::str::from_utf8(&data[..used]).ok()?, host, state)?;
-    let response = concat!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n",
-        "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n",
-        "Content-Security-Policy: default-src 'none'\r\nConnection: close\r\n\r\n",
-        "Закройте эту вкладку и вернитесь в Nightingale."
-    );
+    let response = landing(outcome.is_ok());
     if socket.write_all(response.as_bytes()).await.is_err() {
         eprintln!(r#"{{"event":"oauth_browser_disconnected"}}"#);
     }
     Some(outcome)
+}
+
+fn landing(approved: bool) -> String {
+    const CLEAN: &str = "history.replaceState(null,'','/')";
+    let digest = BASE64_STANDARD.encode(Sha256::digest(CLEAN));
+    let title = if approved {
+        "Вернитесь в Nightingale"
+    } else {
+        "Вход в Google отменён"
+    };
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\
+         Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n\
+         X-Content-Type-Options: nosniff\r\nConnection: close\r\n\
+         Content-Security-Policy: default-src 'none'; script-src 'sha256-{digest}'; \
+         style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'\r\n\r\n\
+         <!doctype html><html lang=ru><meta charset=utf-8><title>Nightingale</title>\
+         <script>{CLEAN}</script><style>html{{color-scheme:light dark;font:1rem system-ui}}\
+         body{{margin:0;display:grid;place-items:center;min-height:100vh;text-align:center}}\
+         h1{{font-size:1.6rem}}p{{opacity:.75}}</style><main><h1>{title}</h1>\
+         <p>Эту вкладку можно закрыть.</p></main></html>"
+    )
 }
 
 pub(super) fn callback(request: &str, host: &str, state: &str) -> Option<Result<String, String>> {

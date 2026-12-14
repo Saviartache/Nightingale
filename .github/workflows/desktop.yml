@@ -76,6 +76,9 @@ jobs:
           cargo test --locked --no-default-features --features adblock --lib
           cargo test --locked --no-default-features --features desktop --lib
       - run: cmake -S scripts/packaging -B target/packaging
+        env:
+          NIGHTINGALE_GOOGLE_CLIENT_ID: ${{ vars.NIGHTINGALE_GOOGLE_CLIENT_ID }}
+          NIGHTINGALE_GOOGLE_CLIENT_SECRET: ${{ secrets.NIGHTINGALE_GOOGLE_CLIENT_SECRET }}
       - if: runner.os == 'macOS'
         run: cmake --build target/packaging --target package
       - if: runner.os != 'macOS'

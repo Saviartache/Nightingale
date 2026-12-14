@@ -14,7 +14,6 @@ pub(crate) mod video;
 use super::{AudioSource, Call, MusicProvider, ProviderCapabilities, registry::parse_url};
 use crate::core::Track;
 use reqwest::{Client, Url};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
@@ -154,6 +153,7 @@ impl MusicProvider for YouTubeMusicProvider {
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
             account: true,
+            login_configured: self.account.configured(),
             external_link: true,
             favorites: self.account.session().is_some(),
             search: true,
@@ -186,13 +186,26 @@ impl MusicProvider for YouTubeMusicProvider {
         })
     }
 
-    fn account(&self) -> Call<'_, bool> {
+    fn account(&self) -> Call<'_, (bool, Option<String>)> {
         Box::pin(self.account.restore())
     }
 
-    fn login(&self, credentials: Option<PathBuf>) -> Call<'_, ()> {
+    fn open_client_console(&self) -> Call<'_, ()> {
+        let url =
+            Url::parse("https://console.developers.google.com/auth/clients").expect("static URL");
+        Box::pin(account::open(url))
+    }
+
+    fn login(
+        &self,
+        client_id: String,
+        client_secret: String,
+        cancel: tokio::sync::oneshot::Receiver<()>,
+    ) -> Call<'_, ()> {
         Box::pin(async move {
-            self.account.login(credentials).await?;
+            self.account
+                .login(&client_id, &client_secret, cancel)
+                .await?;
             *self.search.lock().await = None;
             Ok(())
         })
