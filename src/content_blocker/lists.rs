@@ -1,0 +1,128 @@
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use adblock::Engine;
+use adblock::lists::{FilterSet, ParseOptions};
+use reqwest::Client;
+use tempfile::NamedTempFile;
+use tokio::task::spawn_blocking;
+
+use crate::storage::Storage;
+
+const EXPIRES: Duration = Duration::from_secs(4 * 86_400);
+const MAX_BYTES: usize = 12 * 1024 * 1024;
+const INVALID: &str = "Некорректный список фильтрации";
+const UNAVAILABLE: &str = "Не удалось обновить списки EasyList и EasyPrivacy";
+
+pub(super) async fn load(
+    storage: &Storage,
+    client: &Client,
+    force: bool,
+) -> Result<(Engine, bool), String> {
+    let (ads, privacy) = tokio::join!(
+        list(storage, client, "easylist", force),
+        list(storage, client, "easyprivacy", force)
+    );
+    let (lists, stale) = match (ads, privacy) {
+        (Ok((a, x)), Ok((b, y))) => (vec![a, b], x || y),
+        (Ok((list, _)), Err(_)) | (Err(_), Ok((list, _))) => (vec![list], true),
+        (Err(e), Err(_)) => return Err(e),
+    };
+    let engine = spawn_blocking(move || compile(lists))
+        .await
+        .map_err(|_| INVALID)?;
+    Ok((engine, stale))
+}
+
+fn compile(lists: Vec<String>) -> Engine {
+    let mut set = FilterSet::new(false);
+    for text in lists {
+        set.add_filter_list(text, ParseOptions::default());
+    }
+    Engine::new_with_filter_set(set)
+}
+
+async fn list(
+    storage: &Storage,
+    client: &Client,
+    name: &str,
+    force: bool,
+) -> Result<(String, bool), String> {
+    let path = storage.resolve(&format!("filters/{name}.txt"))?;
+    let previous = read_cache(path.clone()).await?;
+    if !force && let Some((text, false)) = previous {
+        return Ok((text, false));
+    }
+    let url = format!("https://easylist.to/easylist/{name}.txt");
+    let text = match fetch(client, url).await {
+        Ok(text) => text,
+        Err(error) => return previous.map(|(list, _)| (list, true)).ok_or(error),
+    };
+    spawn_blocking(move || {
+        save(&path, text.as_bytes()).map_err(|e| e.to_string())?;
+        Ok((text, false))
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)?
+}
+
+async fn read_cache(path: PathBuf) -> Result<Option<(String, bool)>, String> {
+    spawn_blocking(move || {
+        let file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.to_string()),
+        };
+        let age = file
+            .metadata()
+            .and_then(|m| m.modified())
+            .map_err(|e| e.to_string())?;
+        let stale = !age.elapsed().is_ok_and(|age| age < EXPIRES);
+        let mut bytes = Vec::new();
+        file.take(MAX_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        Ok(valid_list(bytes).ok().map(|text| (text, stale)))
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)?
+}
+
+async fn fetch(client: &Client, url: String) -> Result<String, String> {
+    let mut response = client
+        .get(url)
+        .timeout(Duration::from_secs(25))
+        .send()
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    if response.status() != reqwest::StatusCode::OK {
+        return Err(UNAVAILABLE.into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| UNAVAILABLE)? {
+        if bytes.len() + chunk.len() > MAX_BYTES {
+            return Err(INVALID.into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    valid_list(bytes)
+}
+
+fn valid_list(bytes: Vec<u8>) -> Result<String, String> {
+    if !(1024..=MAX_BYTES).contains(&bytes.len()) || !bytes.starts_with(b"[Adblock Plus ") {
+        return Err(INVALID.into());
+    }
+    String::from_utf8(bytes).map_err(|_| INVALID.into())
+}
+
+fn save(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut temp = NamedTempFile::new_in(
+        path.parent()
+            .ok_or_else(|| std::io::Error::other(INVALID))?,
+    )?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)?;
+    Ok(())
+}

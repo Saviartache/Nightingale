@@ -1,0 +1,129 @@
+use super::{Bootstrap, catalog::Results};
+use crate::core::{PlaybackSource, Track};
+use crate::downloads::DownloadEvent;
+use crate::engine::PlaybackEvent;
+use crate::platform::MediaKey;
+use iced::{widget::image::Handle, window};
+use std::{path::PathBuf, sync::Arc};
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    Home,
+    Library,
+    Favorites,
+    Downloaded,
+    Downloads,
+    Queue,
+    YouTube,
+    Settings,
+    History,
+    Search(String),
+    Artist(String),
+    Album(String),
+    Playlist(i64, String),
+    PublicPlaylist(String),
+}
+
+#[derive(Clone)]
+pub enum Dialog {
+    Playlist,
+    CopyPlaylist,
+    Details(Box<Track>),
+    Remove(Box<Track>),
+    DeletePlaylist(i64),
+    Restore,
+    Link,
+    Quality(Arc<super::quality::Selection>),
+}
+
+#[derive(Clone, Copy)]
+pub enum Field {
+    Search,
+    Title,
+    Artist,
+    Album,
+    Playlist,
+    Link,
+}
+
+#[derive(Clone)]
+pub enum Library {
+    Pick,
+    Import(Vec<PathBuf>),
+    Favorite(usize),
+    Create,
+    CopyPlaylist,
+    Delete(i64),
+    Add(i64),
+    Unlink(i64, String),
+    Edit,
+    Remove(String),
+    Backup,
+    ClearCache,
+    Restore,
+    Direct(bool),
+}
+
+#[derive(Clone)]
+pub enum Player {
+    Play(usize),
+    Append(usize),
+    Remove(usize),
+    Switch(bool),
+    Key(MediaKey),
+    Repeat,
+}
+
+#[derive(Clone)]
+pub enum Transfer {
+    Queue(Option<usize>),
+    Confirm(Option<usize>),
+    Pause(String),
+    Resume(String),
+    Cancel(String),
+}
+
+#[derive(Clone)]
+pub enum Message {
+    Boot(Result<Arc<Bootstrap>, String>),
+    Retry,
+    Handle(isize),
+    Resize(iced::Size),
+    Close,
+    Exit(Result<(), String>),
+    Mini,
+    Window(window::Id),
+    Navigate(Page),
+    More,
+    Find,
+    Scroll(usize, usize),
+    Loaded(u64, Result<Results, String>),
+    Remote(u64, Result<Vec<Track>, String>),
+    Art(String, Option<Handle>),
+    Input(Field, String),
+    Dialog(Option<Dialog>),
+    Details(usize),
+    Library(Library),
+    Updated(Result<String, String>),
+    Imported(Result<String, String>),
+    Changed(Result<Box<Track>, String>),
+    Removed(String, Result<(), String>),
+    Player(Player),
+    Resolved(u64, Result<PlaybackSource, String>),
+    Audio(PlaybackEvent),
+    Transfer(Transfer),
+    Download(Box<DownloadEvent>),
+    Block(bool),
+    RefreshRules,
+    Limit(usize),
+    Saved(Result<(), String>),
+    Notice(Result<String, String>),
+    Dismiss,
+}
+
+impl std::fmt::Debug for Message {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::mem::discriminant(self).fmt(f)
+    }
+}

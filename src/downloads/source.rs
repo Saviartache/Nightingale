@@ -1,0 +1,71 @@
+use crate::content_blocker::{public_url, stream_url};
+use crate::core::{AudioSource, MusicProvider, Track};
+
+use super::{Context, Download, Job};
+
+impl Download {
+    pub(crate) async fn sources(
+        provider: &dyn MusicProvider,
+        track: Track,
+    ) -> Result<Vec<AudioSource>, String> {
+        let caps = provider.capabilities();
+        if !caps.download || provider.id() != track.provider {
+            return Err("Провайдер не разрешает скачивание".into());
+        }
+        let mut sources = provider.downloads(track).await.map_err(|error| {
+            if caps.temporary_urls
+                && (error.len() > 512
+                    || error.contains(['/', '\\', '?', '%', '='])
+                    || error.chars().any(char::is_control))
+            {
+                "Не удалось получить доступные варианты загрузки".to_owned()
+            } else {
+                error
+            }
+        })?;
+        sources.retain_mut(|source| {
+            let Some(url) = source.download.as_deref() else {
+                return false;
+            };
+            source.format.make_ascii_lowercase();
+            if !Self::supports(&source.format) || source.quality.contains("://") {
+                return false;
+            }
+            if caps.temporary_urls {
+                stream_url(url).is_ok()
+            } else {
+                public_url(url).is_ok()
+            }
+        });
+        if sources.is_empty() {
+            return Err("Нет разрешённого аудиофайла в поддерживаемом формате".into());
+        }
+        Ok(sources)
+    }
+}
+
+impl Job {
+    pub(super) async fn resolve(&mut self, ctx: &Context) -> Result<String, String> {
+        if let Some(url) = &self.spec.url {
+            return Ok(url.clone());
+        }
+        let track = &self.spec.track;
+        let provider = ctx.providers.get(&track.provider)?;
+        if !provider.capabilities().temporary_urls {
+            return Err("Провайдер не выдаёт временные ссылки".into());
+        }
+        let sources = Download::sources(provider, track.clone()).await?;
+        let auto = track.format.is_empty();
+        let selected = sources
+            .into_iter()
+            .find(|s| auto || (track.format == s.format && track.quality == s.quality))
+            .ok_or("Выбранный формат или качество больше недоступны")?;
+        if auto {
+            self.spec.track.format = selected.format;
+            self.spec.track.quality = selected.quality;
+            self.spec.validate()?;
+            self.save(ctx).await?;
+        }
+        selected.download.ok_or("Загрузка недоступна".into())
+    }
+}

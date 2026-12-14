@@ -1,0 +1,3 @@
+[submodule "vendor/rust-ui-kit"]
+	path = vendor/rust-ui-kit
+	url = https://github.com/Saviartache/rust-iced-ui.git

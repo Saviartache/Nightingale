@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <title>Nightingale</title>
+  <defs>
+    <linearGradient id="tail" x1=".94" y1=".17" x2=".19" y2=".97">
+      <stop stop-color="#71fffa"/>
+      <stop offset=".43" stop-color="#10bcff"/>
+      <stop offset=".84" stop-color="#1650ff"/>
+      <stop offset="1" stop-color="#3717da"/>
+    </linearGradient>
+    <linearGradient id="deep" x1=".18" y1=".72" x2=".79" y2=".1">
+      <stop stop-color="#3010c5"/>
+      <stop offset=".49" stop-color="#1235de"/>
+      <stop offset="1" stop-color="#001f82"/>
+    </linearGradient>
+    <linearGradient id="polar" x1=".03" y1=".1" x2=".86" y2=".94">
+      <stop stop-color="#92fff9"/>
+      <stop offset=".24" stop-color="#25dcff"/>
+      <stop offset=".62" stop-color="#008aff"/>
+      <stop offset="1" stop-color="#2540f2"/>
+    </linearGradient>
+    <linearGradient id="ice" x1=".7" y1=".27" x2=".12" y2=".9">
+      <stop stop-color="#cdfaff"/>
+      <stop offset=".53" stop-color="#7eeaff"/>
+      <stop offset="1" stop-color="#1aa8fa"/>
+    </linearGradient>
+    <linearGradient id="flipper" x1=".18" y1="0" x2=".89" y2=".94">
+      <stop stop-color="#69fffc"/>
+      <stop offset=".4" stop-color="#00b6ff"/>
+      <stop offset="1" stop-color="#3033f4"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#tail)" d="M11 202C15 179 28 148 45 119C73 73 66 40 56 13C101 37 121 88 100 132Z"/>
+  <path fill="url(#deep)" d="M11 202C35 187 47 161 59 122C77 64 108 23 162 23
+    C187 23 207 35 218 55L251 58L218 83C210 112 194 134 167 151
+    C134 172 76 189 11 202Z"/>
+  <path fill="url(#polar)" d="M11 202C35 187 47 161 59 122C77 64 108 23 162 23
+    C179 23 194 29 205 39C158 22 121 57 99 104C79 147 50 183 11 202Z"/>
+  <path fill="url(#ice)" d="M11 202C72 182 128 136 153 94C168 70 187 64 218 83
+    C207 129 163 162 96 183Q49 197 11 202Z"/>
+  <path fill="url(#flipper)" d="M148 103C148 158 130 207 61 244
+    C84 206 91 171 100 140C107 119 119 106 148 103Z"/>
+  <path fill="#045ac8" d="M218 55L251 58L203 72Z"/>
+  <circle cx="187" cy="52" r="6.2" fill="#fff"/>
+</svg>

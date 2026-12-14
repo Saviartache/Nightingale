@@ -1,0 +1,131 @@
+mod files;
+mod model;
+mod response;
+mod scheduler;
+mod source;
+mod transfer;
+
+#[cfg(test)]
+#[path = "../../tests/downloads/mod.rs"]
+mod tests;
+
+use iced::futures::{SinkExt, Stream, channel::mpsc::Sender};
+use reqwest::Client;
+use std::sync::Arc;
+use tokio::sync::mpsc;
+
+use crate::content_blocker::ContentBlocker;
+use crate::core::ProviderRegistry;
+use crate::database::Database;
+use crate::storage::Storage;
+
+use model::Job;
+pub use model::{Download, DownloadEvent, Progress, Status};
+
+const CAPACITY: usize = 512;
+
+#[derive(Clone, Debug)]
+pub struct DownloadManager(mpsc::Sender<Command>);
+
+#[derive(Debug)]
+enum Command {
+    Add(Vec<Download>),
+    Limit(usize),
+    Pause(String),
+    Resume(String),
+    Cancel(String),
+    Shutdown,
+}
+
+#[derive(Clone)]
+struct Context {
+    storage: Storage,
+    db: Database,
+    client: Client,
+    blocker: ContentBlocker,
+    providers: Arc<ProviderRegistry>,
+    events: Sender<DownloadEvent>,
+}
+
+impl Context {
+    async fn emit(&mut self, event: DownloadEvent) -> Result<(), String> {
+        self.events.send(event).await.map_err(|e| e.to_string())
+    }
+
+    async fn progress(&mut self, job: &Job, status: Status) -> Result<(), String> {
+        let downloaded = files::part_size(&job.part(&self.storage)?).await?;
+        self.emit(DownloadEvent::Progress(job.progress(status, downloaded)))
+            .await
+    }
+}
+
+impl DownloadManager {
+    pub fn new(
+        storage: Storage,
+        db: Database,
+        client: Client,
+        blocker: ContentBlocker,
+        concurrency: usize,
+        providers: ProviderRegistry,
+    ) -> (Self, impl Stream<Item = DownloadEvent> + Send + 'static) {
+        let (sender, commands) = mpsc::channel(16);
+        let stream = iced::stream::channel(32, async move |events| {
+            let mut context = Context {
+                storage,
+                db,
+                client,
+                blocker,
+                providers: Arc::new(providers),
+                events,
+            };
+            let result = scheduler::run(&mut context, commands, concurrency.clamp(1, 8)).await;
+            if let Err(error) = result
+                && context.emit(DownloadEvent::Error(error)).await.is_err()
+            {
+                return;
+            }
+            let _ = context.emit(DownloadEvent::Stopped).await;
+        });
+        (Self(sender), stream)
+    }
+
+    pub fn enqueue(&self, downloads: Vec<Download>) -> Result<(), String> {
+        if downloads.is_empty() || downloads.len() > CAPACITY {
+            return Err(format!("Выберите от 1 до {CAPACITY} треков"));
+        }
+        self.send(Command::Add(downloads))
+    }
+
+    pub fn set_limit(&self, limit: usize) -> Result<(), String> {
+        if !(1..=8).contains(&limit) {
+            return Err("Одновременно можно загружать от 1 до 8 треков".into());
+        }
+        self.send(Command::Limit(limit))
+    }
+
+    pub fn pause(&self, id: String) -> Result<(), String> {
+        self.send(Command::Pause(id))
+    }
+
+    pub fn resume(&self, id: String) -> Result<(), String> {
+        self.send(Command::Resume(id))
+    }
+
+    pub fn cancel(&self, id: String) -> Result<(), String> {
+        self.send(Command::Cancel(id))
+    }
+
+    pub fn shutdown(&self) -> Result<(), String> {
+        self.send(Command::Shutdown)
+    }
+
+    fn send(&self, command: Command) -> Result<(), String> {
+        self.0.try_send(command).map_err(|error| {
+            match error {
+                mpsc::error::TrySendError::Full(_) => "Очередь команд занята",
+                mpsc::error::TrySendError::Closed(_) => "Менеджер загрузок остановлен",
+            }
+            .into()
+        })
+    }
+}
