@@ -7,6 +7,9 @@ use crate::storage::Storage;
 
 use super::recovery::setup;
 
+#[path = "segments.rs"]
+mod segments;
+
 struct Expiring(AtomicUsize);
 
 fn temporary_url(revision: usize) -> String {
@@ -162,8 +165,8 @@ async fn resume_rechecks_permissions_keeps_quality_and_never_stores_the_temporar
         .register(Expiring(AtomicUsize::new(0)))
         .unwrap();
     let mut job = Job::new(Download::temporary(track()).unwrap());
-    let url = job.resolve(&ctx).await.unwrap();
-    assert_eq!(url, temporary_url(0));
+    let source = job.resolve(&ctx).await.unwrap();
+    assert_eq!(source, (temporary_url(0), None));
     assert!(Download::new(track(), "https://rr1.googlevideo.com/videoplayback?x=0").is_err());
     let records = ctx.db.downloads().await.unwrap();
     assert_eq!(records.len(), 1);
@@ -172,7 +175,10 @@ async fn resume_rechecks_permissions_keeps_quality_and_never_stores_the_temporar
     let mut restored: Job = serde_json::from_str(&records[0]).unwrap();
     assert_eq!(restored.spec.track.quality, "256");
     assert_eq!(restored.spec.track.format, "m4a");
-    assert_eq!(restored.resolve(&ctx).await.unwrap(), temporary_url(1));
+    assert_eq!(
+        restored.resolve(&ctx).await.unwrap(),
+        (temporary_url(1), None)
+    );
     assert!(restored.resolve(&ctx).await.is_err());
     assert_eq!(restored.spec.track.quality, "256");
 }

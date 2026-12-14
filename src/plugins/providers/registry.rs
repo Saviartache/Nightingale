@@ -149,7 +149,12 @@ impl ProviderRegistry {
             return Err("Провайдер не поддерживает воспроизведение".into());
         }
         let source = provider.play(track).await?;
-        if matches!(source, PlaybackSource::Direct(id, _) if id != provider.id()) {
+        let owner = match &source {
+            PlaybackSource::Direct(id, _) => *id,
+            PlaybackSource::Segments(stream) => stream.0.provider(),
+            PlaybackSource::Local(_) => provider.id(),
+        };
+        if owner != provider.id() {
             return Err("Провайдер вернул поток другого сервиса".into());
         }
         Ok(source)

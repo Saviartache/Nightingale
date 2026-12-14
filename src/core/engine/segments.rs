@@ -1,0 +1,126 @@
+use super::{http::Remote, worker::Interrupt};
+use crate::core::{Chunk, Segments};
+use std::io::{self, Read, Seek, SeekFrom};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use std::time::Duration;
+
+#[cfg(test)]
+#[path = "../../../tests/core/engine/segments.rs"]
+mod tests;
+
+async fn fetch(
+    source: &Segments,
+    length: u64,
+    position: u64,
+    timeout: Duration,
+) -> Result<(Chunk, usize), String> {
+    let chunk = tokio::time::timeout(timeout, source.read(position))
+        .await
+        .map_err(|_| "Истекло время ожидания аудиоданных")??;
+    let start = chunk
+        .index(position, length)
+        .ok_or("Неверные границы фрагмента аудиозаписи")?;
+    Ok((chunk, start))
+}
+
+pub(super) async fn prefetch(remote: &Remote, source: &Segments) -> Result<(), String> {
+    remote.checked(source.0.provider(), source.0.url()).await?;
+    let length = source.0.size();
+    if length != 0 {
+        fetch(source, length, 0, Duration::from_secs(12)).await?;
+    }
+    Ok(())
+}
+
+pub(super) struct Reader {
+    source: Segments,
+    interrupt: Interrupt,
+    failed: Arc<AtomicBool>,
+    length: u64,
+    position: u64,
+    last: Option<Chunk>,
+}
+
+impl Reader {
+    pub fn open(
+        remote: &Remote,
+        mut interrupt: Interrupt,
+        source: &Segments,
+        failed: Arc<AtomicBool>,
+    ) -> Result<Self, String> {
+        interrupt.wait(remote.checked(source.0.provider(), source.0.url()))??;
+        Ok(Self {
+            source: source.clone(),
+            interrupt,
+            failed,
+            length: source.0.size(),
+            position: 0,
+            last: None,
+        })
+    }
+
+    pub fn byte_len(&self) -> u64 {
+        self.length
+    }
+
+    // Surface network errors before the decoder maps them to an unknown format.
+    pub fn prime(&mut self) -> Result<(), String> {
+        let request = fetch(&self.source, self.length, 0, Duration::from_secs(30));
+        self.last = Some(self.interrupt.wait(request)??.0);
+        Ok(())
+    }
+}
+
+impl Read for Reader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() || self.position == self.length {
+            return Ok(0);
+        }
+        let cached = self
+            .last
+            .as_ref()
+            .and_then(|chunk| chunk.index(self.position, self.length));
+        let start = match cached {
+            Some(start) => start,
+            None => {
+                let request = fetch(
+                    &self.source,
+                    self.length,
+                    self.position,
+                    Duration::from_secs(30),
+                );
+                let (next, start) = self
+                    .interrupt
+                    .wait(request)
+                    .flatten()
+                    .inspect_err(|_| self.failed.store(true, Ordering::Relaxed))
+                    .map_err(io::Error::other)?;
+                self.last = Some(next);
+                start
+            }
+        };
+        let chunk = self.last.as_ref().ok_or(io::ErrorKind::InvalidData)?;
+        let bytes = &chunk.data[start..];
+        let count = buf.len().min(bytes.len());
+        buf[..count].copy_from_slice(&bytes[..count]);
+        self.position += count as u64;
+        Ok(count)
+    }
+}
+
+impl Seek for Reader {
+    fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
+        let position = match from {
+            SeekFrom::Start(n) => Some(n),
+            SeekFrom::Current(n) => self.position.checked_add_signed(n),
+            SeekFrom::End(n) => self.length.checked_add_signed(n),
+        }
+        .filter(|&n| n <= self.length)
+        .ok_or(io::ErrorKind::InvalidInput)?;
+        self.position = position;
+        Ok(position)
+    }
+}

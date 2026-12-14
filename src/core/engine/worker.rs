@@ -3,6 +3,7 @@ use super::{
     http::Remote,
     native::Request,
     output::{Device, Output},
+    segments,
 };
 use futures::{SinkExt, channel::mpsc};
 use rodio::{Decoder, Source};
@@ -176,6 +177,12 @@ impl Worker {
                 let length = file.metadata().map_err(|e| e.to_string())?.len();
                 (Box::new(BufReader::new(file)), Some(length))
             }
+            PlaybackSource::Segments(source) => {
+                let mut reader = segments::Reader::open(&self.remote, interrupt, source, failed)?;
+                reader.prime()?;
+                let length = reader.byte_len();
+                (Box::new(reader), Some(length))
+            }
             PlaybackSource::Direct(provider, url) => {
                 let mut reader = self.remote.open(interrupt, provider, url, failed)?;
                 // Short clips fit in a bounded buffer. Avoid probing their tail over HTTP.
@@ -194,6 +201,10 @@ impl Worker {
         let mut builder = Decoder::builder().with_data(reader);
         if let Some(bytes) = len {
             builder = builder.with_byte_len(bytes);
+        }
+        // Symphonia otherwise scans every MP4 fragment before decoding the first sample.
+        if matches!(source, PlaybackSource::Segments(_)) {
+            builder = builder.with_seekable(false);
         }
         builder
             .build()

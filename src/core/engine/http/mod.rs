@@ -57,7 +57,7 @@ impl Remote {
         }
     }
 
-    async fn checked(&self, provider: &'static str, raw: &str) -> Result<Slot, String> {
+    pub(super) async fn checked(&self, provider: &'static str, raw: &str) -> Result<Url, String> {
         let url = stream_url(raw)?;
         if self.filters.enabled(provider) {
             if self.filters.refresh().await.is_err() {
@@ -70,7 +70,7 @@ impl Remote {
                 return Err("Поток заблокирован правилами фильтрации".into());
             }
         }
-        Ok(self.cache.slot(provider, url))
+        Ok(url)
     }
 
     pub fn open(
@@ -80,7 +80,8 @@ impl Remote {
         raw: &str,
         failed: Arc<AtomicBool>,
     ) -> Result<HttpReader, String> {
-        let slot = interrupt.wait(self.checked(provider, raw))??;
+        let url = interrupt.wait(self.checked(provider, raw))??;
+        let slot = self.cache.slot(provider, url);
         self.reader(interrupt, slot, failed)
     }
 
@@ -120,7 +121,8 @@ impl Remote {
     }
 
     pub async fn prefetch(&self, provider: &'static str, raw: &str) -> Result<(), String> {
-        let slot = self.checked(provider, raw).await?;
+        let url = self.checked(provider, raw).await?;
+        let slot = self.cache.slot(provider, url);
         tokio::time::timeout(Duration::from_secs(12), self.warm(slot))
             .await
             .map_err(|_| "Истекло время предзагрузки")?

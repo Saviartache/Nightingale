@@ -29,7 +29,7 @@ pub(super) async fn run(ctx: &mut Context, job: &mut Job, mut stop: Control) -> 
 }
 
 async fn open(ctx: &mut Context, job: &mut Job) -> Result<Source, String> {
-    let url = job.resolve(ctx).await?;
+    let (url, segments) = job.resolve(ctx).await?;
     let provider = &job.spec.track.provider;
     if ctx.filters.enabled(provider) {
         if let Err(error) = ctx.filters.refresh().await {
@@ -40,7 +40,10 @@ async fn open(ctx: &mut Context, job: &mut Job) -> Result<Source, String> {
         }
     }
     let size = files::part_size(&job.part(&ctx.storage)?).await?;
-    response::open(&ctx.client, job, size, &url).await
+    match segments {
+        Some(segments) => Source::segments(segments),
+        None => response::open(&ctx.client, job, size, &url).await,
+    }
 }
 
 async fn download(
@@ -75,14 +78,15 @@ async fn download(
                 writer.flush().await.map_err(|e| e.to_string())?;
                 return Ok(false);
             }
-            data = source.response.chunk() => data.map_err(|_| "Ошибка чтения аудиопотока")?,
+            data = source.chunk(size) => data?,
         };
         let Some(chunk) = chunk else { break };
+        let chunk = chunk.as_ref();
         size += chunk.len() as u64;
         if size > source.total.unwrap_or(MAX_BYTES) {
             return Err("Превышен допустимый размер файла".into());
         }
-        writer.write_all(&chunk).await.map_err(|e| e.to_string())?;
+        writer.write_all(chunk).await.map_err(|e| e.to_string())?;
         let elapsed = interval.elapsed();
         if elapsed >= Duration::from_millis(250) {
             let speed = ((size - previous) as f64 / elapsed.as_secs_f64()) as u64;

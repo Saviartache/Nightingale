@@ -1,6 +1,7 @@
 mod http;
 mod native;
 mod output;
+mod segments;
 mod worker;
 
 #[cfg(test)]

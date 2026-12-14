@@ -1,11 +1,12 @@
-use futures::{StreamExt, stream::BoxStream};
-use nightingale::core::PlaybackSource;
+use futures::{StreamExt, future::BoxFuture, stream::BoxStream};
 use nightingale::core::engine::{Control, NativePlaybackEngine, PlaybackEngine, PlaybackEvent};
+use nightingale::core::{Chunk, PlaybackSource, SegmentSource, Segments};
 use nightingale::database::Database;
 use nightingale::library;
 use nightingale::network::Filters;
 use nightingale::storage::Storage;
 use std::error::Error;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
 
@@ -26,6 +27,52 @@ fn silent_wav() -> Vec<u8> {
     wav
 }
 
+// Odd boundaries split some PCM samples across chunks.
+const CHUNK_BYTES: usize = 4093;
+
+struct SegmentedWav {
+    size: u64,
+    chunks: Vec<Chunk>,
+}
+
+impl SegmentedWav {
+    fn new(wav: &[u8]) -> Self {
+        let chunks = wav
+            .chunks(CHUNK_BYTES)
+            .enumerate()
+            .map(|(index, bytes)| Chunk {
+                offset: (index * CHUNK_BYTES) as u64,
+                data: bytes.into(),
+            })
+            .collect();
+        Self {
+            size: wav.len() as u64,
+            chunks,
+        }
+    }
+}
+
+impl SegmentSource for SegmentedWav {
+    fn provider(&self) -> &'static str {
+        "memory"
+    }
+
+    fn url(&self) -> &str {
+        "https://media.example.org/silence.wav"
+    }
+
+    fn size(&self) -> u64 {
+        self.size
+    }
+
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+        Box::pin(async move {
+            assert!(position < self.size);
+            Ok(self.chunks[position as usize / CHUNK_BYTES].clone())
+        })
+    }
+}
+
 async fn expect(events: &mut Events, expected: &[PlaybackEvent]) -> Result<(), Box<dyn Error>> {
     for event in expected {
         let next = timeout(Duration::from_secs(8), events.next()).await?;
@@ -44,13 +91,30 @@ async fn stationary(events: &mut Events) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+async fn pause_and_seek(
+    player: &NativePlaybackEngine,
+    events: &mut Events,
+    source: PlaybackSource,
+) -> Result<(), Box<dyn Error>> {
+    use PlaybackEvent::{Position, Started};
+    player.play(source, 0, 0.0)?;
+    expect(events, &[Started(2_000), Position(0), Position(250)]).await?;
+    player.control(Control::Pause)?;
+    player.control(Control::Seek(1_000))?;
+    expect(events, &[Started(2_000), Position(1_000)]).await?;
+    stationary(events).await?;
+    player.control(Control::Resume)?;
+    expect(events, &[Position(1_250)]).await
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn Error>> {
     use PlaybackEvent::{Ended, Position, Started};
     let temp = tempfile::tempdir()?;
     let storage = Storage::at(temp.path().join("store"))?;
     let file = temp.path().join("silence.wav");
-    std::fs::write(&file, silent_wav())?;
+    let wav = silent_wav();
+    std::fs::write(&file, &wav)?;
     let track = library::import(&storage, &Database::open(&storage)?, file).await?;
     assert_eq!(track.duration_ms, 2_000);
     let source = PlaybackSource::Local(track.local_path.ok_or("Missing imported WAV")?);
@@ -61,14 +125,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let (player, events) = NativePlaybackEngine::new(storage, client, Filters::default())?;
     let mut events = events.boxed();
 
-    player.play(source.clone(), 0, 0.0)?;
-    expect(&mut events, &[Started(2_000), Position(0), Position(250)]).await?;
-    player.control(Control::Pause)?;
-    player.control(Control::Seek(1_000))?;
-    expect(&mut events, &[Started(2_000), Position(1_000)]).await?;
-    stationary(&mut events).await?;
-    player.control(Control::Resume)?;
-    expect(&mut events, &[Position(1_250)]).await?;
+    pause_and_seek(&player, &mut events, source.clone()).await?;
     player.control(Control::Stop)?;
     stationary(&mut events).await?;
 
@@ -80,6 +137,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         )
         .await?;
     }
+
+    let segmented = PlaybackSource::Segments(Segments(Arc::new(SegmentedWav::new(&wav))));
+    player.prefetch(segmented.clone()).await?;
+    pause_and_seek(&player, &mut events, segmented).await?;
+    expect(&mut events, &[Position(1_500), Position(1_750), Ended]).await?;
+    println!("Segmented WAV playback, pause, seek, resume and end verified");
+
     drop(player);
     assert!(
         timeout(Duration::from_secs(2), events.next())

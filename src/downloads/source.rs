@@ -1,4 +1,4 @@
-use crate::core::{Track, supports_format};
+use crate::core::{PlaybackSource, Segments, Track, supports_format};
 use crate::network::{public_url, stream_url};
 use crate::plugins::providers::{AudioSource, MusicProvider};
 
@@ -28,6 +28,11 @@ impl Download {
             let Some(url) = source.download.as_deref() else {
                 return false;
             };
+            if let PlaybackSource::Segments(segments) = &source.playback
+                && (segments.0.provider() != provider.id() || segments.0.url() != url)
+            {
+                return false;
+            }
             source.format.make_ascii_lowercase();
             if !supports_format(&source.format) || source.quality.contains("://") {
                 return false;
@@ -46,12 +51,15 @@ impl Download {
 }
 
 impl Job {
-    pub(super) async fn resolve(&mut self, ctx: &Context) -> Result<String, String> {
+    pub(super) async fn resolve(
+        &mut self,
+        ctx: &Context,
+    ) -> Result<(String, Option<Segments>), String> {
         if ctx.providers.is_disabled(&self.spec.track.provider) {
             return Err("Провайдер отключён в настройках".into());
         }
         if let Some(url) = &self.spec.url {
-            return Ok(url.clone());
+            return Ok((url.clone(), None));
         }
         let track = &self.spec.track;
         let provider = ctx.providers.get(&track.provider)?;
@@ -70,6 +78,11 @@ impl Job {
             self.spec.validate()?;
             self.save(ctx).await?;
         }
-        selected.download.ok_or("Загрузка недоступна".into())
+        let url = selected.download.ok_or("Загрузка недоступна")?;
+        let segments = match selected.playback {
+            PlaybackSource::Segments(source) => Some(source),
+            _ => None,
+        };
+        Ok((url, segments))
     }
 }

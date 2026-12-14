@@ -1,17 +1,76 @@
 use reqwest::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_RANGE, ETAG, IF_RANGE, RANGE};
 use reqwest::{Client, Response, StatusCode};
+use tokio::time::{Duration, timeout};
 
 use super::Job;
+use crate::core::{Chunk, Segments};
 use crate::network;
 
 pub(super) const MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const INVALID: &str = "Сервер вернул некорректный диапазон аудиофайла";
+const SIZE: &str = "Файл пуст или больше 2 ГиБ";
+const READ: &str = "Ошибка чтения аудиопотока";
 
 pub(super) struct Source {
-    pub response: Response,
+    body: Body,
     pub offset: u64,
     pub total: Option<u64>,
     pub etag: Option<String>,
+}
+
+enum Body {
+    Http(Response),
+    Segments(Segments),
+}
+
+enum Block<T> {
+    Http(T),
+    Segment(Chunk, usize),
+}
+
+impl<T: AsRef<[u8]>> AsRef<[u8]> for Block<T> {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Self::Http(bytes) => bytes.as_ref(),
+            Self::Segment(chunk, start) => &chunk.data[*start..],
+        }
+    }
+}
+
+impl Source {
+    pub(super) fn segments(segments: Segments) -> Result<Self, String> {
+        let size = segments.0.size();
+        if !(1..=MAX_BYTES).contains(&size) {
+            return Err(SIZE.into());
+        }
+        // A newly resolved stream has no strong validator for a saved prefix.
+        Ok(Self {
+            body: Body::Segments(segments),
+            offset: 0,
+            total: Some(size),
+            etag: None,
+        })
+    }
+
+    pub(super) async fn chunk(
+        &mut self,
+        position: u64,
+    ) -> Result<Option<impl AsRef<[u8]> + use<>>, String> {
+        match &mut self.body {
+            Body::Http(response) => Ok(response.chunk().await.map_err(|_| READ)?.map(Block::Http)),
+            Body::Segments(segments) => {
+                let total = self.total.ok_or(INVALID)?;
+                if position == total {
+                    return Ok(None);
+                }
+                let chunk = timeout(Duration::from_secs(30), segments.read(position))
+                    .await
+                    .map_err(|_| "Истекло время ожидания аудиоданных")??;
+                let start = chunk.index(position, total).ok_or(INVALID)?;
+                Ok(Some(Block::Segment(chunk, start)))
+            }
+        }
+    }
 }
 
 pub(super) async fn open(
@@ -50,10 +109,10 @@ pub(super) async fn open(
         status => return Err(format!("Не удалось получить аудио · HTTP {status}")),
     };
     if total.is_some_and(|n| n == 0 || n > MAX_BYTES) {
-        return Err("Файл пуст или больше 2 ГиБ".into());
+        return Err(SIZE.into());
     }
     Ok(Source {
-        response,
+        body: Body::Http(response),
         offset,
         total,
         etag: tag,

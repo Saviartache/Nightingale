@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 
 pub mod engine;
 pub mod queue;
+mod segments;
+
+pub use segments::{Chunk, SegmentSource, Segments};
 
 pub fn supports_format(format: &str) -> bool {
     matches!(format, "mp3" | "flac" | "wav" | "m4a" | "ogg" | "aiff")
@@ -27,6 +30,7 @@ pub struct Track {
 pub enum PlaybackSource {
     Local(String),
     Direct(&'static str, String),
+    Segments(Segments),
 }
 
 impl std::fmt::Debug for PlaybackSource {
@@ -34,6 +38,7 @@ impl std::fmt::Debug for PlaybackSource {
         match self {
             Self::Local(_) => f.write_str("Local"),
             Self::Direct(provider, _) => f.debug_tuple("Direct").field(provider).finish(),
+            Self::Segments(source) => source.fmt(f),
         }
     }
 }

@@ -1,5 +1,5 @@
 use super::{
-    Control, LocalMedia, PlaybackEngine, PlaybackEvent, PlaybackSource, http::Remote,
+    Control, LocalMedia, PlaybackEngine, PlaybackEvent, PlaybackSource, http::Remote, segments,
     worker::Worker,
 };
 use crate::network::Filters;
@@ -113,10 +113,11 @@ impl NativePlaybackEngine {
     ) -> impl Future<Output = Result<(), String>> + Send + 'static {
         let remote = self.remote.clone();
         async move {
-            if let PlaybackSource::Direct(provider, url) = source {
-                remote.prefetch(provider, &url).await?;
+            match source {
+                PlaybackSource::Local(_) => Ok(()),
+                PlaybackSource::Direct(provider, url) => remote.prefetch(provider, &url).await,
+                PlaybackSource::Segments(source) => segments::prefetch(&remote, &source).await,
             }
-            Ok(())
         }
     }
 
