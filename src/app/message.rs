@@ -3,7 +3,7 @@ use crate::core::{PlaybackSource, Track};
 use crate::downloads::DownloadEvent;
 use crate::engine::PlaybackEvent;
 use crate::platform::MediaKey;
-use iced::{widget::image::Handle, window};
+use iced::widget::image::Handle;
 use std::{path::PathBuf, sync::Arc};
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -94,7 +94,9 @@ pub enum Message {
     Close,
     Exit(Result<(), String>),
     Mini,
-    Window(window::Id),
+    Window(super::chrome::Action),
+    NextTheme,
+    ThemeSaved(uikit::ThemeType, bool),
     Navigate(Page),
     More,
     Find,

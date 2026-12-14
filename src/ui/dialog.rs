@@ -3,7 +3,7 @@ use super::*;
 use iced::widget::column;
 use uikit::widgets::Modal;
 
-pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog) -> View<'a> {
+pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> View<'a> {
     let action = Msg::Library;
     let modal = match dialog {
         Dialog::Playlist => form(
@@ -49,7 +49,7 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog) -> View<'a> {
         .tone(Tone::Caution)
         .action("Восстановить", action(Library::Restore)),
     };
-    modal.on_close(Msg::Dialog(None)).into()
+    modal.rounded(radius).on_close(Msg::Dialog(None)).into()
 }
 
 fn form<'a>(model: &'a Model, content: impl Into<View<'a>>) -> Modal<'a, Msg> {

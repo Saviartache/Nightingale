@@ -1,5 +1,5 @@
 use super::*;
-use crate::platform::{self, MediaKey};
+use crate::platform::MediaKey;
 use iced::keyboard::{Event, Key, key::Named};
 
 pub(super) fn shortcut(event: Event) -> Option<Message> {
@@ -23,6 +23,7 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
         }
         Key::Character("o") if modifiers.command() => Some(Message::Library(Library::Pick)),
         Key::Character("m") if modifiers.command() => Some(Message::Mini),
+        Key::Character("t") if modifiers.command() => Some(Message::NextTheme),
         _ => None,
     }
 }
@@ -44,7 +45,14 @@ impl App {
                 self.failure = None;
                 bootstrap::load()
             }
-            Message::Close if self.model.is_none() => iced::exit(),
+            Message::Window(action) => self.window.update(action),
+            Message::Mini if self.model.as_ref().is_some_and(|m| !m.saving.closing) => {
+                self.window.toggle_mini()
+            }
+            Message::NextTheme => self.appearance.next(),
+            Message::ThemeSaved(saved, ok) => self.theme_saved(saved, ok),
+            Message::Close if self.model.is_none() => self.appearance.exit(),
+            Message::Exit(Ok(())) => self.appearance.exit(),
             _ => match &mut self.model {
                 Some(model) => model.update(message),
                 None => Task::none(),
@@ -162,7 +170,6 @@ impl Model {
             M::Input(field, text) => self.input(field, text),
             M::Saved(result) => return self.saved(result),
             M::Close => return self.close(false),
-            M::Exit(Ok(())) => return iced::exit(),
             M::Exit(Err(error)) => {
                 self.saving.closing = false;
                 self.notify(Err(error));
@@ -225,44 +232,12 @@ impl Model {
                 }
                 Err(error) => self.notify(Err(error)),
             },
-            Message::Window(id) => {
-                self.window = Some(id);
-                return Task::batch([
-                    platform::window_handle(id).map(Message::Handle),
-                    window::set_min_size(id, Some(Size::new(900.0, 570.0))),
-                ]);
-            }
-            Message::Resize(size) if !self.mini && size.width >= 900.0 => {
-                self.full_size = size;
-                self.catalog.visible = (size.height / 60.0).ceil() as usize;
+            Message::Resize(size) => {
+                self.catalog.visible = ((size.height / 60.0).ceil() as usize).clamp(1, 96);
                 return self.load_art();
             }
-            Message::Mini => return self.toggle_mini(),
             _ => {}
         }
         Task::none()
-    }
-
-    fn toggle_mini(&mut self) -> Task<Message> {
-        let Some(id) = self.window else {
-            return Task::none();
-        };
-        self.mini = !self.mini;
-        let (min, size, level) = if self.mini {
-            (
-                Size::new(470.0, 138.0),
-                Size::new(540.0, 154.0),
-                window::Level::AlwaysOnTop,
-            )
-        } else {
-            (
-                Size::new(900.0, 570.0),
-                self.full_size,
-                window::Level::Normal,
-            )
-        };
-        window::set_min_size(id, Some(min))
-            .chain(window::resize(id, size))
-            .chain(window::set_level(id, level))
     }
 }

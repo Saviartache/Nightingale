@@ -57,11 +57,11 @@ fn item(progress: &Progress) -> View<'_> {
     if !matches!(progress.status, Status::Complete) {
         let control = match progress.status {
             Status::Paused | Status::Failed(_) => tool(
-                glyph::PLAY,
+                icons::PLAY,
                 "Продолжить",
                 Msg::Transfer(Transfer::Resume(id())),
             ),
-            _ => tool(glyph::PAUSE, "Пауза", Msg::Transfer(Transfer::Pause(id()))),
+            _ => tool(icons::PAUSE, "Пауза", Msg::Transfer(Transfer::Pause(id()))),
         };
         header = header.push(control).push(tool(
             glyph::CLOSE,

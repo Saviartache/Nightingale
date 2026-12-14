@@ -1,14 +1,32 @@
 mod config;
 mod media;
+pub(crate) mod theme;
 
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use tempfile::NamedTempFile;
 
 pub use config::Config;
 pub(crate) use media::{MAX_BYTES, file_hash, media_digest, stream_hash};
 
 pub const PROJECT_ID: &str = "k7m2x9a4";
+
+pub(crate) fn projects_dir() -> Result<PathBuf, String> {
+    let docs = dirs::document_dir().ok_or("Не удалось определить каталог документов")?;
+    Ok(docs.join("Saviartache's Projects"))
+}
+
+fn write_json(path: &Path, value: &impl serde::Serialize) -> io::Result<()> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::other("Нет каталога"))?;
+    let mut file = NamedTempFile::new_in(dir)?;
+    file.write_all(&serde_json::to_vec_pretty(value)?)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8] = b"0123456789abcdef";
@@ -39,8 +57,7 @@ pub struct Storage {
 
 impl Storage {
     pub fn open() -> Result<Self, String> {
-        let docs = dirs::document_dir().ok_or("Не удалось определить каталог документов")?;
-        Self::at(docs.join("Saviartache's Projects").join(PROJECT_ID))
+        Self::at(projects_dir()?.join(PROJECT_ID))
     }
 
     pub fn at(root: PathBuf) -> Result<Self, String> {

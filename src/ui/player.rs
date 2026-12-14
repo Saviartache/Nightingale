@@ -13,32 +13,29 @@ fn controls(model: &Model) -> View<'_> {
     let player = &model.player;
     let queue = &player.queue;
     let (symbol, label) = if player.playing {
-        (glyph::PAUSE, "Пауза")
+        (icons::PAUSE, "Пауза")
     } else {
-        (glyph::PLAY, "Воспроизвести")
+        (icons::PLAY, "Воспроизвести")
     };
     let play = Button::icon(symbol)
         .variant(ButtonVariant::Primary)
         .on_press_maybe(queue.current().map(|_| key(MediaKey::Toggle)));
     let (repeat, mode) = match queue.repeat {
-        Repeat::One => (
-            Button::secondary("1").width(Length::Fixed(uikit::control::CONTROL_HEIGHT)),
-            "Повтор трека",
-        ),
-        Repeat::All => (Button::icon('\u{f01e}'), "Повтор очереди"),
-        Repeat::Off => (Button::icon('\u{f01e}'), "Повтор выключен"),
+        Repeat::One => (icons::REPEAT_ONCE, "Повтор трека"),
+        Repeat::All => (icons::REPEAT, "Повтор очереди"),
+        Repeat::Off => (icons::REPEAT, "Повтор выключен"),
     };
-    let shuffle = Button::icon('\u{f074}')
+    let shuffle = Button::icon(icons::SHUFFLE)
         .variant(selected(queue.shuffle))
         .on_press(key(MediaKey::Shuffle(!queue.shuffle)));
-    let repeat = repeat
+    let repeat = Button::icon(repeat)
         .variant(selected(queue.repeat != Repeat::Off))
         .on_press(Msg::Player(Player::Repeat));
     row![
         hint(shuffle, "Перемешать"),
-        tool('\u{f048}', "Предыдущий", key(MediaKey::Previous)),
+        tool(icons::SKIP_PREVIOUS, "Предыдущий", key(MediaKey::Previous)),
         hint(play, label),
-        tool('\u{f051}', "Следующий", key(MediaKey::Next)),
+        tool(icons::SKIP_NEXT, "Следующий", key(MediaKey::Next)),
         hint(repeat, mode),
     ]
     .spacing(gap::XS)
@@ -90,7 +87,9 @@ fn timeline(model: &Model) -> View<'_> {
 
 fn volume(model: &Model) -> View<'_> {
     row![
-        icon('\u{f028}').size(22),
+        icon(icons::VOLUME_HIGH)
+            .size(font::ICON_SIZE)
+            .line_height(text::LineHeight::Relative(1.0)),
         Slider::new(0.0..=1.0, model.config.volume, |v| key(MediaKey::Volume(v)))
             .step(0.01)
             .w(94.0),
@@ -122,8 +121,12 @@ pub(super) fn bar(model: &Model) -> View<'_> {
     }
     let actions = actions
         .push(volume(model))
-        .push(tool(glyph::LIST_UL, "Очередь", Msg::Navigate(Page::Queue)))
-        .push(tool('\u{f066}', "Мини-плеер", Msg::Mini));
+        .push(tool(
+            icons::PLAYLIST_PLAY,
+            "Очередь",
+            Msg::Navigate(Page::Queue),
+        ))
+        .push(tool(icons::ARROW_COLLAPSE, "Мини-плеер", Msg::Mini));
     Card::new(
         column![
             row![
@@ -142,7 +145,7 @@ pub(super) fn bar(model: &Model) -> View<'_> {
 }
 
 pub(super) fn mini(model: &Model) -> View<'_> {
-    let expand = tool('\u{f065}', "Полное окно", Msg::Mini);
+    let expand = tool(icons::ARROW_EXPAND, "Полное окно", Msg::Mini);
     container(
         column![
             row![now(model), expand].align_y(Center),

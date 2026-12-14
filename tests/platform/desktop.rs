@@ -1,6 +1,15 @@
 use super::*;
 
 #[test]
+fn custom_frame_owns_decorations_and_close_requests() {
+    let settings = window_settings().unwrap();
+    assert!(!settings.decorations);
+    assert!(settings.transparent);
+    assert!(!settings.exit_on_close_request);
+    assert!(settings.resizable);
+}
+
+#[test]
 fn embedded_icon_is_square_and_visible() {
     let pixels = icon_pixels().unwrap();
     assert_eq!(pixels.width(), pixels.height());

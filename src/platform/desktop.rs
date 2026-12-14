@@ -1,4 +1,10 @@
-use iced::window;
+use iced::{Size, window};
+use uikit::window::{HEADER_HEIGHT, frame};
+
+pub(crate) const DEFAULT_SIZE: Size = Size::new(1150.0, 770.0 + HEADER_HEIGHT);
+pub(crate) const MIN_SIZE: Size = Size::new(900.0, 570.0 + HEADER_HEIGHT);
+pub(crate) const MINI_SIZE: Size = Size::new(540.0, 154.0 + HEADER_HEIGHT);
+pub(crate) const MINI_MIN_SIZE: Size = Size::new(470.0, 144.0 + HEADER_HEIGHT);
 
 #[cfg(test)]
 #[path = "../../tests/platform/desktop.rs"]
@@ -22,11 +28,18 @@ pub(crate) fn window_settings() -> Result<window::Settings, iced::Error> {
     };
     Ok(window::Settings {
         icon,
+        size: frame::outer(DEFAULT_SIZE),
+        min_size: Some(frame::outer(MIN_SIZE)),
+        decorations: false,
+        transparent: true,
+        exit_on_close_request: false,
         #[cfg(target_os = "linux")]
         platform_specific: window::settings::PlatformSpecific {
             application_id: env!("CARGO_PKG_NAME").to_owned(),
-            ..Default::default()
+            ..frame::platform()
         },
+        #[cfg(not(target_os = "linux"))]
+        platform_specific: frame::platform(),
         ..Default::default()
     })
 }

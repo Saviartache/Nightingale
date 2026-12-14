@@ -121,9 +121,6 @@ impl Bootstrap {
             saving: Saving::default(),
             dialog: None,
             notice: None,
-            window: None,
-            full_size: Size::new(1150.0, 770.0),
-            mini: false,
             playlist_name: String::new(),
             link: String::new(),
             importing: 0,
@@ -132,7 +129,9 @@ impl Bootstrap {
             model.navigate(Page::Home),
             Task::run(audio, Message::Audio),
             Task::run(events, |event| Message::Download(Box::new(event))),
-            window::oldest().and_then(|id| Task::done(Message::Window(id))),
+            window::oldest()
+                .and_then(crate::platform::window_handle)
+                .map(Message::Handle),
         ]);
         Ok((model, tasks))
     }

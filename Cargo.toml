@@ -22,7 +22,7 @@ desktop-test = []
 
 [dependencies]
 iced = { version = "=0.14.0", default-features = false, features = ["wgpu", "crisp", "tokio", "x11", "wayland", "image-without-codecs"] }
-uikit = { package = "rust-ui-kit", path = "vendor/rust-ui-kit", default-features = false, features = ["nerd-font", "image-without-codecs"] }
+uikit = { package = "rust-ui-kit", path = "vendor/rust-ui-kit", default-features = false, features = ["nerd-font", "image-without-codecs", "serde"] }
 rusqlite = { version = "=0.44.0", features = ["bundled", "backup"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 tokio = { version = "1.54.2", features = ["rt", "sync", "time", "macros", "fs", "io-util", "net"] }

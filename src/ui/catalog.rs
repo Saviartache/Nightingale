@@ -115,9 +115,13 @@ fn empty(page: &Page) -> View<'_> {
             "Перетащите музыку в окно или выберите файлы на устройстве.",
         ),
     };
-    let mut body = column![icon(NOTE).size(64), heading(label), muted(detail)]
-        .align_x(Center)
-        .spacing(gap::MD);
+    let mut body = column![
+        icon(icons::MUSIC_NOTE).size(64),
+        heading(label),
+        muted(detail)
+    ]
+    .align_x(Center)
+    .spacing(gap::MD);
     if matches!(page, Page::Home | Page::Library) {
         body = body.push(
             row![
@@ -177,7 +181,7 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         &track.format
     };
     let mut line = row![
-        Button::icon(glyph::PLAY)
+        Button::icon(icons::PLAY)
             .variant(selected(current))
             .on_press(play),
         cover(model, Some(track), 40.0),
@@ -188,7 +192,7 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
             .size(size::LEAD)
             .width(54)
             .align_x(Center),
-        Button::icon(glyph::STAR)
+        Button::icon(icons::STAR)
             .variant(selected(track.favorite))
             .on_press(Msg::Library(Library::Favorite(index))),
     ];

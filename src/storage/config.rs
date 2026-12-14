@@ -1,8 +1,7 @@
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::Read;
 
 use serde::{Deserialize, Serialize};
-use tempfile::NamedTempFile;
 
 use super::Storage;
 
@@ -58,12 +57,6 @@ impl Storage {
     pub fn save_config(&self, config: &Config) -> Result<(), String> {
         config.validate()?;
         let path = self.resolve("config.json")?;
-        let mut file = NamedTempFile::new_in(&self.root).map_err(|e| e.to_string())?;
-        let bytes = serde_json::to_vec_pretty(config).map_err(|e| e.to_string())?;
-        file.write_all(&bytes)
-            .and_then(|_| file.as_file().sync_all())
-            .map_err(|e| e.to_string())?;
-        file.persist(path).map_err(|e| e.error.to_string())?;
-        Ok(())
+        super::write_json(&path, config).map_err(|e| e.to_string())
     }
 }

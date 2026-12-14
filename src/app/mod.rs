@@ -1,6 +1,8 @@
+mod appearance;
 mod artwork;
 mod bootstrap;
 mod catalog;
+mod chrome;
 #[cfg(feature = "desktop-test")]
 #[path = "../../tests/app/desktop.rs"]
 pub mod desktop;
@@ -22,9 +24,10 @@ use crate::engine::NativePlaybackEngine;
 use crate::platform::MediaSession;
 use crate::player::Queue;
 use crate::storage::{Config, Storage};
-use iced::{Element, Size, Subscription, Task, keyboard, window};
+use iced::{Element, Subscription, Task, keyboard, window};
 use std::collections::BTreeMap;
 
+use appearance::Appearance;
 use artwork::Artwork;
 use bootstrap::Bootstrap;
 pub(crate) use message::*;
@@ -33,20 +36,18 @@ use persistence::Saving;
 pub fn run() -> iced::Result {
     iced::application(App::new, App::update, App::view)
         .title("Nightingale")
-        .window(window::Settings {
-            size: Size::new(1150.0, 770.0),
-            min_size: Some(Size::new(470.0, 138.0)),
-            exit_on_close_request: false,
-            ..crate::platform::desktop::window_settings()?
-        })
+        .window(crate::platform::desktop::window_settings()?)
         .font(uikit::font::NERD_FONT_BYTES)
-        .theme(|app: &App| app.theme.clone())
+        .default_font(uikit::font::NERD_FONT)
+        .theme(|app: &App| app.appearance.palette.clone())
+        .style(|_, theme| ui::root_style(theme))
         .subscription(App::subscription)
         .run()
 }
 
 struct App {
-    theme: iced::Theme,
+    appearance: Appearance,
+    window: chrome::Window,
     model: Option<Box<Model>>,
     failure: Option<String>,
 }
@@ -95,9 +96,6 @@ pub(crate) struct Model {
     saving: Saving,
     dialog: Option<Dialog>,
     notice: Option<(bool, String)>,
-    window: Option<window::Id>,
-    full_size: Size,
-    mini: bool,
     playlist_name: String,
     link: String,
     importing: usize,
@@ -106,7 +104,8 @@ pub(crate) struct Model {
 impl App {
     fn new() -> (Self, Task<Message>) {
         let app = Self {
-            theme: uikit::ThemeType::Dark.to_iced_theme(),
+            appearance: Appearance::load(crate::storage::projects_dir().ok()),
+            window: chrome::Window::default(),
             model: None,
             failure: None,
         };
@@ -115,22 +114,17 @@ impl App {
 
     fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
-            window::close_requests().map(|_| Message::Close),
-            window::resize_events().map(|(_, size)| Message::Resize(size)),
-            window::events().filter_map(|(_, event)| match event {
-                window::Event::FileDropped(path) => {
-                    Some(Message::Library(Library::Import(vec![path])))
-                }
-                _ => None,
-            }),
+            iced::event::listen_with(chrome::event),
+            self.window.motion(),
             keyboard::listen().filter_map(update::shortcut),
         ])
     }
 
     fn view(&self) -> Element<'_, Message> {
-        match &self.model {
-            Some(model) => ui::view(model),
+        let body = match &self.model {
+            Some(model) => ui::view(model, &self.window),
             None => ui::startup(self.failure.as_deref()),
-        }
+        };
+        ui::frame(&self.window, body)
     }
 }

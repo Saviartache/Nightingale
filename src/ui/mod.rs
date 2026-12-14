@@ -1,13 +1,16 @@
 mod catalog;
 mod dialog;
 mod downloads;
+mod frame;
+mod icons;
 mod player;
 mod settings;
 mod sidebar;
 
 use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, Transfer};
+pub(super) use frame::{frame, root_style};
 use iced::widget::{Column, Row, Space, column, container, row, scrollable, text, tooltip};
-use iced::{Center, Element, Fill, Length};
+use iced::{Center, Element, Fill};
 use uikit::badge::Tone;
 use uikit::font::{self, glyph, icon};
 use uikit::layout::gap;
@@ -16,7 +19,6 @@ use uikit::tokens::{ink, radius, type_scale as size};
 use uikit::widgets::{Badge, Button, ButtonVariant, Card, TextInput};
 
 type View<'a> = Element<'a, Msg>;
-const NOTE: char = '\u{f001}';
 
 pub(super) fn startup(error: Option<&str>) -> View<'_> {
     let panel = match error {
@@ -32,17 +34,17 @@ pub(super) fn startup(error: Option<&str>) -> View<'_> {
         .into()
 }
 
-pub(super) fn view(model: &Model) -> View<'_> {
+pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View<'a> {
     if model.saving.closing {
         return container(heading("Сохраняем изменения…"))
             .center(Fill)
             .into();
     }
-    if model.mini {
+    if window.mini {
         return player::mini(model);
     }
     if let Some(dialog) = &model.dialog {
-        return dialog::show(model, dialog);
+        return dialog::show(model, dialog, frame::corner(window));
     }
     let content = match &model.catalog.page {
         Page::Settings => settings::view(model),
@@ -158,7 +160,7 @@ fn cover(model: &Model, track: Option<&Track>, side: f32) -> View<'static> {
             .border_radius(radius::CONTROL)
             .into()
     } else {
-        container(icon(NOTE).size(side * 0.75))
+        container(icon(icons::MUSIC_NOTE).size(side * 0.75))
             .style(uikit::container::card)
             .center(side)
             .into()

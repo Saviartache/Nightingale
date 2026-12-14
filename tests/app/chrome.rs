@@ -1,0 +1,58 @@
+use super::*;
+
+fn opened() -> Window {
+    let mut window = Window::default();
+    let _ = window.update(Action::Open(
+        window::Id::unique(),
+        frame::outer(DEFAULT_SIZE),
+    ));
+    window
+}
+
+#[test]
+fn mini_preserves_the_last_restored_size_and_maximized_state() {
+    let mut window = opened();
+    let restored = frame::outer(Size::new(998.0, 692.0));
+    let _ = window.update(Action::Resized(restored));
+    let _ = window.update(Action::Maximized(restored, false));
+    let _ = window.update(Action::Maximize);
+    let fullscreen = Size::new(1920.0, 1080.0);
+    let _ = window.update(Action::Resized(fullscreen));
+    let _ = window.update(Action::Maximized(fullscreen, true));
+
+    let _ = window.toggle_mini();
+    assert!(window.mini);
+    assert!(!window.maximized());
+    assert_eq!(window.chrome.min_size, frame::outer(MINI_MIN_SIZE));
+    let _ = window.update(Action::Resized(frame::outer(MINI_SIZE)));
+    let _ = window.update(Action::Maximized(fullscreen, true));
+    let _ = window.update(Action::Maximize);
+    assert!(!window.maximized());
+
+    let _ = window.toggle_mini();
+    assert!(!window.mini);
+    assert!(window.maximized());
+    assert_eq!(window.chrome.min_size, frame::outer(MIN_SIZE));
+    assert_eq!(window.full_size, restored);
+}
+
+#[test]
+fn clicks_do_not_drag_and_release_disarms_the_header() {
+    let mut window = opened();
+    let _ = window.update(Action::Cursor(Point::new(120.0, frame::INSET + 10.0)));
+    assert_eq!(window.update(Action::Press).units(), 0);
+    assert!(window.tracking());
+    let _ = window.update(Action::Release);
+    assert!(!window.tracking());
+    let moved = window.update(Action::Cursor(Point::new(300.0, 50.0)));
+    assert_eq!(moved.units(), 0);
+}
+
+#[test]
+fn ordinary_pointer_motion_does_not_rebuild_the_catalog() {
+    let motion = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::new(550.0, 310.0),
+    });
+    assert!(event(motion, event::Status::Ignored, window::Id::unique()).is_none());
+    assert!(!opened().tracking());
+}
