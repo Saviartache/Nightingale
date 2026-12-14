@@ -43,8 +43,8 @@ pub(super) struct Screen {
     pub(super) follow: bool,
     lyrics: Option<iced::task::Handle>,
     queue_rank: usize,
-    first: usize,
-    visible: usize,
+    pub(super) first: usize,
+    pub(super) visible: usize,
     #[cfg(feature = "youtube")]
     pub(super) video: video::Video,
 }
@@ -86,14 +86,7 @@ impl Model {
     pub(super) fn toggle_fullscreen(&mut self) -> Task<Message> {
         if self.fullscreen.open() {
             self.fullscreen.reset(None);
-            let scroll = scroll_to(
-                "songs",
-                AbsoluteOffset {
-                    x: 0.0,
-                    y: self.catalog.first as f32 * super::ui::TRACK_ROW,
-                },
-            );
-            return Task::batch([scroll, self.load_art()]);
+            return Task::batch([self.scroll_catalog(), self.load_art()]);
         }
         let current = self.player.queue.current();
         if current.is_none() || self.saving.closing || self.dialog.is_some() {

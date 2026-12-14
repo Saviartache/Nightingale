@@ -1,0 +1,88 @@
+use super::*;
+use iced::widget::operation;
+
+pub(super) fn loading_delay(ticket: u64) -> Task<Message> {
+    Task::future(async move {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        Message::ShowLoading(ticket)
+    })
+}
+
+impl Page {
+    fn needs_catalog(&self) -> bool {
+        !matches!(self, Self::Queue | Self::Settings | Self::Downloads)
+    }
+}
+
+impl Model {
+    pub(in crate::app) fn select_page(&mut self, page: Page) -> Task<Message> {
+        let page = if let Page::Search(query) = &page
+            && let Some((provider, id)) = self.providers.playlist_link(query)
+        {
+            Page::PublicPlaylist(provider, id)
+        } else {
+            page
+        };
+        if !page.needs_catalog() {
+            return self.navigate(page);
+        }
+        // Keep the displayed page and its row actions together until the next list is ready.
+        self.dialog = None;
+        self.catalog.pending_page = Some(page);
+        self.load(false)
+    }
+
+    pub(in crate::app) fn show_loading(&mut self, ticket: u64) -> Task<Message> {
+        if ticket != self.catalog.generation || self.catalog.pending_page.is_none() {
+            return Task::none();
+        }
+        self.catalog.show_loading = true;
+        self.commit_page()
+    }
+
+    pub(super) fn commit_page(&mut self) -> Task<Message> {
+        match self.catalog.pending_page.take() {
+            Some(page) if page != self.catalog.page => self.show_page(page),
+            _ => Task::none(),
+        }
+    }
+
+    pub(in crate::app) fn navigate(&mut self, page: Page) -> Task<Message> {
+        self.dialog = None;
+        self.catalog.pending_page = None;
+        self.catalog.show_loading = page.needs_catalog();
+        Task::batch([self.show_page(page), self.load(false)])
+    }
+
+    fn show_page(&mut self, page: Page) -> Task<Message> {
+        self.catalog.first = if page == Page::Queue {
+            self.player.queue.rank().saturating_sub(2)
+        } else {
+            0
+        };
+        self.catalog.page = page;
+        self.catalog.more = false;
+        self.catalog.remote_offset = None;
+        self.catalog.online_lists.clear();
+        self.catalog.tracks.clear();
+        if self.catalog.visible == 0 {
+            self.catalog.visible = 24;
+        }
+        self.scroll_catalog()
+    }
+
+    pub(in crate::app) fn scroll_catalog(&self) -> Task<Message> {
+        let row = if self.catalog.page == Page::Downloads {
+            ui::DOWNLOAD_ROW
+        } else {
+            ui::TRACK_ROW
+        };
+        operation::scroll_to(
+            "songs",
+            operation::AbsoluteOffset {
+                x: 0.0,
+                y: self.catalog.first as f32 * row,
+            },
+        )
+    }
+}

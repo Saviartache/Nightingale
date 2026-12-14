@@ -132,6 +132,7 @@ impl Test {
     fn check_window(&mut self, size: Size) {
         let mini = matches!(self.stage, 5 | 11..=16);
         assert_eq!(self.app.window.mini, mini, "stage {}", self.stage);
+        assert_eq!(self.app.window.mini_layout, mini, "stage {}", self.stage);
         let screen = &self.app.model.as_ref().unwrap().fullscreen;
         let expanded = matches!(self.stage, 7..=9 | 12 | 14..=15);
         assert_eq!(screen.open(), expanded, "stage {}", self.stage);
@@ -270,8 +271,14 @@ impl Test {
                 assert!(model.rows().is_empty());
                 Message::Navigate(Page::Queue)
             }
-            23 => Message::Player(Player::Clear),
-            24 => {
+            23 => {
+                self.before_player = Some(size);
+                self.stage += 1;
+                let bottom = iced::widget::operation::RelativeOffset::END;
+                return iced::widget::operation::snap_to("songs", bottom).chain(settle());
+            }
+            24..=26 => return self.resize_queue(size),
+            27 => {
                 assert!(self.app.model.as_ref().unwrap().rows().is_empty());
                 // Rapid switches followed by close must persist the last selection.
                 return Task::batch([
@@ -285,6 +292,27 @@ impl Test {
             _ => panic!("unexpected frame"),
         };
         self.advance(message)
+    }
+
+    fn resize_queue(&mut self, size: Size) -> Task<Step> {
+        let model = self.app.model.as_ref().unwrap();
+        let len = model.rows().len();
+        assert_eq!(len, 250);
+        assert_eq!(model.range().end, len);
+        assert!((len - 20..len).contains(&model.catalog.first));
+        let initial = self.before_player.unwrap();
+        if self.stage == 26 {
+            assert_eq!(size, initial);
+            return self.advance(Message::Player(Player::Clear));
+        }
+        let target = if self.stage == 24 {
+            frame::outer(crate::platform::desktop::MIN_SIZE)
+        } else {
+            assert!(size.height < initial.height);
+            initial
+        };
+        self.stage += 1;
+        window::resize(self.app.window.id().unwrap(), target).chain(settle())
     }
 
     fn advance(&mut self, message: Message) -> Task<Step> {

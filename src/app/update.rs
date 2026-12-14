@@ -58,7 +58,14 @@ impl App {
                         .inspect_err(|_| eprintln!(r#"{{"event":"tray_unavailable"}}"#))
                         .ok();
                 }
+                let was_mini = self.window.mini_layout;
                 let task = self.window.update(action);
+                if was_mini
+                    && !self.window.mini_layout
+                    && let Some(model) = &self.model
+                {
+                    return Task::batch([task, model.scroll_catalog()]);
+                }
                 if matches!(action, chrome::Action::Open(..))
                     && !self.window.mini
                     && self.model.as_ref().is_some_and(|m| m.config.start_mini)
@@ -139,14 +146,15 @@ impl Model {
         match message {
             M::Fullscreen => return self.toggle_fullscreen(),
             M::Escape | M::Mini if self.fullscreen.open() => return self.toggle_fullscreen(),
-            M::Navigate(page) => return self.navigate(page),
+            M::Navigate(page) => return self.select_page(page),
+            M::ShowLoading(ticket) => return self.show_loading(ticket),
             M::Account(action) => return self.account_action(action),
             M::Find => {
                 let query = self.catalog.query.trim();
                 if query.is_empty() {
-                    return self.navigate(Page::Home);
+                    return self.select_page(Page::Home);
                 }
-                return self.navigate(Page::Search(query.to_owned()));
+                return self.select_page(Page::Search(query.to_owned()));
             }
             M::More if self.catalog.more && self.catalog.request.is_none() => {
                 return self.load(true);
@@ -157,9 +165,10 @@ impl Model {
                 }
             }
             M::Scroll(first, visible) => {
+                let visible = visible.clamp(1, 96);
                 if (first, visible) != (self.catalog.first, self.catalog.visible) {
                     self.catalog.first = first;
-                    self.catalog.visible = visible.clamp(1, 96);
+                    self.catalog.visible = visible;
                     return self.load_art();
                 }
             }
@@ -302,10 +311,6 @@ impl Model {
                 }
                 Err(error) => self.notify(Err(error)),
             },
-            Message::Resize(size) => {
-                self.catalog.visible = ((size.height / 60.0).ceil() as usize).clamp(1, 96);
-                return self.load_art();
-            }
             _ => {}
         }
         Task::none()

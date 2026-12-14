@@ -5,15 +5,14 @@ use iced::widget::{column, tooltip};
 pub(super) fn list(model: &Model) -> View<'_> {
     let rows = model.rows();
     let range = model.range();
-    let spacer = |n: usize| Space::new().height(n as f32 * TRACK_ROW);
-    let mut list = Column::with_capacity(range.len() + 3).push(spacer(range.start));
+    let mut list = viewport::rows(model, &range, TRACK_ROW);
     for rank in range.clone() {
         let index = model.row_slot(rank);
         list = list.push(track_row(model, index, &rows[index]));
     }
-    list = list.push(spacer(rows.len() - range.end));
+    list = list.push(Space::new().height((rows.len() - range.end) as f32 * TRACK_ROW));
     let catalog = &model.catalog;
-    if catalog.request.is_some() {
+    if catalog.show_loading {
         list = list.push(muted("Загружаем музыку…"));
     } else if catalog.more || catalog.remote_offset.is_some() {
         let local = catalog
@@ -30,7 +29,6 @@ pub(super) fn list(model: &Model) -> View<'_> {
         .style(scrollbar::style())
         .id("songs")
         .height(Fill)
-        .on_scroll(list_scroll(TRACK_ROW))
         .into()
 }
 

@@ -62,6 +62,8 @@ struct App {
 #[derive(Default)]
 struct Catalog {
     page: Page,
+    pending_page: Option<Page>,
+    show_loading: bool,
     tracks: Vec<Track>,
     playlists: Vec<(i64, String)>,
     online_lists: Vec<(String, String)>,

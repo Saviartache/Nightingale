@@ -3,8 +3,6 @@ use crate::downloads::{Progress, Status};
 use iced::widget::column;
 use uikit::widgets::ProgressBar;
 
-const ROW: f32 = 116.0;
-
 pub(super) fn view(model: &Model) -> View<'_> {
     let header = row![
         container(heading("Загрузки")).width(Fill),
@@ -30,17 +28,16 @@ pub(super) fn view(model: &Model) -> View<'_> {
 fn list(model: &Model) -> View<'_> {
     let count = model.downloads.len();
     let range = model.range_for(count);
-    let spacer = |n: usize| Space::new().height(n as f32 * ROW);
-    let mut rows = Column::with_capacity(range.len() + 2).push(spacer(range.start));
+    let mut rows = viewport::rows(model, &range, DOWNLOAD_ROW);
     for progress in model.downloads.values().skip(range.start).take(range.len()) {
         let disabled = model.providers.is_disabled(&progress.provider);
-        rows = rows.push(container(item(progress, disabled)).center_y(ROW));
+        rows = rows.push(container(item(progress, disabled)).center_y(DOWNLOAD_ROW));
     }
-    rows = rows.push(spacer(count - range.end));
+    rows = rows.push(Space::new().height((count - range.end) as f32 * DOWNLOAD_ROW));
     scrollable(rows.padding(scrollbar::safe(0)))
+        .id("songs")
         .style(scrollbar::style())
         .height(Fill)
-        .on_scroll(list_scroll(ROW))
         .into()
 }
 

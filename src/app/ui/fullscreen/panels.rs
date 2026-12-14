@@ -8,8 +8,7 @@ pub(super) fn queue(model: &Model, compact: bool) -> View<'_> {
     let queue = &model.player.queue;
     let len = queue.tracks.len();
     let range = model.fullscreen.range(len);
-    let spacer = |n: usize| Space::new().height(n as f32 * QUEUE_ROW);
-    let mut list = Column::with_capacity(range.len() + 2).push(spacer(range.start));
+    let mut list = viewport::rows(model, &range, QUEUE_ROW);
     for rank in range.clone() {
         let Some(i) = queue.slot(rank) else { continue };
         let track = &queue.tracks[i];
@@ -48,17 +47,12 @@ pub(super) fn queue(model: &Model, compact: bool) -> View<'_> {
         );
     }
     let list = list
-        .push(spacer(len - range.end))
+        .push(Space::new().height((len - range.end) as f32 * QUEUE_ROW))
         .padding(scrollbar::safe(0));
     let scroll = scrollable(list)
         .id("fullscreen-queue")
         .style(scrollbar::style())
-        .height(Fill)
-        .on_scroll(|vp| {
-            let first = (vp.absolute_offset().y / QUEUE_ROW) as usize;
-            let visible = (vp.bounds().height / QUEUE_ROW).ceil() as usize + 1;
-            Msg::Screen(Action::Scroll(first, visible))
-        });
+        .height(Fill);
     let clear = Button::neutral("Очистить")
         .hug()
         .on_press(Msg::Player(Player::Clear));

@@ -37,6 +37,39 @@ fn mini_preserves_the_last_restored_size_and_maximized_state() {
 }
 
 #[test]
+fn mini_layout_changes_only_when_the_window_fits_the_new_controls() {
+    let mut window = opened();
+    let _ = window.toggle_mini();
+    assert!(!window.mini_layout);
+    let _ = window.update(Action::Resized(frame::outer(DEFAULT_SIZE)));
+    assert!(!window.mini_layout);
+    let _ = window.update(Action::Resized(frame::outer(MINI_SIZE)));
+    assert!(window.mini_layout);
+    let _ = window.toggle_mini();
+    assert!(window.mini_layout);
+    let _ = window.update(Action::Resized(frame::outer(DEFAULT_SIZE)));
+    assert!(!window.mini_layout);
+}
+
+#[test]
+fn resize_does_not_schedule_a_second_catalog_layout_from_the_window_height() {
+    let mut window = opened();
+    let size = frame::outer(Size::new(970.0, 715.0));
+    let _ = window.update(Action::Resized(size));
+    assert_eq!(window.update(Action::Maximized(size, false)).units(), 0);
+    assert_eq!(window.full_size, size);
+
+    #[cfg(target_os = "macos")]
+    {
+        let _ = window.update(Action::Grip(Point::new(4.0, 4.0)));
+        let _ = window.update(Action::Resize);
+        let wider = Size::new(size.width + 75.0, size.height);
+        assert_eq!(window.update(Action::Resized(wider)).units(), 0);
+        assert_eq!(window.full_size, wider);
+    }
+}
+
+#[test]
 fn clicks_do_not_drag_and_release_disarms_the_header() {
     let mut window = opened();
     let _ = window.update(Action::Cursor(Point::new(120.0, frame::INSET + 10.0)));

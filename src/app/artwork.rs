@@ -74,7 +74,11 @@ impl Artwork {
         {
             return Some(full.clone());
         }
-        let cover = self.cache.get(name)?;
+        self.thumbnail(track)
+    }
+
+    pub(super) fn thumbnail(&self, track: &Track) -> Option<Handle> {
+        let cover = self.cache.get(key(track))?;
         cover.icon.as_ref().or(cover.preview.as_ref()).cloned()
     }
 

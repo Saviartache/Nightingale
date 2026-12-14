@@ -30,7 +30,7 @@ pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool)
     } else {
         title.extra(theme_switch(Msg::NextTheme))
     };
-    let title = if window.mini {
+    let title = if window.mini_layout {
         title.without_maximize()
     } else {
         title.on_maximize(Msg::Window(Action::Maximize))

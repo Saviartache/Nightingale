@@ -1,0 +1,92 @@
+use super::{Column, Model, Msg};
+use crate::app::fullscreen::Action;
+use iced::advanced::widget::Tree;
+use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
+use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, window};
+use std::ops::Range;
+
+#[cfg(test)]
+#[path = "../../../tests/app/viewport.rs"]
+mod tests;
+
+pub(super) fn rows<'a>(model: &Model, range: &Range<usize>, row: f32) -> Column<'a, Msg> {
+    let screen = &model.fullscreen;
+    let current = if screen.open() {
+        (screen.first, screen.visible)
+    } else {
+        (model.catalog.first, model.catalog.visible)
+    };
+    let start = ListStart {
+        height: range.start as f32 * row,
+        row,
+        current,
+        fullscreen: screen.open(),
+    };
+    Column::with_capacity(range.len() + 3).push(Element::new(start))
+}
+
+// The leading spacer shares the list's origin. Its viewport includes the scroll
+// translation even when a resize makes all rows fit and on_scroll stops firing.
+struct ListStart {
+    height: f32,
+    row: f32,
+    current: (usize, usize),
+    fullscreen: bool,
+}
+
+impl ListStart {
+    fn changed(&self, top: f32, viewport: &Rectangle) -> Option<Msg> {
+        let first = ((viewport.y - top) / self.row) as usize;
+        let visible = ((viewport.height / self.row).ceil() as usize + 1).min(96);
+        if self.current == (first, visible) {
+            return None;
+        }
+        Some(if self.fullscreen {
+            Msg::Screen(Action::Scroll(first, visible))
+        } else {
+            Msg::Scroll(first, visible)
+        })
+    }
+}
+
+impl Widget<Msg, Theme, Renderer> for ListStart {
+    fn size(&self) -> Size<Length> {
+        // Column drops Fixed(0) children, but the first row still needs a viewport.
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(&mut self, _: &mut Tree, _: &Renderer, limits: &layout::Limits) -> layout::Node {
+        let intrinsic = Size::new(0.0, self.height);
+        layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, intrinsic))
+    }
+
+    fn update(
+        &mut self,
+        _: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        _: mouse::Cursor,
+        _: &Renderer,
+        _: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Msg>,
+        viewport: &Rectangle,
+    ) {
+        if matches!(event, Event::Window(window::Event::RedrawRequested(_)))
+            && let Some(message) = self.changed(layout.bounds().y, viewport)
+        {
+            shell.publish(message);
+        }
+    }
+
+    fn draw(
+        &self,
+        _: &Tree,
+        _: &mut Renderer,
+        _: &Theme,
+        _: &renderer::Style,
+        _: Layout<'_>,
+        _: mouse::Cursor,
+        _: &Rectangle,
+    ) {
+    }
+}

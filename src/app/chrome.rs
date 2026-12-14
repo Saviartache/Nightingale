@@ -44,6 +44,7 @@ pub(super) fn event(event: Event, _: event::Status, id: window::Id) -> Option<Me
 pub(super) struct Window {
     chrome: WindowChrome,
     full_size: Size,
+    pub(super) mini_layout: bool,
     restore_maximized: bool,
     pub(super) mini: bool,
 }
@@ -55,6 +56,7 @@ impl Default for Window {
                 .framed()
                 .with_min_size(frame::outer(MIN_SIZE)),
             full_size: frame::outer(DEFAULT_SIZE),
+            mini_layout: false,
             restore_maximized: false,
             mini: false,
         }
@@ -136,7 +138,6 @@ impl Window {
                         self.full_size = size;
                     }
                 }
-                return Task::done(Message::Resize(size));
             }
             _ => {}
         }
@@ -145,14 +146,26 @@ impl Window {
 
     fn resized(&mut self, id: window::Id, size: Size) -> Task<Message> {
         self.chrome.on_size(id, size);
+        self.sync_layout(size);
         if self.mini {
             return Task::none();
         }
         if self.chrome.resize.is_some() {
             self.full_size = size;
-            return Task::done(Message::Resize(size));
+            return Task::none();
         }
         window::is_maximized(id).map(move |yes| Message::Window(Action::Maximized(size, yes)))
+    }
+
+    fn sync_layout(&mut self, size: Size) {
+        if self.mini == self.mini_layout {
+            return;
+        }
+        let minimum = frame::outer(MIN_SIZE);
+        let compact = size.width.round() < minimum.width || size.height.round() < minimum.height;
+        if compact == self.mini {
+            self.mini_layout = self.mini;
+        }
     }
 
     pub(super) fn toggle_mini(&mut self) -> Task<Message> {
@@ -160,6 +173,7 @@ impl Window {
             return Task::none();
         };
         self.mini = !self.mini;
+        self.sync_layout(self.chrome.sizes[&id]);
         self.chrome.stop_resize();
         self.chrome.disarm_drag();
         if self.mini {

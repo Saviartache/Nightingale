@@ -29,7 +29,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
         }));
     } else if !model.rows().is_empty() || catalog.more {
         body = body.push(tracks::list(model));
-    } else if model.catalog.request.is_some() {
+    } else if catalog.show_loading {
         body = body.push(muted("Загружаем музыку…"));
     } else {
         body = body.push(empty(model));
@@ -57,6 +57,7 @@ fn header(model: &Model) -> View<'_> {
         Page::Settings | Page::Downloads => unreachable!(),
     };
     let mut header = row![ellipsis::label(label, size::DISPLAY, LabelTone::Normal)]
+        .height(uikit::control::CONTROL_HEIGHT)
         .spacing(gap::SM)
         .align_y(Center);
     if page == &Page::Library {
@@ -134,8 +135,7 @@ fn playlists<'a, Id>(
     page: impl Fn(&Id, &str) -> Page,
 ) -> View<'a> {
     let range = model.range_for(entries.len());
-    let spacer = |n: usize| Space::new().height(n as f32 * TRACK_ROW);
-    let mut list = Column::with_capacity(range.len() + 2).push(spacer(range.start));
+    let mut list = viewport::rows(model, &range, TRACK_ROW);
     for (id, name) in &entries[range.clone()] {
         let entry = row![
             icon(icons::PLAYLIST_MUSIC).size(font::ICON_SIZE),
@@ -151,12 +151,11 @@ fn playlists<'a, Id>(
             .on_press(Msg::Navigate(page(id, name)));
         list = list.push(container(open).center_y(TRACK_ROW));
     }
-    list = list.push(spacer(entries.len() - range.end));
+    list = list.push(Space::new().height((entries.len() - range.end) as f32 * TRACK_ROW));
     scrollable(list.padding(scrollbar::safe(0)))
         .id("songs")
         .height(Fill)
         .style(scrollbar::style())
-        .on_scroll(list_scroll(TRACK_ROW))
         .into()
 }
 

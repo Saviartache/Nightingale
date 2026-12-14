@@ -64,6 +64,10 @@ fn preview_stays_visible_when_the_original_is_offline() {
         artwork.get(&track),
         Some(Handle::Rgba { width: 180, .. })
     ));
+    assert!(matches!(
+        artwork.thumbnail(&track),
+        Some(Handle::Rgba { width: 128, .. })
+    ));
     let attached = Track {
         artwork: Some("artwork/local.png".into()),
         ..track

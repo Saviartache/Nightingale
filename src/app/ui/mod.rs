@@ -9,6 +9,7 @@ mod icons;
 mod player;
 mod settings;
 mod sidebar;
+mod viewport;
 
 use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, Transfer};
 use ellipsis::{Tone as LabelTone, label};
@@ -24,6 +25,7 @@ use uikit::widgets::{Badge, Button, ButtonVariant, Card, TextInput};
 
 type View<'a> = Element<'a, Msg>;
 pub(super) const TRACK_ROW: f32 = 60.0;
+pub(super) const DOWNLOAD_ROW: f32 = 116.0;
 
 pub(super) fn startup(error: Option<&str>) -> View<'_> {
     let panel = match error {
@@ -48,7 +50,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
     if model.fullscreen.open() {
         return fullscreen::view(model, frame::corner(window));
     }
-    if window.mini {
+    if window.mini_layout {
         return player::mini(model);
     }
     if let Some(dialog) = &model.dialog {
@@ -174,15 +176,8 @@ fn tool<'a>(symbol: char, message: Msg) -> View<'a> {
         .into()
 }
 
-fn list_scroll(row: f32) -> impl Fn(scrollable::Viewport) -> Msg {
-    move |viewport| {
-        let first = (viewport.absolute_offset().y / row) as usize;
-        Msg::Scroll(first, (viewport.bounds().height / row).ceil() as usize + 1)
-    }
-}
-
 fn cover(model: &Model, track: Option<&Track>, side: f32) -> View<'static> {
-    if let Some(handle) = track.and_then(|t| model.artwork.get(t)) {
+    if let Some(handle) = track.and_then(|t| model.artwork.thumbnail(t)) {
         iced::widget::image(handle)
             .width(side)
             .height(side)

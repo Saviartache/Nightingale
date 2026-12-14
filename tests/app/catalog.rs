@@ -1,5 +1,9 @@
-use super::{Database, Page, ProviderRegistry, Storage, Track, fetch, lookup, remote};
+use super::{
+    Bootstrap, Database, Message, Model, Page, ProviderRegistry, Storage, Track, fetch, lookup,
+    remote,
+};
 use crate::plugins::providers::{Call, MusicProvider, ProviderCapabilities};
+use std::sync::Arc;
 
 struct Service(&'static str);
 
@@ -62,6 +66,92 @@ impl MusicProvider for Service {
     fn metadata(&self, _: String) -> Call<'_, Track> {
         Box::pin(async { Ok(self.track("different")) })
     }
+}
+
+async fn opened_catalog() -> (tempfile::TempDir, Model) {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let boot = Bootstrap::isolated(storage).unwrap();
+    let (mut model, _) = Arc::new(boot).start().unwrap();
+    let home = fetch(model.db.clone(), model.providers.clone(), Page::Home, 0).await;
+    let _ = model.loaded(model.catalog.generation, home);
+    (temp, model)
+}
+
+#[tokio::test]
+async fn navigation_replaces_the_page_and_rows_together_only_for_the_latest_request() {
+    let (_temp, mut model) = opened_catalog().await;
+    let track = Service("test").track("visible");
+    model.catalog.tracks = vec![track.clone(); 50];
+    model.catalog.first = 18;
+    model.catalog.visible = 7;
+
+    let _ = model.update(Message::Navigate(Page::History));
+    let previous = model.catalog.generation;
+    assert!(model.catalog.page == Page::Home);
+    assert_eq!(model.rows()[18], track);
+    assert_eq!((model.catalog.first, model.catalog.visible), (18, 7));
+
+    let _ = model.update(Message::Navigate(Page::Favorites));
+    let latest = model.catalog.generation;
+    let _ = model.update(Message::ShowLoading(previous));
+    let _ = model.loaded(previous, Err("obsolete".into()));
+    assert!(model.notice.is_none());
+    assert!(!model.catalog.show_loading);
+    assert!(model.catalog.page == Page::Home);
+    assert_eq!(model.rows().len(), 50);
+
+    let results = fetch(
+        model.db.clone(),
+        model.providers.clone(),
+        Page::Favorites,
+        0,
+    )
+    .await;
+    let _ = model.loaded(latest, results);
+    let _ = model.update(Message::ShowLoading(latest));
+    assert!(model.catalog.page == Page::Favorites);
+    assert!(!model.catalog.show_loading);
+    assert!(model.rows().is_empty());
+    assert_eq!((model.catalog.first, model.catalog.visible), (0, 7));
+}
+
+#[tokio::test]
+async fn refreshing_a_tab_keeps_its_content_and_position_on_failure() {
+    let (_temp, mut model) = opened_catalog().await;
+    let page = Page::AccountLists("test");
+    model.catalog.page = page.clone();
+    model.catalog.online_lists = vec![("list".into(), "Online".into()); 30];
+    model.catalog.first = 8;
+    let _ = model.update(Message::Navigate(page));
+    let _ = model.update(Message::ShowLoading(model.catalog.generation));
+    assert_eq!(model.catalog.online_lists.len(), 30);
+    let _ = model.loaded(model.catalog.generation, Err("offline".into()));
+    assert_eq!(model.catalog.first, 8);
+    assert_eq!(model.catalog.online_lists.len(), 30);
+    assert_eq!(model.notice, Some((true, "offline".into())));
+}
+
+#[tokio::test]
+async fn slow_navigation_has_feedback_until_an_immediate_tab_takes_over() {
+    let (_temp, mut model) = opened_catalog().await;
+    let track = Service("test").track("queued");
+    model.player.queue.push(track.clone());
+
+    let _ = model.update(Message::Navigate(Page::AccountLikes("test")));
+    let ticket = model.catalog.generation;
+    assert!(!model.catalog.show_loading);
+    let _ = model.update(Message::ShowLoading(ticket));
+    assert!(model.catalog.page == Page::AccountLikes("test"));
+    assert!(model.catalog.show_loading);
+    let _ = model.update(Message::Navigate(Page::Favorites));
+    assert!(model.catalog.show_loading);
+    let _ = model.update(Message::Navigate(Page::Queue));
+    let _ = model.loaded(ticket, Err("obsolete".into()));
+    assert!(model.catalog.page == Page::Queue);
+    assert!(!model.catalog.show_loading);
+    assert!(model.notice.is_none());
+    assert_eq!(model.rows(), &[track]);
 }
 
 #[tokio::test]

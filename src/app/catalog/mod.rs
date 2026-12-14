@@ -1,7 +1,7 @@
+mod navigation;
 mod query;
 
 use super::*;
-use iced::widget::operation;
 pub(super) use query::lookup;
 use query::{fetch, remote};
 use std::collections::HashSet;
@@ -22,38 +22,6 @@ pub struct Results {
 }
 
 impl Model {
-    pub(super) fn navigate(&mut self, page: Page) -> Task<Message> {
-        self.catalog.page = if let Page::Search(query) = &page
-            && let Some((provider, id)) = self.providers.playlist_link(query)
-        {
-            Page::PublicPlaylist(provider, id)
-        } else {
-            page
-        };
-        self.catalog.first = if self.catalog.page == Page::Queue {
-            self.player.queue.rank().saturating_sub(2)
-        } else {
-            0
-        };
-        self.catalog.more = false;
-        self.catalog.remote_offset = None;
-        self.catalog.online_lists.clear();
-        self.catalog.visible = 24;
-        self.catalog.tracks.clear();
-        self.dialog = None;
-        Task::batch([self.load(false), self.scroll_catalog()])
-    }
-
-    pub(super) fn scroll_catalog(&self) -> Task<Message> {
-        operation::scroll_to(
-            "songs",
-            operation::AbsoluteOffset {
-                x: 0.0,
-                y: self.catalog.first as f32 * ui::TRACK_ROW,
-            },
-        )
-    }
-
     pub(super) fn row_slot(&self, rank: usize) -> usize {
         if self.catalog.page == Page::Queue {
             self.player.queue.slot(rank).unwrap_or(rank)
@@ -84,27 +52,31 @@ impl Model {
 
     pub(super) fn load(&mut self, append: bool) -> Task<Message> {
         let catalog = &mut self.catalog;
-        if let Some(task) = catalog.request.take() {
-            task.abort();
-        }
+        catalog.show_loading |= append;
         catalog.generation = catalog.generation.wrapping_add(1);
         let ticket = catalog.generation;
         let offset = if append { catalog.local_count } else { 0 };
+        let page = catalog.pending_page.as_ref().unwrap_or(&catalog.page);
         let future = fetch(
             self.db.clone(),
             self.providers.clone(),
-            catalog.page.clone(),
+            page.clone(),
             offset,
         );
-        let seconds = match catalog.page {
+        let seconds = match page {
             Page::PublicPlaylist(..) | Page::AccountLists(_) | Page::AccountLikes(_) => 120,
             _ => 18,
         };
-        let (task, handle) = Task::perform(bounded(future, seconds), move |r| {
+        let load = Task::perform(bounded(future, seconds), move |r| {
             Message::Loaded(ticket, r)
-        })
+        });
+        let (task, handle) = if catalog.pending_page.is_some() {
+            Task::batch([load, navigation::loading_delay(ticket)])
+        } else {
+            load
+        }
         .abortable();
-        catalog.request = Some(handle);
+        catalog.request = Some(handle.abort_on_drop());
         task
     }
 
@@ -113,13 +85,16 @@ impl Model {
             return Task::none();
         }
         self.catalog.request = None;
+        self.catalog.show_loading = false;
         let mut data = match result {
             Ok(data) => data,
             Err(error) => {
+                self.catalog.pending_page = None;
                 self.notify(Err(error));
                 return self.load_art();
             }
         };
+        let scroll = self.commit_page();
         if data.append && matches!(self.catalog.page, Page::Search(_)) {
             self.merge_tracks(data.tracks);
         } else if data.append {
@@ -133,9 +108,9 @@ impl Model {
         self.catalog.local_count = data.local_count;
         self.catalog.more = data.more;
         if !data.append && matches!(self.catalog.page, Page::Search(_)) {
-            return Task::batch([self.search_remote(0), self.load_art()]);
+            return Task::batch([scroll, self.search_remote(0), self.load_art()]);
         }
-        self.load_art()
+        Task::batch([scroll, self.load_art()])
     }
 
     pub(super) fn search_remote(&mut self, offset: usize) -> Task<Message> {
@@ -153,7 +128,8 @@ impl Model {
             Message::Remote(ticket, offset, result)
         })
         .abortable();
-        self.catalog.request = Some(handle);
+        self.catalog.show_loading = true;
+        self.catalog.request = Some(handle.abort_on_drop());
         task
     }
 
@@ -174,6 +150,7 @@ impl Model {
             return Task::none();
         }
         self.catalog.request = None;
+        self.catalog.show_loading = false;
         match result {
             Ok(found) => {
                 let next = offset + query::REMOTE_SIZE;

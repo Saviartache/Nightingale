@@ -99,7 +99,7 @@ pub enum Message {
     Boot(Result<Arc<Bootstrap>, String>),
     Retry,
     Handle(isize),
-    Resize(iced::Size),
+    ShowLoading(u64),
     Close,
     Exit(Result<(), String>),
     Mini,
