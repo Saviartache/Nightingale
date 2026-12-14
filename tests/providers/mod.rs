@@ -55,7 +55,7 @@ async fn local_copy_takes_priority_even_when_provider_is_unregistered() {
     registry.register(DirectProvider).unwrap();
     assert_eq!(
         registry.resolve(track.clone(), true).await.unwrap(),
-        PlaybackSource::Direct(url.into())
+        PlaybackSource::Direct("direct", url.into())
     );
     let provider = registry.get("direct").unwrap();
     let caps = provider.capabilities();

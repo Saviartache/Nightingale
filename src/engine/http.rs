@@ -1,5 +1,6 @@
 use super::worker::Interrupt;
 use crate::content_blocker::{ContentBlocker, stream_url};
+use crate::network;
 use reqwest::{Client, Response, StatusCode, Url, header};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{
@@ -30,15 +31,11 @@ impl HttpReader {
         mut interrupt: Interrupt,
         client: Client,
         blocker: &ContentBlocker,
+        provider: &str,
         raw: &str,
         failed: Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let url = stream_url(raw)?;
-        let provider = if url.query().is_some() {
-            "youtube"
-        } else {
-            "direct"
-        };
         if blocker.enabled(provider) {
             if interrupt.wait(blocker.refresh())?.is_err() {
                 eprintln!(r#"{{"event":"filter_update_failed"}}"#);
@@ -51,7 +48,7 @@ impl HttpReader {
             .get(url.clone())
             .header(header::ACCEPT_ENCODING, "identity");
         let response = interrupt
-            .wait(request.send())?
+            .wait(network::get(request))?
             .map_err(|_| "Не удалось открыть аудиопоток")?;
         if response.url() != &url {
             return Err("Перенаправление потока запрещено".into());
@@ -71,7 +68,7 @@ impl HttpReader {
         let headers = response.headers();
         let validator = headers
             .get(header::ETAG)
-            .filter(|value| !value.as_bytes().starts_with(b"W/"))
+            .filter(|v| v.to_str().is_ok_and(network::strong_etag))
             .or_else(|| headers.get(header::LAST_MODIFIED))
             .cloned();
         let length = response.content_length();
@@ -96,6 +93,15 @@ impl HttpReader {
 
     pub fn seekable_len(&self) -> Option<u64> {
         self.length.filter(|_| self.seekable)
+    }
+
+    pub fn small_clip(&mut self) -> io::Result<Option<io::Cursor<Vec<u8>>>> {
+        let Some(length @ 1..=262_144) = self.length else {
+            return Ok(None);
+        };
+        let mut bytes = vec![0; length as usize];
+        self.read_exact(&mut bytes)?;
+        Ok(Some(io::Cursor::new(bytes)))
     }
 
     fn fill(&mut self) -> io::Result<bool> {
@@ -137,7 +143,7 @@ impl HttpReader {
         }
         let response = self
             .interrupt
-            .wait(request.send())
+            .wait(network::get(request))
             .map_err(io::Error::other)?
             .map_err(|_| io::Error::other("Не удалось перемотать поток"))?;
         let expected = format!("bytes {start}-{}/{length}", length - 1);

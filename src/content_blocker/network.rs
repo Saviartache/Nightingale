@@ -57,8 +57,10 @@ fn tunnel_address(host: &str, ip: IpAddr) -> bool {
         return false;
     };
     matches!(addr.octets(), [198, 18..=19, _, _])
-        && (matches!(host, "www.youtube.com" | "i.ytimg.com" | "easylist.to")
-            || host.ends_with(".googlevideo.com"))
+        && (matches!(
+            host,
+            "www.youtube.com" | "i.ytimg.com" | "easylist.to" | "upload.wikimedia.org"
+        ) || host.ends_with(".googlevideo.com"))
 }
 
 fn routable(ip: IpAddr) -> bool {
@@ -112,6 +114,8 @@ mod tests {
         let address = "198.18.0.19".parse().unwrap();
         assert!(!routable(address));
         assert!(tunnel_address("www.youtube.com", address));
+        assert!(tunnel_address("upload.wikimedia.org", address));
+        assert!(!tunnel_address("upload.wikimedia.org.invalid", address));
         assert!(!tunnel_address("example.org", address));
         assert!(!tunnel_address("badgooglevideo.com", address));
         assert!(!tunnel_address(

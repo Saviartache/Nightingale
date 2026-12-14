@@ -78,6 +78,9 @@ fn sources(data: &Value) -> Result<Vec<AudioSource>, String> {
         .filter_map(source)
         .collect();
     if choices.is_empty() {
+        if streams.get("serverAbrStreamingUrl").is_some() {
+            return Err("YouTube предлагает только SABR без прямой дорожки. В сведениях о треке можно привязать свой файл".into());
+        }
         return Err("YouTube не предоставил открытый аудиопоток AAC для этой записи".into());
     }
     choices.sort_by_key(|(rate, _)| Reverse(*rate));
@@ -116,7 +119,7 @@ fn source(format: &Value) -> Option<(u64, AudioSource)> {
     Some((
         rate,
         AudioSource {
-            playback: PlaybackSource::Direct(url.to_string()),
+            playback: PlaybackSource::Direct("youtube", url.to_string()),
             format: "m4a".into(),
             quality: format!("{rate} кбит/с"),
             download: Some(url.into()),

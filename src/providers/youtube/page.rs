@@ -17,11 +17,11 @@ pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
     {
         return Err("Недопустимый адрес YouTube".into());
     }
-    let mut response = client
+    let request = client
         .get(url)
         .header(reqwest::header::ACCEPT, "text/html")
-        .timeout(Duration::from_secs(18))
-        .send()
+        .timeout(Duration::from_secs(18));
+    let mut response = crate::network::get(request)
         .await
         .map_err(|_| "Не удалось получить страницу YouTube")?;
     if response.status().is_redirection()

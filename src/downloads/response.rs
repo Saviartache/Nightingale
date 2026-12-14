@@ -2,6 +2,7 @@ use reqwest::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_RANGE, ETAG, IF
 use reqwest::{Client, Response, StatusCode};
 
 use super::Job;
+use crate::network;
 
 pub(super) const MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const INVALID: &str = "Сервер вернул некорректный диапазон аудиофайла";
@@ -21,24 +22,22 @@ pub(super) async fn open(
 ) -> Result<Source, String> {
     let request = || client.get(url).header(ACCEPT_ENCODING, "identity");
     let previous = job.etag.as_ref().filter(|_| size > 0 && size <= MAX_BYTES);
-    let mut response = if let Some(tag) = previous {
+    let initial = if let Some(tag) = previous {
         request()
             .header(RANGE, format!("bytes={size}-"))
             .header(IF_RANGE, tag)
-            .send()
-            .await
     } else {
-        request().send().await
-    }
-    .map_err(network_error)?;
+        request()
+    };
+    let mut response = network::get(initial).await.map_err(network_error)?;
     if previous.is_some() && response.status() == StatusCode::RANGE_NOT_SATISFIABLE {
-        response = request().send().await.map_err(network_error)?;
+        response = network::get(request()).await.map_err(network_error)?;
     }
     if response.headers().contains_key(CONTENT_ENCODING) {
         return Err("Неожиданное кодирование файла".into());
     }
     let tag = header(&response, ETAG)
-        .filter(|s| s.len() <= 512 && s.starts_with('"') && s.ends_with('"'))
+        .filter(|s| network::strong_etag(s))
         .filter(|s| job.spec.url.is_some() || !s.contains(['?', '/', ':']))
         .map(str::to_owned);
     let length = response.content_length();

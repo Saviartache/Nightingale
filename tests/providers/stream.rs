@@ -30,7 +30,22 @@ fn direct_aac_streams_are_ranked_and_preserved() {
     assert_eq!(streams.len(), 2);
     assert_eq!(streams[0].quality, "128 кбит/с");
     assert_eq!(streams[0].download.as_deref(), Some(URL));
-    assert_eq!(streams[0].playback, PlaybackSource::Direct(URL.into()));
+    assert_eq!(
+        streams[0].playback,
+        PlaybackSource::Direct("youtube", URL.into())
+    );
+    assert!(!format!("{streams:?}").contains("expire"));
+}
+
+#[test]
+fn sabr_without_an_audio_url_reports_the_limitation() {
+    let mut item = audio(128000);
+    item.as_object_mut().unwrap().remove("url");
+    let mut data = response(vec![item]);
+    data["streamingData"]["serverAbrStreamingUrl"] = json!("https://example.org/");
+    let err = parse(&data, ID).unwrap().audio.unwrap_err();
+    assert!(err.contains("SABR"));
+    assert!(!err.contains("https"));
 }
 
 #[test]

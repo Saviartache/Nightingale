@@ -34,7 +34,7 @@ impl MusicProvider for Lazy {
                 .map(|rate| {
                     let url = format!("https://rr1.googlevideo.com/videoplayback?x={rate}");
                     AudioSource {
-                        playback: PlaybackSource::Direct(url.clone()),
+                        playback: PlaybackSource::Direct("album", url.clone()),
                         download: Some(url),
                         format: "m4a".into(),
                         quality: rate.into(),

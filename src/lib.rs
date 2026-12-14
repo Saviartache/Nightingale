@@ -5,6 +5,7 @@ pub mod database;
 pub mod downloads;
 pub mod engine;
 pub mod library;
+mod network;
 pub mod platform;
 pub mod player;
 pub mod providers;

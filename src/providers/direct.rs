@@ -26,7 +26,7 @@ impl MusicProvider for DirectProvider {
             let url = track.source_id.clone();
             Download::new(track.clone(), &url)?;
             Ok(vec![AudioSource {
-                playback: PlaybackSource::Direct(url.clone()),
+                playback: PlaybackSource::Direct(self.id(), url.clone()),
                 download: Some(url),
                 quality: track.quality,
                 format: track.format,

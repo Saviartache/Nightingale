@@ -25,12 +25,23 @@ pub enum ProviderEvent {
     LibraryChanged,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct AudioSource {
     pub playback: PlaybackSource,
     pub format: String,
     pub quality: String,
     pub download: Option<String>,
+}
+
+impl std::fmt::Debug for AudioSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AudioSource")
+            .field("playback", &self.playback)
+            .field("format", &self.format)
+            .field("quality", &self.quality)
+            .field("downloadable", &self.download.is_some())
+            .finish()
+    }
 }
 
 fn unsupported<T>() -> Call<'static, T> {

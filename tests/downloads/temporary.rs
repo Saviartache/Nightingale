@@ -21,7 +21,7 @@ fn track() -> Track {
 
 fn variant(url: &str, quality: &str, allowed: bool) -> AudioSource {
     AudioSource {
-        playback: PlaybackSource::Direct(url.to_owned()),
+        playback: PlaybackSource::Direct("catalog", url.to_owned()),
         download: allowed.then(|| url.to_owned()),
         format: "m4a".into(),
         quality: quality.to_owned(),

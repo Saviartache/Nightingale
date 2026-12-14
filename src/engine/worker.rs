@@ -153,11 +153,26 @@ impl Worker {
                 let length = file.metadata().map_err(|e| e.to_string())?.len();
                 (Box::new(BufReader::new(file)), Some(length))
             }
-            PlaybackSource::Direct(url) => {
-                let reader =
-                    HttpReader::open(interrupt, self.client.clone(), &self.blocker, url, failed)?;
-                let len = reader.seekable_len();
-                (Box::new(reader), len)
+            PlaybackSource::Direct(provider, url) => {
+                let mut reader = HttpReader::open(
+                    interrupt,
+                    self.client.clone(),
+                    &self.blocker,
+                    provider,
+                    url,
+                    failed,
+                )?;
+                // Short clips fit in a bounded buffer. Avoid probing their tail over HTTP.
+                match reader.small_clip().map_err(|_| "Неполная аудиозапись")? {
+                    Some(clip) => {
+                        let len = clip.get_ref().len() as u64;
+                        (Box::new(clip), Some(len))
+                    }
+                    None => {
+                        let len = reader.seekable_len();
+                        (Box::new(reader), len)
+                    }
+                }
             }
         };
         let mut builder = Decoder::builder().with_data(reader);
@@ -166,6 +181,6 @@ impl Worker {
         }
         builder
             .build()
-            .map_err(|_| "Не удалось декодировать аудио".into())
+            .map_err(|error| format!("Не удалось декодировать аудио · {error}"))
     }
 }

@@ -19,8 +19,17 @@ pub struct Track {
     pub favorite: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum PlaybackSource {
     Local(String),
-    Direct(String),
+    Direct(&'static str, String),
+}
+
+impl std::fmt::Debug for PlaybackSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Local(_) => f.write_str("Local"),
+            Self::Direct(provider, _) => f.debug_tuple("Direct").field(provider).finish(),
+        }
+    }
 }

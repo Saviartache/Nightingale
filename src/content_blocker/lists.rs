@@ -90,17 +90,24 @@ async fn read_cache(path: PathBuf) -> Result<Option<(String, bool)>, String> {
 }
 
 async fn fetch(client: &Client, url: String) -> Result<String, String> {
-    let mut response = client
+    let request = client
         .get(url)
-        .timeout(Duration::from_secs(25))
-        .send()
+        .version(reqwest::Version::HTTP_11)
+        .timeout(Duration::from_secs(25));
+    let mut response = crate::network::get(request)
         .await
-        .map_err(|_| UNAVAILABLE)?;
+        .map_err(|error| format!("{UNAVAILABLE} · {}", error.without_url()))?;
     if response.status() != reqwest::StatusCode::OK {
-        return Err(UNAVAILABLE.into());
+        return Err(format!("{UNAVAILABLE} · HTTP {}", response.status()));
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| UNAVAILABLE)? {
+    while let Some(chunk) = response.chunk().await.map_err(|error| {
+        format!(
+            "{UNAVAILABLE} · {} байт · {}",
+            bytes.len(),
+            error.without_url()
+        )
+    })? {
         if bytes.len() + chunk.len() > MAX_BYTES {
             return Err(INVALID.into());
         }

@@ -17,10 +17,10 @@ async fn invalid_input_fails_without_audio_hardware_and_worker_recovers() {
         PlaybackSource::Local("music/../config.json".into()),
         PlaybackSource::Local(format!("artwork/{}.png", "0".repeat(64))),
         PlaybackSource::Local(format!("music/{}.mp3", "0".repeat(64))),
-        PlaybackSource::Direct("file:///music/test.mp3".into()),
-        PlaybackSource::Direct("https://user@example.com/song.mp3".into()),
-        PlaybackSource::Direct("http://localhost/test.mp3".into()),
-        PlaybackSource::Direct("https://example.com/song?token=redacted".into()),
+        PlaybackSource::Direct("direct", "file:///music/test.mp3".into()),
+        PlaybackSource::Direct("direct", "https://user@example.com/song.mp3".into()),
+        PlaybackSource::Direct("direct", "http://localhost/test.mp3".into()),
+        PlaybackSource::Direct("direct", "https://example.com/song?token=redacted".into()),
     ] {
         engine.play(source, 0, 0.75).unwrap();
         let event = tokio::time::timeout(Duration::from_secs(3), events.next())
