@@ -36,6 +36,40 @@ impl Queue {
         self.tracks.get(self.index)
     }
 
+    pub fn rank(&self) -> usize {
+        if self.shuffle {
+            self.cursor
+        } else {
+            self.index
+        }
+    }
+
+    pub fn slot(&self, rank: usize) -> Option<usize> {
+        if self.shuffle {
+            self.order.get(rank).copied()
+        } else {
+            (rank < self.tracks.len()).then_some(rank)
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.tracks.clear();
+        self.order.clear();
+        self.cursor = 0;
+        self.index = 0;
+    }
+
+    pub fn insert_next(&mut self, track: Track) {
+        if self.tracks.is_empty() {
+            self.push(track);
+        } else if self.shuffle {
+            self.order.insert(self.cursor + 1, self.tracks.len());
+            self.tracks.push(track);
+        } else {
+            self.tracks.insert(self.index + 1, track);
+        }
+    }
+
     pub fn shuffle_order(&self) -> Option<&[usize]> {
         self.shuffle.then_some(&self.order)
     }
@@ -149,43 +183,60 @@ impl Queue {
     }
 
     pub fn advance(&mut self, ended: bool) -> bool {
-        self.step(true, ended)
+        self.step_where(true, ended, |_| true)
     }
 
     pub fn previous(&mut self) -> bool {
-        self.step(false, false)
+        self.step_where(false, false, |_| true)
     }
 
     pub fn upcoming(&self, ended: bool) -> Option<&Track> {
-        let (_, slot) = self.destination(true, ended)?;
+        self.upcoming_where(ended, |_| true)
+    }
+
+    pub fn upcoming_where(
+        &self,
+        ended: bool,
+        available: impl Fn(&Track) -> bool,
+    ) -> Option<&Track> {
+        let (_, slot) = self.destination(true, ended, available)?;
         self.tracks.get(slot)
     }
 
-    fn destination(&self, forward: bool, ended: bool) -> Option<(usize, usize)> {
+    fn destination(
+        &self,
+        forward: bool,
+        ended: bool,
+        available: impl Fn(&Track) -> bool,
+    ) -> Option<(usize, usize)> {
         let last = self.tracks.len().checked_sub(1)?;
-        let cursor = if self.shuffle {
-            self.cursor
-        } else {
-            self.index
-        };
-        let next = match forward {
-            _ if ended && self.repeat == Repeat::One => cursor,
-            true if cursor < last => cursor + 1,
-            false if cursor > 0 => cursor - 1,
-            _ if self.repeat != Repeat::All => return None,
-            true => 0,
-            false => last,
-        };
-        let slot = if self.shuffle {
-            *self.order.get(next)?
-        } else {
-            next
-        };
-        Some((next, slot))
+        let mut rank = self.rank();
+        if ended && self.repeat == Repeat::One {
+            return available(self.current()?).then_some((rank, self.index));
+        }
+        for _ in 0..self.tracks.len() {
+            rank = match forward {
+                true if rank < last => rank + 1,
+                false if rank > 0 => rank - 1,
+                _ if self.repeat != Repeat::All => return None,
+                true => 0,
+                false => last,
+            };
+            let slot = self.slot(rank)?;
+            if available(self.tracks.get(slot)?) {
+                return Some((rank, slot));
+            }
+        }
+        None
     }
 
-    fn step(&mut self, forward: bool, ended: bool) -> bool {
-        let Some((cursor, index)) = self.destination(forward, ended) else {
+    pub fn step_where(
+        &mut self,
+        forward: bool,
+        ended: bool,
+        available: impl Fn(&Track) -> bool,
+    ) -> bool {
+        let Some((cursor, index)) = self.destination(forward, ended, available) else {
             return false;
         };
         self.cursor = cursor;

@@ -4,9 +4,31 @@ use super::{Database, DbResult, catalog::store_unknown, query::select};
 use crate::core::Track;
 
 fn create(db: &Connection, name: &str) -> DbResult<i64> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 256 || name.chars().any(char::is_control) {
+        return Err("Введите название длиной от 1 до 256 символов".into());
+    }
+    if db
+        .prepare_cached("SELECT 1 FROM playlists WHERE name=?")?
+        .exists([name])?
+    {
+        return Err("Плейлист с таким названием уже есть".into());
+    }
     Ok(db
         .prepare_cached("INSERT INTO playlists(name) VALUES (?)")?
-        .insert([name.trim()])?)
+        .insert([name])?)
+}
+
+fn append(db: &Connection, playlist: i64, id: &str) -> DbResult<bool> {
+    let written = db
+        .prepare_cached(
+            "INSERT INTO playlist_tracks(playlist_id, track_id, position)
+             SELECT ?1, ?2, coalesce(max(position)+1, 0)
+             FROM playlist_tracks WHERE playlist_id=?1
+             ON CONFLICT(playlist_id, track_id) DO NOTHING",
+        )?
+        .execute(params![playlist, id])?;
+    Ok(written != 0)
 }
 
 impl Database {
@@ -56,15 +78,17 @@ impl Database {
     }
 
     pub async fn add_to_playlist(&self, playlist: i64, id: String) -> Result<(), String> {
-        self.run(move |db, _| {
-            db.prepare_cached(
-                "INSERT INTO playlist_tracks(playlist_id, track_id, position)
-                 SELECT ?1, ?2, coalesce(max(position)+1, 0)
-                 FROM playlist_tracks WHERE playlist_id=?1
-                 ON CONFLICT(playlist_id, track_id) DO NOTHING",
-            )?
-            .execute(params![playlist, id])?;
-            Ok(())
+        self.run(move |db, _| append(db, playlist, &id).map(|_| ()))
+            .await
+    }
+
+    pub async fn add_track(&self, playlist: i64, track: Track) -> Result<bool, String> {
+        self.run(move |db, storage| {
+            let tx = db.transaction()?;
+            store_unknown(&tx, storage, std::slice::from_ref(&track))?;
+            let added = append(&tx, playlist, &track.id)?;
+            tx.commit()?;
+            Ok(added)
         })
         .await
     }

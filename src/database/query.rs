@@ -145,6 +145,22 @@ impl Database {
         .await
     }
 
+    pub async fn collection(&self) -> Result<Vec<Track>, String> {
+        self.run(|db, _| {
+            select(
+                db,
+                "WITH saved AS (
+                    SELECT track_id FROM favorites UNION SELECT track_id FROM local_files
+                    UNION SELECT track_id FROM playlist_tracks
+                 )
+                 SELECT c.* FROM saved s JOIN catalog c ON c.id=s.track_id
+                 ORDER BY c.favorite DESC, c.rid DESC",
+                [],
+            )
+        })
+        .await
+    }
+
     pub async fn downloaded(&self) -> Result<Vec<Track>, String> {
         self.run(|db, _| {
             select(

@@ -30,6 +30,60 @@ fn empty_queue_handles_navigation_and_oversized_saved_index() {
 }
 
 #[test]
+fn navigation_skips_unavailable_slots_in_play_order_without_spinning_on_repeat() {
+    let mut list = queue(5, 2);
+    assert!(list.restore_order(vec![4, 2, 1, 0, 3]));
+    let available = |t: &Track| t.id == "0" || t.id == "4";
+    assert_eq!(list.upcoming_where(true, available).unwrap().id, "0");
+    assert!(list.step_where(true, true, available));
+    assert_eq!((list.index, list.rank()), (0, 3));
+    assert!(!list.step_where(true, false, available));
+    list.repeat = Repeat::All;
+    assert!(list.step_where(true, false, available));
+    assert_eq!((list.index, list.rank()), (4, 0));
+    assert!(list.step_where(false, false, available));
+    assert!(!list.step_where(true, true, |_| false));
+    assert_eq!((list.index, list.rank()), (0, 3));
+    list.repeat = Repeat::One;
+    assert_eq!(list.upcoming_where(true, available), list.current());
+    assert!(list.upcoming_where(true, |_| false).is_none());
+}
+
+#[test]
+fn inserting_a_mixed_source_next_and_clearing_respects_shuffle_and_repeat() {
+    for shuffled in [false, true] {
+        let mut list = queue(5, 2);
+        if shuffled {
+            assert!(list.restore_order(vec![4, 2, 1, 0, 3]));
+        }
+        list.repeat = Repeat::All;
+        let old_next = list.upcoming(true).unwrap().clone();
+        let next = Track {
+            id: "direct:next".into(),
+            provider: "direct".into(),
+            ..Track::default()
+        };
+        list.insert_next(next.clone());
+        assert_eq!(list.slot(list.rank()), Some(list.index));
+        assert_eq!(list.current().unwrap().id, "2");
+        assert_eq!(list.upcoming(true), Some(&next));
+        assert!(list.advance(true));
+        assert_eq!(list.current(), Some(&next));
+        assert_eq!(list.upcoming(true), Some(&old_next));
+        assert_eq!(list.slot(list.tracks.len()), None);
+        list.clear();
+        assert!(list.current().is_none());
+        assert!(list.slot(0).is_none());
+        assert!(!list.advance(true));
+        assert_eq!(list.shuffle, shuffled);
+        assert_eq!(list.repeat, Repeat::All);
+        list.insert_next(next.clone());
+        assert_eq!(list.current(), Some(&next));
+        assert_eq!(list.rank(), 0);
+    }
+}
+
+#[test]
 fn repeat_one_affects_natural_end_only() {
     let mut list = queue(3, usize::MAX);
     assert_eq!(list.index, 2);

@@ -18,6 +18,18 @@ impl Database {
         .await
     }
 
+    pub async fn history(&self, offset: usize, limit: usize) -> Result<Vec<Track>, String> {
+        self.run(move |db, _| {
+            query::select(
+                db,
+                "SELECT c.* FROM playback_history h JOIN catalog c ON c.id=h.track_id
+                 ORDER BY h.id DESC LIMIT ?1 OFFSET ?2",
+                [i64::try_from(limit)?, i64::try_from(offset)?],
+            )
+        })
+        .await
+    }
+
     pub async fn recent(&self) -> Result<Vec<Track>, String> {
         self.run(|db, _| {
             query::select(
