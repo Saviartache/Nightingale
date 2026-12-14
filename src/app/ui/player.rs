@@ -9,7 +9,7 @@ fn key(key: MediaKey) -> Msg {
     Msg::Player(Player::Key(key))
 }
 
-pub(super) fn controls(model: &Model) -> View<'_> {
+pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
     let player = &model.player;
     let queue = &player.queue;
     let symbol = if player.starting() || player.playing {
@@ -21,9 +21,8 @@ pub(super) fn controls(model: &Model) -> View<'_> {
         Repeat::One => icons::REPEAT_ONCE,
         Repeat::All | Repeat::Off => icons::REPEAT,
     };
-    let full = model.fullscreen.open();
     let action = |symbol, message, active| -> View<'_> {
-        if full {
+        if large {
             return fullscreen::control(symbol, message, active);
         }
         match active {
@@ -34,7 +33,7 @@ pub(super) fn controls(model: &Model) -> View<'_> {
                 .into(),
         }
     };
-    let play = if full {
+    let play = if large {
         fullscreen::control(symbol, key(MediaKey::Toggle), Some(true))
     } else {
         Button::icon(symbol)
@@ -57,7 +56,7 @@ pub(super) fn controls(model: &Model) -> View<'_> {
             Some(queue.repeat != Repeat::Off)
         ),
     ]
-    .spacing(if full { gap::MD } else { gap::XS })
+    .spacing(if large { gap::MD } else { gap::XS })
     .align_y(Center)
     .into()
 }
@@ -147,7 +146,7 @@ pub(super) fn bar(model: &Model) -> View<'_> {
         column![
             row![
                 now(model),
-                controls(model),
+                controls(model, false),
                 container(actions).align_right(Fill)
             ]
             .spacing(gap::MD)
@@ -161,13 +160,23 @@ pub(super) fn bar(model: &Model) -> View<'_> {
     .into()
 }
 
+pub(super) fn compact_controls(model: &Model) -> View<'_> {
+    row![
+        controls(model, false),
+        Space::new().width(Fill),
+        volume(model)
+    ]
+    .align_y(Center)
+    .into()
+}
+
 pub(super) fn mini(model: &Model) -> View<'_> {
     let expand = tool(icons::ARROW_EXPAND, Msg::Mini);
     container(
         column![
             row![now(model), expand].align_y(Center),
             timeline(model),
-            row![controls(model), Space::new().width(Fill), volume(model)].align_y(Center),
+            compact_controls(model),
         ]
         .spacing(gap::SM),
     )

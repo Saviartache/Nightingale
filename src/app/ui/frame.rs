@@ -1,6 +1,6 @@
 use super::super::chrome::{Action, Window};
 use super::{Msg, View};
-use iced::widget::{column, container, mouse_area, stack};
+use iced::widget::{column, container, mouse_area, stack, themer};
 use iced::{Color, Fill, Theme, Vector, window};
 use uikit::window::{Frame, frame, header, resize_grip, theme_switch};
 
@@ -19,13 +19,17 @@ pub(super) fn corner(window: &Window) -> f32 {
     }
 }
 
-pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>) -> View<'a> {
+pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool) -> View<'a> {
     let id = window.id().unwrap_or_else(window::Id::unique);
     let title = header(id, "")
         .rounded(corner(window))
         .on_close(Msg::Close)
-        .on_minimize(Msg::Window(Action::Minimize))
-        .extra(theme_switch(Msg::NextTheme));
+        .on_minimize(Msg::Window(Action::Minimize));
+    let title = if expanded {
+        title
+    } else {
+        title.extra(theme_switch(Msg::NextTheme))
+    };
     let title = if window.mini {
         title.without_maximize()
     } else {
@@ -41,17 +45,27 @@ pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>) -> View<'a> {
         let origin = Vector::new(inset, inset);
         title = title.on_move(move |point| Msg::Window(Action::Cursor(point + origin)));
     }
-    let screen = stack![column![title, container(body).width(Fill).height(Fill)]];
-    if window.maximized() {
-        return Frame::new(screen).maximized(true).into();
+    let mut screen = stack![column![title, container(body).width(Fill).height(Fill)]];
+    if !window.maximized() {
+        screen = screen.push(grip(window));
     }
+    let frame = Frame::new(screen).maximized(window.maximized());
+    if expanded {
+        themer(Some(Theme::Dracula), frame)
+            .text_color(|theme| theme.palette().text)
+            .into()
+    } else {
+        frame.into()
+    }
+}
+
+fn grip(_window: &Window) -> View<'static> {
     let grip = resize_grip(Msg::Window(Action::Resize));
     #[cfg(target_os = "macos")]
-    let grip = if window.tracking() {
+    let grip = if _window.tracking() {
         mouse_area(grip)
     } else {
         mouse_area(grip).on_move(|point| Msg::Window(Action::Grip(point)))
     };
-    let grip = container(grip).align_right(Fill).align_bottom(Fill);
-    Frame::new(screen.push(grip)).into()
+    container(grip).align_right(Fill).align_bottom(Fill).into()
 }

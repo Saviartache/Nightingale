@@ -29,6 +29,21 @@ fn player() -> (tempfile::TempDir, App) {
 }
 
 #[tokio::test]
+async fn expanding_the_player_leaves_window_management_to_the_user() {
+    let (_temp, mut app) = player();
+    assert_eq!(app.update(Message::Fullscreen).units(), 0);
+    assert!(app.model.as_ref().unwrap().fullscreen.open());
+    let size = iced::Size::new(1150.0, 770.0);
+    let _ = app.update(Message::Window(chrome::Action::Resized(size)));
+    let _ = app.update(Message::Window(chrome::Action::Maximized(size, true)));
+    assert!(app.window.maximized());
+    assert!(app.model.as_ref().unwrap().fullscreen.open());
+    let _ = app.update(Message::Escape);
+    assert!(!app.model.as_ref().unwrap().fullscreen.open());
+    assert!(app.window.maximized());
+}
+
+#[tokio::test]
 async fn hidden_catalog_does_not_schedule_cover_requests() {
     let (_temp, mut app) = player();
     let model = app.model.as_mut().unwrap();
@@ -66,7 +81,7 @@ async fn queue_panel_is_virtual_and_selects_from_playback_without_replacing_the_
 }
 
 #[tokio::test]
-async fn late_lyrics_and_window_events_cannot_replace_the_new_track() {
+async fn late_lyrics_cannot_replace_the_new_track_in_the_mini_player() {
     let (_temp, mut app) = player();
     let _ = app.update(Message::Mini);
     let _ = app.update(Message::Fullscreen);
@@ -74,8 +89,6 @@ async fn late_lyrics_and_window_events_cannot_replace_the_new_track() {
     let old = app.model.as_ref().unwrap().fullscreen.generation;
     let _ = app.update(Message::Player(Player::SelectQueued(1)));
     let _ = app.update(Message::Screen(Action::Lyrics(old, Err("stale".into()))));
-    let stale = app.update(Message::Screen(Action::Mode(old, window::Mode::Windowed)));
-    assert_eq!(stale.units(), 0);
     let screen = &app.model.as_ref().unwrap().fullscreen;
     assert!(screen.lines.is_none());
     assert!(screen.lyrics.is_some());

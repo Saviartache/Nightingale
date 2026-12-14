@@ -32,15 +32,7 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
 
 impl App {
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
-        let immersive = self.model.as_ref().is_some_and(|m| m.fullscreen.open());
         match message {
-            Message::Fullscreen => self.toggle_fullscreen(),
-            Message::Escape | Message::Mini if immersive => self.toggle_fullscreen(),
-            Message::Window(chrome::Action::Resized(_) | chrome::Action::Maximized(..))
-                if immersive =>
-            {
-                self.check_fullscreen()
-            }
             Message::Boot(result) => match result.and_then(Bootstrap::start) {
                 Ok((model, tasks)) => {
                     self.model = Some(Box::new(model));
@@ -72,7 +64,12 @@ impl App {
                 }
                 Task::none()
             }
-            Message::Mini if self.model.as_ref().is_some_and(|m| !m.saving.closing) => {
+            Message::Mini
+                if self
+                    .model
+                    .as_ref()
+                    .is_some_and(|m| !m.saving.closing && !m.fullscreen.open()) =>
+            {
                 self.window.toggle_mini()
             }
             Message::NextTheme => self.appearance.next(),
@@ -82,7 +79,7 @@ impl App {
             _ => match &mut self.model {
                 Some(model) => {
                     let task = model.update(message);
-                    if immersive {
+                    if model.fullscreen.open() {
                         Task::batch([task, model.sync_screen()])
                     } else {
                         task
@@ -127,6 +124,8 @@ impl Model {
             return Task::none();
         }
         match message {
+            M::Fullscreen => return self.toggle_fullscreen(),
+            M::Escape | M::Mini if self.fullscreen.open() => return self.toggle_fullscreen(),
             M::Navigate(page) => return self.navigate(page),
             M::Find => {
                 let query = self.catalog.query.trim();

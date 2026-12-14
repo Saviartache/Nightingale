@@ -28,7 +28,6 @@ pub(crate) enum Action {
     Scroll(usize, usize),
     Lyrics(u64, Lines),
     Follow(bool),
-    Mode(u64, window::Mode),
     #[cfg(feature = "youtube")]
     Video,
     #[cfg(feature = "youtube")]
@@ -78,51 +77,33 @@ impl Screen {
     }
 }
 
-impl App {
-    pub(super) fn check_fullscreen(&self) -> Task<Message> {
-        let (Some(model), Some(id)) = (&self.model, self.window.id()) else {
-            return Task::none();
-        };
-        let generation = model.fullscreen.generation;
-        window::mode(id).map(move |mode| Message::Screen(Action::Mode(generation, mode)))
-    }
-
+impl Model {
     pub(super) fn toggle_fullscreen(&mut self) -> Task<Message> {
-        let (Some(model), Some(id)) = (&mut self.model, self.window.id()) else {
-            return Task::none();
-        };
-        if model.fullscreen.open() {
-            model.fullscreen.reset(None);
-            let restore = self.window.exit_fullscreen(id);
+        if self.fullscreen.open() {
+            self.fullscreen.reset(None);
             let scroll = scroll_to(
                 "songs",
                 AbsoluteOffset {
                     x: 0.0,
-                    y: model.catalog.first as f32 * super::ui::TRACK_ROW,
+                    y: self.catalog.first as f32 * super::ui::TRACK_ROW,
                 },
             );
-            return Task::batch([restore, scroll, model.load_art()]);
+            return Task::batch([scroll, self.load_art()]);
         }
-        let current = model.player.queue.current();
-        if current.is_none() || model.saving.closing || model.dialog.is_some() {
+        let current = self.player.queue.current();
+        if current.is_none() || self.saving.closing || self.dialog.is_some() {
             return Task::none();
         }
-        model.fullscreen.reset(current);
-        let enter = self.window.enter_fullscreen(id);
-        Task::batch([enter, model.load_art()])
+        self.fullscreen.reset(current);
+        self.load_art()
     }
-}
 
-impl Model {
     pub(super) fn screen_action(&mut self, action: Action) -> Task<Message> {
         let screen = &mut self.fullscreen;
         if !screen.open() {
             return Task::none();
         }
         match action {
-            Action::Mode(generation, window::Mode::Windowed) if generation == screen.generation => {
-                return Task::done(Message::Escape);
-            }
             Action::Panel(panel) => {
                 screen.panel = if panel == screen.panel {
                     Panel::Artwork
@@ -194,7 +175,7 @@ impl Model {
     pub(super) fn sync_screen(&mut self) -> Task<Message> {
         let current = self.player.queue.current();
         if current.is_none() || self.saving.closing {
-            return Task::done(Message::Escape);
+            return self.toggle_fullscreen();
         }
         if current.map(|t| &t.id) != self.fullscreen.track.as_ref() {
             let panel = self.fullscreen.panel;

@@ -1,56 +1,68 @@
+mod compact;
 mod controls;
 mod panels;
 
 use super::*;
 use crate::app::fullscreen::{Action, Panel};
 pub(super) use controls::control;
-use iced::widget::{column, image, responsive, stack, themer};
+use iced::widget::{column, image, responsive, stack};
 use iced::{Background, Color, ContentFit, Shadow, Vector, color, gradient};
 use uikit::color::with_alpha;
 
 const NIGHT: Color = color!(0x0b0d19);
 const CORNER: f32 = 18.0;
 
-pub(in crate::app) fn view(model: &Model) -> View<'_> {
+pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
     let Some(track) = model.player.queue.current() else {
         return container(heading("Нет трека")).center(Fill).into();
     };
+    let corners = iced::border::bottom(corner);
     let backdrop = model.artwork.preview(track).map(|preview| {
         image(preview)
             .width(Fill)
             .height(Fill)
             .content_fit(ContentFit::Cover)
+            .border_radius(corners)
             .opacity(0.65_f32)
     });
-    let body = column![
-        header(model, track),
-        stage(model, track),
-        model
-            .notice
-            .as_ref()
-            .map(|(failed, message)| notice(*failed, message)),
-        footer(model, track),
-    ]
-    .align_x(Center)
-    .spacing(gap::XL)
-    .padding([32, 48])
-    .width(Fill)
-    .height(Fill);
-    let screen = stack![
+    let body = responsive(move |area| {
+        if area.height < 330.0 || area.width < 720.0 {
+            return compact::view(model, track, area);
+        }
+        let small = area.height < 720.0 || area.width < 1000.0;
+        column![
+            header(model, track),
+            stage(model, track),
+            model
+                .notice
+                .as_ref()
+                .map(|(failed, message)| notice(*failed, message)),
+            footer(model, track),
+        ]
+        .align_x(Center)
+        .spacing(if small { gap::MD } else { gap::XL })
+        .padding(if small { [16, 24] } else { [32, 48] })
+        .width(Fill)
+        .height(Fill)
+        .into()
+    });
+    stack![
         Space::new().width(Fill).height(Fill),
         backdrop,
-        container(body).style(|_| {
+        container(body).style(move |_| {
             let shade = gradient::Linear::new(std::f32::consts::PI)
                 .add_stop(0.0, with_alpha(NIGHT, 0.75))
                 .add_stop(0.42, with_alpha(color!(0x24243d), 0.32))
                 .add_stop(1.0, with_alpha(NIGHT, 0.98));
-            container::Style::default().background(Background::Gradient(shade.into()))
+            container::Style::default()
+                .background(Background::Gradient(shade.into()))
+                .border(iced::Border {
+                    radius: corners,
+                    ..Default::default()
+                })
         })
-    ];
-    themer(Some(iced::Theme::Dracula), screen)
-        .text_color(|theme| theme.palette().text)
-        .background(|_| color!(0x282e4c).into())
-        .into()
+    ]
+    .into()
 }
 
 fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
@@ -60,19 +72,28 @@ fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         None => "Сервис недоступен",
     };
     let source = column![text("Сейчас играет").size(17), muted(service)].spacing(gap::XS);
+    row![
+        control(glyph::CHEVRON_DOWN, Msg::Fullscreen, None),
+        source,
+        Space::new().width(Fill),
+        tabs(model, false),
+    ]
+    .spacing(gap::SM)
+    .align_y(Center)
+    .into()
+}
+
+fn tabs(model: &Model, compact: bool) -> View<'static> {
     let panel = |symbol, name, choice| {
         controls::tab(
             symbol,
             name,
             model.fullscreen.panel == choice,
             Action::Panel(choice),
+            compact,
         )
     };
-    let tabs = row![
-        control(glyph::CHEVRON_DOWN, Msg::Fullscreen, None),
-        source,
-        Space::new().width(Fill),
-    ];
+    let tabs = Row::new();
     #[cfg(feature = "youtube")]
     let tabs = tabs.push(model.video_available().then(|| {
         controls::tab(
@@ -80,11 +101,12 @@ fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
             "Видео",
             model.fullscreen.video.enabled(),
             Action::Video,
+            compact,
         )
     }));
     tabs.push(panel('\u{f130}', "Текст", Panel::Lyrics))
         .push(panel(icons::PLAYLIST_PLAY, "Очередь", Panel::Queue))
-        .spacing(gap::SM)
+        .spacing(if compact { gap::XS } else { gap::SM })
         .align_y(Center)
         .into()
 }
@@ -93,8 +115,8 @@ fn stage<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     responsive(move |area| {
         let side = match model.fullscreen.panel {
             Panel::Artwork => None,
-            Panel::Lyrics => Some(panels::lyrics(model)),
-            Panel::Queue => Some(panels::queue(model)),
+            Panel::Lyrics => Some(panels::lyrics(model, false)),
+            Panel::Queue => Some(panels::queue(model, false)),
         };
         let display = (side.is_none() || area.width >= 640.0).then(|| media(model, track));
         let panel = side.map(|list| {
@@ -208,7 +230,7 @@ fn footer<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     .width(Fill);
     let controls = row![
         labels,
-        player::controls(model),
+        player::controls(model, true),
         container(player::volume(model)).align_right(Fill),
     ]
     .align_y(Center)

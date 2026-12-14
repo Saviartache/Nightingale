@@ -119,10 +119,10 @@ impl App {
 
     fn view(&self) -> Element<'_, Message> {
         let body = match &self.model {
-            Some(model) if model.fullscreen.open() => return ui::fullscreen::view(model),
             Some(model) => ui::view(model, &self.window),
             None => ui::startup(self.failure.as_deref()),
         };
-        ui::frame(&self.window, body)
+        let expanded = self.model.as_ref().is_some_and(|m| m.fullscreen.open());
+        ui::frame(&self.window, body, expanded)
     }
 }

@@ -21,6 +21,7 @@ enum Step {
 struct Test {
     app: App,
     stage: u8,
+    before_player: Option<Size>,
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -57,7 +58,12 @@ impl Test {
             Step::Timeout
         });
         let tasks = Task::batch([events.map(Step::App), timeout]);
-        (Self { app, stage: 0 }, tasks)
+        let test = Self {
+            app,
+            stage: 0,
+            before_player: None,
+        };
+        (test, tasks)
     }
 
     fn view(&self) -> Element<'_, Step> {
@@ -81,14 +87,7 @@ impl Test {
             Step::Capture => window::oldest()
                 .and_then(|id| window::mode(id).map(move |mode| Step::Mode(id, mode))),
             Step::Mode(id, mode) => {
-                let expected = if matches!(self.stage, 7..=9 | 12) {
-                    window::Mode::Fullscreen
-                } else {
-                    window::Mode::Windowed
-                };
-                if mode != expected {
-                    return settle();
-                }
+                assert_eq!(mode, window::Mode::Windowed, "stage {}", self.stage);
                 window::screenshot(id).map(Step::Rendered)
             }
             Step::Rendered(frame) => self.next(frame),
@@ -120,14 +119,22 @@ impl Test {
         ));
     }
 
-    fn next(&mut self, frame: window::Screenshot) -> Task<Step> {
-        // macOS may still be animating the window after acknowledging the mode change.
-        let width = frame.size.width as f32 / frame.scale_factor;
-        if (self.stage == 10 && width > frame::outer(Size::new(1024.0, 680.0)).width + 1.0)
-            || (matches!(self.stage, 5 | 11 | 13) && width >= 700.0)
-        {
-            return settle();
+    fn check_window(&mut self, size: Size) {
+        let mini = matches!(self.stage, 5 | 11..=16);
+        assert_eq!(self.app.window.mini, mini, "stage {}", self.stage);
+        let screen = &self.app.model.as_ref().unwrap().fullscreen;
+        let expanded = matches!(self.stage, 7..=9 | 12 | 14..=15);
+        assert_eq!(screen.open(), expanded, "stage {}", self.stage);
+        match self.stage {
+            6 | 11 => self.before_player = Some(size),
+            7..=10 | 12..=16 => {
+                assert_eq!(Some(size), self.before_player, "stage {}", self.stage);
+            }
+            _ => {}
         }
+    }
+
+    fn check_capture(&self, frame: &window::Screenshot) {
         assert!(frame.rgba.as_chunks::<4>().0.iter().any(|p| p[0] > 170));
         #[cfg(target_os = "macos")]
         if self.stage == 1 {
@@ -148,6 +155,22 @@ impl Test {
                 )
                 .unwrap();
         }
+    }
+
+    fn next(&mut self, frame: window::Screenshot) -> Task<Step> {
+        use fullscreen::{Action, Panel};
+        let size = Size::new(
+            frame.size.width as f32 / frame.scale_factor,
+            frame.size.height as f32 / frame.scale_factor,
+        );
+        // Only the explicit mini-player switch requests a native window resize.
+        if (matches!(self.stage, 5 | 11) && size.width >= 700.0)
+            || (self.stage == 6 && size.width < 900.0)
+        {
+            return settle();
+        }
+        self.check_window(size);
+        self.check_capture(&frame);
         let message = match self.stage {
             1 => {
                 assert!(self.app.appearance.palette.extended_palette().is_dark);
@@ -165,22 +188,16 @@ impl Test {
                 Message::Mini
             }
             5 => {
-                assert!(width < 700.0);
                 assert_eq!(self.app.model.as_ref().unwrap().config.volume, 0.0);
                 let _ = self.app.update(Message::Player(Player::Mute));
                 Message::Mini
             }
-            6 => {
-                assert!(width >= 900.0);
-                Message::Fullscreen
-            }
-            7 => {
-                assert!(self.app.model.as_ref().unwrap().fullscreen.open());
-                Message::Screen(fullscreen::Action::Panel(fullscreen::Panel::Queue))
-            }
-            8 => {
+            6 | 11 => Message::Fullscreen,
+            7 => Message::Screen(Action::Panel(Panel::Queue)),
+            8 | 14 => {
                 let model = self.app.model.as_mut().unwrap();
-                assert!(model.fullscreen.visible_tracks(&model.player.queue).len() < 60);
+                let visible = model.fullscreen.visible_tracks(&model.player.queue);
+                assert!((1..60).contains(&visible.len()));
                 let lines = (0..10)
                     .map(|i| lyrics::Line {
                         text: format!("Строка текста песни · {}", i + 1),
@@ -189,26 +206,24 @@ impl Test {
                     .collect();
                 model.fullscreen.lines = Some(Ok(lines));
                 model.player.position = 15_000;
-                Message::Screen(fullscreen::Action::Panel(fullscreen::Panel::Lyrics))
+                Message::Screen(Action::Panel(Panel::Lyrics))
             }
-            9 => Message::Escape,
+            9 | 15 => {
+                let screen = &self.app.model.as_ref().unwrap().fullscreen;
+                assert!(matches!(screen.panel, Panel::Lyrics));
+                Message::Escape
+            }
             10 => {
-                assert!(!self.app.model.as_ref().unwrap().fullscreen.open());
                 assert_eq!(self.app.model.as_ref().unwrap().config.volume, 0.8);
                 Message::Mini
             }
-            11 => {
-                assert!(width < 700.0);
-                Message::Fullscreen
-            }
-            12 => {
-                assert!(self.app.model.as_ref().unwrap().fullscreen.open());
-                Message::Escape
-            }
+            12 => Message::Escape,
             13 => {
-                assert!(self.app.window.mini);
-                assert!(!self.app.model.as_ref().unwrap().fullscreen.open());
-                assert!(width < 700.0);
+                let open = self.app.update(Message::Fullscreen).map(Step::App);
+                let queue = self.advance(Message::Screen(Action::Panel(Panel::Queue)));
+                return Task::batch([open, queue]);
+            }
+            16 => {
                 // Rapid switches followed by close must persist the last selection.
                 return Task::batch([
                     self.app.update(Message::NextTheme),
@@ -220,6 +235,10 @@ impl Test {
             }
             _ => panic!("unexpected frame"),
         };
+        self.advance(message)
+    }
+
+    fn advance(&mut self, message: Message) -> Task<Step> {
         self.stage += 1;
         let task = self.app.update(message).map(Step::App);
         Task::batch([task, settle()])
@@ -227,7 +246,7 @@ impl Test {
 }
 
 fn settle() -> Task<Step> {
-    Task::perform(tokio::time::sleep(Duration::from_millis(450)), |_| {
+    Task::perform(tokio::time::sleep(Duration::from_millis(150)), |_| {
         Step::Capture
     })
 }

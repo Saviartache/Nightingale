@@ -6,7 +6,15 @@ pub(super) fn tab(
     title: &'static str,
     active: bool,
     action: Action,
+    compact: bool,
 ) -> View<'static> {
+    if compact {
+        return button(container(text(title).size(size::LEAD)).center_y(30))
+            .padding([0.0, gap::SM])
+            .style(move |_, status| surface(status, active, true))
+            .on_press(Msg::Screen(action))
+            .into();
+    }
     let label = row![icon(symbol).size(22), text(title).size(size::TITLE)]
         .align_y(Center)
         .spacing(gap::SM);
