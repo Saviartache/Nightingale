@@ -27,11 +27,7 @@ pub(super) fn list(model: &Model) -> View<'_> {
             list = list.push(container(more).center_x(Fill));
         }
     }
-    scrollable(list.padding(scrollbar::safe(0)))
-        .style(scrollbar::style())
-        .id("songs")
-        .height(Fill)
-        .into()
+    List::Catalog.view(list)
 }
 
 fn remote_footer(ticket: u64, page: RemotePage) -> View<'static> {

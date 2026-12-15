@@ -28,11 +28,7 @@ fn list(model: &Model) -> View<'_> {
         rows = rows.push(container(item(progress, disabled)).height(DOWNLOAD_ROW));
     }
     rows = rows.push(Space::new().height((count - range.end) as f32 * DOWNLOAD_ROW));
-    scrollable(rows.padding(scrollbar::safe(0)))
-        .id("songs")
-        .style(scrollbar::style())
-        .height(Fill)
-        .into()
+    List::Catalog.view(rows)
 }
 
 fn item(progress: &Progress, disabled: bool) -> View<'_> {

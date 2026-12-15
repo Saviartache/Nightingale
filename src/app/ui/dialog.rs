@@ -68,10 +68,8 @@ fn add<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
                 .on_press(Msg::Library(Library::Add(*id)))
                 .into()
         });
-        let list = Column::with_children(lists)
-            .padding(scrollbar::safe(0))
-            .spacing(gap::XS);
-        body = body.push(container(scrollable(list).style(scrollbar::style())).max_height(190));
+        let list = Column::with_children(lists).spacing(gap::XS);
+        body = body.push(List::Dialog(190.0).view(list));
     }
     let create = Msg::Library(Library::Create);
     let field = TextInput::new("Новый плейлист", &model.playlist_name)
@@ -145,13 +143,12 @@ fn quality<'a>(
     for (index, option) in options.common.iter().enumerate() {
         list = list.push(download(option.label(), Some(index)));
     }
-    let list = scrollable(list.padding(scrollbar::safe(0))).style(scrollbar::style());
     let body = column![
         text(format!("Выбрано треков · {}", options.len())),
         muted(
             "Нажимая Enter, я подтверждаю, что у меня есть разрешение на скачивание выбранных треков."
         ),
-        container(list).max_height(260),
+        List::Dialog(260.0).view(list),
     ]
     .spacing(gap::MD);
     form(model, body)
@@ -181,11 +178,8 @@ fn details<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
     ]
     .spacing(gap::LG)
     .align_y(Center);
-    let panel = column![header, track_actions(model, track), editor(track)]
-        .spacing(gap::MD)
-        .padding(scrollbar::safe(0));
-    let panel = scrollable(panel).style(scrollbar::style());
-    form(model, container(panel).max_height(360))
+    let panel = column![header, track_actions(model, track), editor(track)].spacing(gap::MD);
+    form(model, List::Dialog(360.0).view(panel))
         .title("О треке · сохранить изменения")
         .max_width(690.0)
         .on_enter(Msg::Library(Library::Edit))

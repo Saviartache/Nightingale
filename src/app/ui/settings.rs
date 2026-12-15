@@ -26,13 +26,8 @@ pub(super) fn view(model: &Model) -> View<'_> {
         Card::new(menu(model)),
         Card::new(storage(model)),
     ]
-    .spacing(gap::MD)
-    .padding(scrollbar::safe(0));
-    scrollable(content)
-        .direction(scrollbar::vertical())
-        .style(scrollbar::style())
-        .height(Fill)
-        .into()
+    .spacing(gap::MD);
+    List::Panel.view(content)
 }
 
 fn section(title: &str) -> iced::widget::Text<'_> {

@@ -103,19 +103,11 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
             0,
         ));
     }
-    let footer = visible("settings").then(|| {
-        container(navigation(model, icons::COG, Page::Settings, "Настройки"))
-            .padding(scrollbar::safe(0))
-    });
-    let menu = column![
-        scrollable(list.padding(scrollbar::safe(0)))
-            .direction(scrollbar::vertical())
-            .style(scrollbar::style())
-            .height(Fill),
-        footer,
-    ]
-    .spacing(gap::SM)
-    .width(200);
+    let footer =
+        visible("settings").then(|| navigation(model, icons::COG, Page::Settings, "Настройки"));
+    let menu = column![List::Panel.view(list), footer]
+        .spacing(gap::SM)
+        .width(200);
     Some(menu.into())
 }
 

@@ -1,13 +1,51 @@
-use super::{Column, Model, Msg};
+use super::{Column, Model, Msg, View, gap, scrollbar};
 use crate::app::fullscreen::Action;
 use iced::advanced::widget::Tree;
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
-use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, window};
+use iced::widget::{container, scrollable};
+use iced::{Element, Event, Fill, Length, Rectangle, Renderer, Size, Theme, padding, window};
 use std::ops::Range;
 
 #[cfg(test)]
 #[path = "../../../tests/app/viewport.rs"]
 mod tests;
+
+pub(super) enum List {
+    Catalog,
+    FullscreenQueue,
+    Panel,
+    Dialog(f32),
+}
+
+impl List {
+    pub(super) fn view(self, rows: Column<'_, Msg>) -> View<'_> {
+        let (gutter, direction) = match self {
+            Self::FullscreenQueue => {
+                let rail = scrollbar::properties()
+                    .width(gap::XS)
+                    .scroller_width(gap::XS);
+                (gap::SM, scrollable::Direction::Vertical(rail))
+            }
+            _ => (scrollbar::SAFE_PADDING, scrollbar::vertical()),
+        };
+        let scroll = scrollable(rows.padding(padding::right(gutter)))
+            .width(Fill)
+            .direction(direction)
+            .style(scrollbar::style());
+        let scroll = match self {
+            Self::Catalog => scroll.id("songs").height(Fill),
+            Self::FullscreenQueue => scroll.id("fullscreen-queue").height(Fill),
+            Self::Panel => scroll.height(Fill),
+            Self::Dialog(_) => scroll,
+        };
+        // Extend only the scrollbar into the existing margin. Rows keep the header's width.
+        let list = container(scroll).padding(padding::right(-gutter));
+        match self {
+            Self::Dialog(limit) => list.max_height(limit).into(),
+            _ => list.into(),
+        }
+    }
+}
 
 pub(super) fn rows<'a>(model: &Model, range: &Range<usize>, row: f32) -> Column<'a, Msg> {
     let screen = &model.fullscreen;

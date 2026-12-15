@@ -15,14 +15,8 @@ pub(super) fn view(model: &Model) -> View<'_> {
             list = list.push(entry(model, rank, slot, index_width));
         }
     }
-    let list = list
-        .push(Space::new().height((len - range.end) as f32 * QUEUE_ROW))
-        .padding(scrollbar::safe(0));
-    let scroll = scrollable(list)
-        .id("fullscreen-queue")
-        .direction(scrollbar::vertical())
-        .style(scrollbar::style())
-        .height(Fill);
+    let list = list.push(Space::new().height((len - range.end) as f32 * QUEUE_ROW));
+    let scroll = List::FullscreenQueue.view(list);
     let header = row![
         rich_text([
             span::<(), _>("Очередь"),

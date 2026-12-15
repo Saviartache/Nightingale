@@ -132,11 +132,7 @@ fn playlists(model: &Model) -> View<'_> {
         list = list.push(container(open).height(TRACK_ROW));
     }
     list = list.push(Space::new().height((entries.len() - range.end) as f32 * TRACK_ROW));
-    scrollable(list.padding(scrollbar::safe(0)))
-        .id("songs")
-        .height(Fill)
-        .style(scrollbar::style())
-        .into()
+    List::Catalog.view(list)
 }
 
 fn empty(model: &Model) -> View<'_> {
