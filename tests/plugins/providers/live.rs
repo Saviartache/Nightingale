@@ -11,6 +11,14 @@ use nightingale::storage::Storage;
 use std::{error::Error, time::Duration};
 use tokio::time::timeout;
 
+#[cfg(all(
+    feature = "archive",
+    feature = "audius",
+    feature = "soundcloud",
+    feature = "spotify"
+))]
+mod services;
+
 #[cfg(feature = "zaycev")]
 #[path = "zaycev/live.rs"]
 mod zaycev;
@@ -55,6 +63,22 @@ async fn run() -> Result<(), Box<dyn Error>> {
         registry: ProviderRegistry::default(),
     };
     let mode = std::env::args().nth(1);
+    if mode.as_deref() == Some("--services") {
+        #[cfg(all(
+            feature = "archive",
+            feature = "audius",
+            feature = "soundcloud",
+            feature = "spotify"
+        ))]
+        return timeout(Duration::from_secs(140), services::check(probe)).await?;
+        #[cfg(not(all(
+            feature = "archive",
+            feature = "audius",
+            feature = "soundcloud",
+            feature = "spotify"
+        )))]
+        return Err("Enable archive, audius, soundcloud and spotify for --services".into());
+    }
     if mode.as_deref() == Some("--zaycev") {
         #[cfg(feature = "zaycev")]
         return timeout(Duration::from_secs(90), zaycev::check(probe)).await?;

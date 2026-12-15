@@ -80,6 +80,25 @@ fn tunnel_addresses_are_restricted_to_media_services() {
 }
 
 #[test]
+fn catalog_and_artwork_hosts_follow_provider_features() {
+    for (host, enabled) in [
+        ("api.audius.co", cfg!(feature = "audius")),
+        ("creatornode.audius.co", cfg!(feature = "audius")),
+        ("archive.org", cfg!(feature = "archive")),
+        ("ia903106.us.archive.org", cfg!(feature = "archive")),
+        ("open.spotify.com", cfg!(feature = "spotify")),
+        ("i.scdn.co", cfg!(feature = "spotify")),
+        ("m.soundcloud.com", cfg!(feature = "soundcloud")),
+        ("i1.sndcdn.com", cfg!(feature = "soundcloud")),
+    ] {
+        let address = "198.18.0.19".parse().unwrap();
+        assert_eq!(tunnel_address(host, address), enabled);
+        assert!(!tunnel_address(&format!("{host}.invalid"), address));
+        assert!(!tunnel_address(host, "127.0.0.1".parse().unwrap()));
+    }
+}
+
+#[test]
 fn signed_stream_exceptions_follow_enabled_plugins() {
     let signed = "https://rr1.googlevideo.com/videoplayback?x=1";
     assert_eq!(stream_url(signed).is_ok(), cfg!(feature = "youtube"));

@@ -26,9 +26,16 @@ path = "tests/plugins/providers/yandex/live.rs"
 required-features = ["yandex"]
 
 [features]
-default = ["desktop", "youtube", "hitmo", "yandex", "zaycev", "adblock"]
+default = [
+    "desktop", "youtube", "hitmo", "yandex", "zaycev", "adblock",
+    "archive", "audius", "soundcloud", "spotify",
+]
 storage = ["dep:dirs", "dep:serde_json", "dep:tempfile"]
 catalog = ["storage", "dep:image", "dep:lofty", "dep:rusqlite", "dep:sha2"]
+archive = ["catalog", "dep:open"]
+audius = ["catalog", "dep:open"]
+soundcloud = ["catalog", "dep:open"]
+spotify = ["catalog", "dep:open"]
 youtube = ["catalog", "dep:base64", "dep:open"]
 hitmo = ["catalog", "dep:open"]
 yandex = ["catalog", "dep:open", "dep:md-5"]

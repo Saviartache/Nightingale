@@ -1,0 +1,193 @@
+use super::{MusicProvider, SoundCloudProvider, links, page::Page};
+use crate::core::Track;
+use reqwest::Url;
+use serde_json::{Value, json};
+
+const SONG: &str = "soundcloud:tracks:293";
+const OTHER: &str = "soundcloud:tracks:294";
+const USER: &str = "soundcloud:users:183";
+const SET: &str = "soundcloud:playlists:18";
+const CHART: &str = "soundcloud:system-playlists:trending-by-genre:all-genres";
+
+fn provider() -> SoundCloudProvider {
+    SoundCloudProvider::new(crate::network::client().unwrap())
+}
+
+fn song(urn: &str, path: &str) -> Value {
+    json!({ "data": {
+        "kind": "track", "urn": urn, "user": USER, "title": "Flickermood",
+        "permalink_url": format!("https://soundcloud.com/forss/{path}"),
+        "public": true, "sharing": "public", "full_duration": 213886, "duration": 30000,
+        "artwork_url": "https://i1.sndcdn.com/artworks-123-ab-large.jpg",
+        "publisher_metadata": { "album_title": "Soulhack" }
+    } })
+}
+
+fn entities() -> Value {
+    json!({
+        "tracks": { (SONG): song(SONG, "flickermood"), (OTHER): song(OTHER, "using-splashes") },
+        "users": { (USER): { "data": { "username": "Forss" } } },
+        "searchResultsCollections": { "sounds:Forss": { "data": { "collection": [
+            { "id": OTHER, "schema": "track" }, { "id": SONG, "schema": "track" }
+        ] } } },
+        "playlists": { (SET): { "data": {
+            "kind": "playlist", "urn": SET, "permalink_url": "https://soundcloud.com/forss/sets/soulhack",
+            "public": true, "sharing": "public", "track_count": 3, "tracks": [SONG, OTHER, SONG]
+        } } },
+        "systemPlaylists": { (CHART): { "data": {
+            "kind": "system-playlist", "urn": CHART, "is_public": true,
+            "collection": [SONG, OTHER], "tracks": [SONG, OTHER, "soundcloud:tracks:295"]
+        } } }
+    })
+}
+
+fn page(entities: Value) -> Page {
+    let data = json!({ "props": { "pageProps": {
+        "trackUrn": SONG, "playlistUrn": SET, "systemPlaylistUrn": CHART,
+        "initialStoreState": { "entities": entities }
+    } } });
+    Page::parse(&format!(
+        r#"<script id="__NEXT_DATA__" type="application/json">{data}</script>"#
+    ))
+    .unwrap()
+}
+
+#[test]
+fn links_drop_tracking_and_reject_private_paths_and_non_tracks() {
+    let provider = provider();
+    let link = |raw| provider.track_link(&Url::parse(raw).unwrap()).unwrap();
+    let url = "https://m.soundcloud.com/forss/flickermood/?in=other&si=tracking#t=0:03";
+    let track = link(url).unwrap();
+    assert_eq!(track.id, "soundcloud:forss/flickermood");
+    let set = Url::parse("https://soundcloud.com/forss/sets/soulhack?utm_source=app").unwrap();
+    assert_eq!(
+        provider.playlist_link(&set).as_deref(),
+        Some("forss/sets/soulhack")
+    );
+    assert!(link(set.as_str()).is_none());
+    for raw in [
+        "https://soundcloud.com.evil.example/forss/flickermood",
+        "http://soundcloud.com/forss/flickermood",
+        "https://user@soundcloud.com/forss/flickermood",
+        "https://soundcloud.com:8080/forss/flickermood",
+        "https://soundcloud.com/forss/flickermood/s-private",
+        "https://soundcloud.com/forss/sets/soulhack/s-private",
+        "https://soundcloud.com/forss/a%2Fb",
+        "https://soundcloud.com/search/sounds",
+        "https://soundcloud.com/forss/sets",
+        "https://soundcloud.com/forss/likes",
+        "https://soundcloud.com/forss",
+    ] {
+        assert!(link(raw).is_none(), "{raw}");
+        assert!(provider.playlist_link(&Url::parse(raw).unwrap()).is_none());
+    }
+}
+
+#[test]
+fn maps_metadata_for_the_requested_track_only() {
+    let page = page(entities());
+    let track = page.metadata("forss/flickermood").unwrap();
+    assert_eq!(track.artist, "Forss");
+    assert_eq!(track.album, "Soulhack");
+    assert_eq!(track.duration_ms, 213886);
+    assert_eq!(track.id, "soundcloud:forss/flickermood");
+    assert_eq!(
+        track.artwork.as_deref(),
+        Some("https://i1.sndcdn.com/artworks-123-ab-t500x500.jpg")
+    );
+    assert!(page.metadata("forss/using-splashes").is_err());
+    assert!(Page::parse("<script>not a SoundCloud page</script>").is_err());
+}
+
+#[test]
+fn search_uses_ranked_ids_and_only_the_requested_window() {
+    let page = page(entities());
+    let found = page.search("Forss", 0, 1).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].source_id, "forss/using-splashes");
+    let next = page.search("Forss", 1, usize::MAX).unwrap();
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].source_id, "forss/flickermood");
+    assert!(page.search("unrelated", 0, 1).is_err());
+    assert_eq!(
+        page.trending().unwrap(),
+        [next[0].clone(), found[0].clone()]
+    );
+}
+
+#[test]
+fn sets_preserve_repeats_and_reject_missing_or_private_records() {
+    let id = "forss/sets/soulhack";
+    let tracks = page(entities()).playlist(id).unwrap();
+    assert_eq!(tracks.len(), 3);
+    assert_eq!(tracks[0], tracks[2]);
+    assert_ne!(tracks[0], tracks[1]);
+    assert!(page(entities()).playlist("forss/sets/other").is_err());
+    let mut data = entities();
+    data["playlists"][SET]["data"]["track_count"] = 4.into();
+    assert!(page(data).playlist(id).is_err());
+    let mut data = entities();
+    data["tracks"][OTHER]["data"]["sharing"] = "private".into();
+    assert!(page(data).playlist(id).is_err());
+    let mut data = entities();
+    data["tracks"][OTHER]["data"]["urn"] = SONG.into();
+    assert!(page(data).playlist(id).is_err());
+}
+
+#[test]
+fn incomplete_set_is_never_imported_as_a_shorter_playlist() {
+    let mut data = entities();
+    let set = &mut data["playlists"][SET]["data"];
+    set["track_count"] = 21.into();
+    set["tracks"] = json!(vec![SONG; 21]);
+    let error = page(data).playlist("forss/sets/soulhack").unwrap_err();
+    assert!(error.contains("20"));
+}
+
+#[test]
+fn rejects_untrusted_cover_urls() {
+    for raw in [
+        "https://noti1.sndcdn.com/artworks-123-ab-large.jpg",
+        "https://i1.sndcdn.com/artworks-123-ab-large.jpg?private=1",
+        "https://i1.sndcdn.com/other.jpg",
+        "http://i1.sndcdn.com/artworks-123-ab-large.jpg",
+    ] {
+        assert!(!links::artwork(&Url::parse(raw).unwrap()));
+    }
+}
+
+#[tokio::test]
+async fn refuses_forged_ids_and_unsupported_actions_before_io() {
+    let provider = provider();
+    let caps = provider.capabilities();
+    assert!(caps.search && caps.recommendations && caps.metadata && caps.playlists);
+    assert!(caps.external_link && !caps.playback && !caps.download);
+    assert!(
+        provider
+            .metadata("soundcloud:../other".into())
+            .await
+            .is_err()
+    );
+    assert!(provider.playlist("x/sets/a?secret".into()).await.is_err());
+    assert!(
+        provider
+            .search("https://example.org".into(), 0, 1)
+            .await
+            .is_err()
+    );
+    assert!(
+        provider
+            .search("query".into(), 10, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let track = Track {
+        provider: "soundcloud".into(),
+        source_id: "forss/flickermood".into(),
+        id: "soundcloud:forss/other".into(),
+        ..Default::default()
+    };
+    assert!(provider.open_original(track.clone()).await.is_err());
+    assert!(provider.downloads(track).await.is_err());
+}

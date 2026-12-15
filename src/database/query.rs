@@ -133,6 +133,24 @@ impl Database {
         .await
     }
 
+    #[cfg(feature = "desktop")]
+    pub(crate) async fn service_tracks(
+        &self,
+        provider: &'static str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<Track>, String> {
+        self.run(move |db, _| {
+            select(
+                db,
+                "SELECT * FROM catalog WHERE provider=?1
+                 ORDER BY title COLLATE NOCASE, id LIMIT ?2 OFFSET ?3",
+                params![provider, i64::try_from(limit)?, i64::try_from(offset)?],
+            )
+        })
+        .await
+    }
+
     pub async fn favorites(&self) -> Result<Vec<Track>, String> {
         self.run(|db, _| {
             select(

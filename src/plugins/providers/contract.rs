@@ -40,6 +40,7 @@ pub struct ProviderBadge<'a> {
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ProviderCapabilities {
     pub external_link: bool,
+    pub external_search: bool,
     /// Generic file links are matched after service-specific links.
     pub file_links: bool,
     pub temporary_urls: bool,
@@ -152,6 +153,9 @@ pub trait MusicProvider: Send + Sync {
         None
     }
     fn open_original(&self, _track: Track) -> Call<'_, ()> {
+        unsupported()
+    }
+    fn open_search(&self, _query: String) -> Call<'_, ()> {
         unsupported()
     }
     fn search(&self, _query: String, _offset: usize, _limit: usize) -> Call<'_, Vec<Track>> {

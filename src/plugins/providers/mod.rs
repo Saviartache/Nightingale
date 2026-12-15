@@ -1,10 +1,25 @@
+#[cfg(feature = "archive")]
+mod archive;
+#[cfg(feature = "audius")]
+mod audius;
 mod contract;
 mod direct;
 #[cfg(feature = "hitmo")]
 mod hitmo;
 mod local;
 mod registry;
-#[cfg(any(feature = "yandex", feature = "zaycev"))]
+#[cfg(feature = "soundcloud")]
+mod soundcloud;
+#[cfg(feature = "spotify")]
+mod spotify;
+#[cfg(any(
+    feature = "archive",
+    feature = "audius",
+    feature = "soundcloud",
+    feature = "spotify",
+    feature = "yandex",
+    feature = "zaycev"
+))]
 mod web;
 #[cfg(feature = "yandex")]
 mod yandex;
@@ -19,6 +34,10 @@ mod tests;
 
 pub use crate::config::LOCAL_LIBRARY;
 use crate::database::Database;
+#[cfg(feature = "archive")]
+pub use archive::ArchiveProvider;
+#[cfg(feature = "audius")]
+pub use audius::AudiusProvider;
 pub use contract::{
     AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderAccount,
     ProviderBadge, ProviderCapabilities, ProviderEvent,
@@ -28,6 +47,10 @@ pub use direct::DirectProvider;
 pub use hitmo::HitmoProvider;
 pub use local::LocalLibraryProvider;
 pub use registry::{ProviderRegistry, validate_base_url};
+#[cfg(feature = "soundcloud")]
+pub use soundcloud::SoundCloudProvider;
+#[cfg(feature = "spotify")]
+pub use spotify::SpotifyProvider;
 #[cfg(feature = "yandex")]
 pub use yandex::YandexMusicProvider;
 #[cfg(feature = "youtube")]
@@ -43,6 +66,14 @@ pub fn builtins(db: Database, client: reqwest::Client) -> Result<ProviderRegistr
     providers.register(HitmoProvider::new(client.clone()))?;
     #[cfg(feature = "yandex")]
     providers.register(YandexMusicProvider::new(client.clone()))?;
+    #[cfg(feature = "archive")]
+    providers.register(ArchiveProvider::new(client.clone()))?;
+    #[cfg(feature = "audius")]
+    providers.register(AudiusProvider::new(client.clone()))?;
+    #[cfg(feature = "soundcloud")]
+    providers.register(SoundCloudProvider::new(client.clone()))?;
+    #[cfg(feature = "spotify")]
+    providers.register(SpotifyProvider::new(client.clone()))?;
     #[cfg(feature = "zaycev")]
     providers.register(ZaycevProvider::new(client.clone()))?;
     #[cfg(feature = "youtube")]

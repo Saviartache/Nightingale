@@ -57,15 +57,26 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         player.queue.current().is_some_and(|t| t.id == track.id)
     };
     let toggle = current && (queue || player.active || player.starting());
-    let play = if toggle {
-        Player::Key(MediaKey::Toggle)
+    let external = model.providers.external_only(track);
+    let action = if external {
+        let open = model.providers.find(&track.provider).is_some();
+        icons::button(glyph::EXTERNAL_LINK)
+            .variant(ButtonVariant::Neutral)
+            .on_press_maybe(open.then_some(Msg::Library(Library::OriginalAt(index))))
     } else {
-        Player::Play(index)
-    };
-    let symbol = if toggle && (player.playing || player.starting()) {
-        icons::PAUSE
-    } else {
-        icons::PLAY
+        let play = if toggle {
+            Player::Key(MediaKey::Toggle)
+        } else {
+            Player::Play(index)
+        };
+        let symbol = if toggle && (player.playing || player.starting()) {
+            icons::PAUSE
+        } else {
+            icons::PLAY
+        };
+        icons::button(symbol)
+            .variant(selected(current))
+            .on_press(Msg::Player(play))
     };
     let duration = if track.duration_ms == 0 {
         "—".into()
@@ -73,9 +84,7 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         time(track.duration_ms)
     };
     let line = row![
-        icons::button(symbol)
-            .variant(selected(current))
-            .on_press(Msg::Player(play)),
+        action,
         cover(model, Some(track), COVER),
         title(model, track, index, current),
         text(duration)
@@ -92,7 +101,7 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
                 .on_press(Msg::Transfer(Transfer::Queue(Some(index))))
         }),
         icons::button(icons::PLAYLIST_PLUS).on_press(Msg::Library(Library::ChoosePlaylist(index))),
-        queue_tools(queue, index),
+        (queue || !external).then(|| queue_tools(queue, index)),
     ];
     container(line.align_y(Center).spacing(gap::SM))
         .height(TRACK_ROW)

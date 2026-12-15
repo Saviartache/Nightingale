@@ -55,7 +55,7 @@ pub(super) async fn fetch(
     page: Page,
     offset: usize,
 ) -> Result<Results, String> {
-    let paginated = matches!(page, Page::Home | Page::Search(_) | Page::History);
+    let mut paginated = matches!(page, Page::Home | Page::Search(_) | Page::History);
     let mut rule = page.filterable().then(super::Rule::default);
     let mut detail = None;
     let mut tracks = match page {
@@ -67,6 +67,10 @@ pub(super) async fn fetch(
         Page::History => db.history(offset, PAGE_SIZE + 1).await?,
         Page::Favorites => db.collection().await?,
         Page::Playlist(id, _) => providers.local()?.playlist(id.to_string()).await?,
+        Page::Service(id) if !providers.get(id)?.capabilities().recommendations => {
+            paginated = true;
+            db.service_tracks(id, offset, PAGE_SIZE + 1).await?
+        }
         Page::Smart(id, _) => {
             let (source, json) = db.smart_rule(id).await?;
             rule = Some(

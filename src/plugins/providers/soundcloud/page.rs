@@ -1,0 +1,188 @@
+use super::{INCOMPLETE, SEARCH_SIZE, UNAVAILABLE, links, sound::Sound};
+use crate::core::Track;
+use reqwest::Url;
+use serde::Deserialize;
+use std::collections::HashMap;
+
+const CHART: &str = "soundcloud:system-playlists:trending-by-genre:all-genres";
+const SET_LIMIT: usize = 20;
+
+#[derive(Deserialize)]
+struct NextData {
+    props: Props,
+}
+
+#[derive(Deserialize)]
+struct Props {
+    #[serde(rename = "pageProps")]
+    page: Page,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Page {
+    track_urn: Option<String>,
+    playlist_urn: Option<String>,
+    system_playlist_urn: Option<String>,
+    initial_store_state: State,
+}
+
+#[derive(Deserialize)]
+struct State {
+    entities: Entities,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Entities {
+    tracks: Records<Sound>,
+    users: Records<User>,
+    #[serde(default)]
+    playlists: Records<Playlist>,
+    #[serde(default)]
+    system_playlists: Records<Chart>,
+    #[serde(default)]
+    search_results_collections: Records<Results>,
+}
+
+type Records<T> = HashMap<String, Record<T>>;
+
+#[derive(Deserialize)]
+struct Record<T> {
+    data: Option<T>,
+}
+
+fn lookup<'a, T>(records: &'a Records<T>, id: &str) -> Result<&'a T, String> {
+    records
+        .get(id)
+        .and_then(|item| item.data.as_ref())
+        .ok_or_else(|| INCOMPLETE.into())
+}
+
+#[derive(Deserialize)]
+struct Results {
+    collection: Vec<Hit>,
+}
+
+#[derive(Deserialize)]
+struct Hit {
+    schema: String,
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct Playlist {
+    kind: String,
+    urn: String,
+    permalink_url: String,
+    public: bool,
+    sharing: String,
+    track_count: usize,
+    tracks: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Chart {
+    kind: String,
+    urn: String,
+    is_public: bool,
+    collection: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct User {
+    username: Option<String>,
+}
+
+impl Entities {
+    fn track(&self, urn: &str) -> Result<Track, String> {
+        let sound = lookup(&self.tracks, urn)?;
+        let user = lookup(&self.users, sound.user.as_deref().ok_or(INCOMPLETE)?)?;
+        sound.track(urn, user.username.as_deref().ok_or(INCOMPLETE)?)
+    }
+}
+
+impl Page {
+    pub(super) fn parse(html: &str) -> Result<Self, String> {
+        let data = html
+            .split_once(r#"<script id="__NEXT_DATA__""#)
+            .and_then(|(_, script)| script.split_once('>'))
+            .and_then(|(_, body)| body.split_once("</script>"))
+            .ok_or(INCOMPLETE)?
+            .0;
+        serde_json::from_str::<NextData>(data)
+            .map(|data| data.props.page)
+            .map_err(|_| INCOMPLETE.into())
+    }
+
+    pub(super) fn metadata(&self, id: &str) -> Result<Track, String> {
+        let entities = &self.initial_store_state.entities;
+        let track = entities.track(self.track_urn.as_deref().ok_or(UNAVAILABLE)?)?;
+        if track.source_id != id {
+            return Err("SoundCloud вернул другой трек".into());
+        }
+        Ok(track)
+    }
+
+    pub(super) fn search(
+        &self,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<Track>, String> {
+        let entities = &self.initial_store_state.entities;
+        let results = lookup(
+            &entities.search_results_collections,
+            &format!("sounds:{query}"),
+        )?;
+        results
+            .collection
+            .iter()
+            .filter(|item| item.schema == "track")
+            .take(SEARCH_SIZE)
+            .skip(offset)
+            .take(limit)
+            .map(|item| entities.track(&item.id))
+            .collect()
+    }
+
+    pub(super) fn playlist(&self, id: &str) -> Result<Vec<Track>, String> {
+        let entities = &self.initial_store_state.entities;
+        let urn = self.playlist_urn.as_deref().ok_or(UNAVAILABLE)?;
+        let set = lookup(&entities.playlists, urn)?;
+        let url = Url::parse(&set.permalink_url).map_err(|_| INCOMPLETE)?;
+        if set.kind != "playlist"
+            || set.urn != urn
+            || !set.public
+            || set.sharing != "public"
+            || links::path(&url) != Some(id)
+        {
+            return Err(UNAVAILABLE.into());
+        }
+        if set.track_count > SET_LIMIT {
+            return Err("В Nightingale можно открыть сет SoundCloud до 20 треков".into());
+        }
+        if set.track_count == 0 || set.track_count != set.tracks.len() {
+            return Err(INCOMPLETE.into());
+        }
+        set.tracks.iter().map(|id| entities.track(id)).collect()
+    }
+
+    pub(super) fn trending(&self) -> Result<Vec<Track>, String> {
+        let entities = &self.initial_store_state.entities;
+        let chart = lookup(&entities.system_playlists, CHART)?;
+        if self.system_playlist_urn.as_deref() != Some(CHART)
+            || chart.urn != CHART
+            || chart.kind != "system-playlist"
+            || !chart.is_public
+        {
+            return Err(INCOMPLETE.into());
+        }
+        chart
+            .collection
+            .iter()
+            .take(SET_LIMIT)
+            .map(|id| entities.track(id))
+            .collect()
+    }
+}

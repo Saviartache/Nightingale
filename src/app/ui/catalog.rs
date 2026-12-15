@@ -102,6 +102,22 @@ fn header(model: &Model) -> View<'_> {
     if page.filterable() {
         header = header.push(filters::summary(model));
     }
+    if let Page::Service(id) = page
+        && let Some(provider) = model.providers.find(id)
+        && provider.capabilities().external_search
+    {
+        let action = row![
+            text(format!("Искать в {}", provider.name())).size(size::LEAD),
+            icons::mark(glyph::EXTERNAL_LINK, icons::COMPACT),
+        ]
+        .align_y(Center)
+        .spacing(gap::SM);
+        header = header.push(
+            Button::new(action)
+                .hug()
+                .on_press(Msg::Library(Library::ServiceSearch(id))),
+        );
+    }
     let delete = match page {
         Page::Playlist(id, _) | Page::Smart(id, _) => Some(Dialog::DeletePlaylist(*id)),
         Page::History if !model.rows().is_empty() => Some(Dialog::ClearHistory),
@@ -184,11 +200,15 @@ fn track_actions(model: &Model) -> View<'_> {
         actions = actions
             .push(icons::button(glyph::DOWNLOAD).on_press(Msg::Transfer(Transfer::Queue(None))));
     }
-    if page != &Page::Queue {
+    if page != &Page::Queue
+        && let Some(rank) = model
+            .ordered_rows()
+            .position(|track| !model.providers.external_only(track))
+    {
         actions = actions.push(
             icons::button(icons::PLAY)
                 .variant(ButtonVariant::Primary)
-                .on_press(Msg::Player(Player::Play(model.row_slot(0)))),
+                .on_press(Msg::Player(Player::Play(model.row_slot(rank)))),
         );
     }
     actions.into()
@@ -221,6 +241,8 @@ fn playlists(model: &Model) -> View<'_> {
 
 fn empty(model: &Model) -> View<'_> {
     let page = &model.catalog.page;
+    let saved_links = matches!(page, Page::Service(id) if model.providers.find(id)
+        .is_some_and(|p| !p.capabilities().recommendations));
     let (label, detail) = match page {
         _ if page.filterable() && !model.rows().is_empty() => {
             ("Нет совпадений", "Измените запрос или сбросьте фильтры.")
@@ -244,6 +266,10 @@ fn empty(model: &Model) -> View<'_> {
         Page::Playlist(..) => (
             "Плейлист пуст",
             "Нажмите на значок списка с плюсом рядом с треком и выберите этот плейлист.",
+        ),
+        Page::Service(_) if saved_links => (
+            "Сохранённых ссылок пока нет",
+            "Нажмите на цепочку, вставьте ссылку и добавьте её в плейлист.",
         ),
         Page::Service(_) => (
             "Подборки пока недоступны",
@@ -298,7 +324,7 @@ fn empty(model: &Model) -> View<'_> {
             actions = actions.push(button.on_press(Msg::Navigate(Page::Service(service.id()))));
         }
         body = body.push(actions.spacing(gap::SM));
-    } else if page == &Page::Downloaded {
+    } else if page == &Page::Downloaded || saved_links {
         body = body.push(link_button(model, ButtonVariant::Primary));
     }
     container(body).center(Fill).into()

@@ -139,6 +139,15 @@ fn service_navigation_and_link_handling_follow_the_build_features() {
     let registry = builtins(db, reqwest::Client::new()).unwrap();
     assert!(registry.local().is_ok());
     assert!(registry.get("direct").is_ok());
+    for (id, enabled) in [
+        ("archive", cfg!(feature = "archive")),
+        ("audius", cfg!(feature = "audius")),
+        ("soundcloud", cfg!(feature = "soundcloud")),
+        ("spotify", cfg!(feature = "spotify")),
+    ] {
+        assert_eq!(registry.find(id).is_some(), enabled, "{id}");
+        assert_eq!(registry.services().any(|p| p.id() == id), enabled, "{id}");
+    }
     let youtube = cfg!(feature = "youtube");
     let video = "https://music.youtube.com/watch?v=AbC_9-Fxy78";
     let playlist = "https://www.youtube.com/playlist?list=PLabc";

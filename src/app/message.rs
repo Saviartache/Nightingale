@@ -93,6 +93,7 @@ pub enum Library {
     Favorite(usize),
     ChoosePlaylist(usize),
     Original,
+    OriginalAt(usize),
     Create,
     CreateSmart,
     CopyPlaylist,
@@ -106,6 +107,7 @@ pub enum Library {
     ClearCache,
     Restore,
     Link(bool),
+    ServiceSearch(&'static str),
 }
 
 #[derive(Clone)]

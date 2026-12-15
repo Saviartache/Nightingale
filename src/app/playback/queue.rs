@@ -66,18 +66,30 @@ impl Model {
     }
 
     pub(super) fn play_queued(&mut self, index: usize) -> Task<Message> {
-        if !self.player.queue.select(index) {
+        if self
+            .player
+            .queue
+            .tracks
+            .get(index)
+            .is_none_or(|t| self.providers.external_only(t))
+            || !self.player.queue.select(index)
+        {
             return Task::none();
         }
         self.start(0, false, self.player.queue.shuffle)
     }
 
     pub(super) fn play_catalog_track(&mut self, index: usize) -> Task<Message> {
-        let Some(track) = self.catalog.tracks.get(index) else {
+        let Some(track) = self
+            .catalog
+            .tracks
+            .get(index)
+            .filter(|t| !self.providers.external_only(t))
+        else {
             return Task::none();
         };
-        let queue = &mut self.player.queue;
         if matches!(self.catalog.page, Page::Search(_)) {
+            let queue = &mut self.player.queue;
             if let Some(slot) = queue.tracks.iter().position(|t| t.id == track.id) {
                 return self.play_queued(slot);
             }
@@ -86,15 +98,10 @@ impl Model {
                 queue.advance(false);
             }
         } else {
-            let tracks = &self.catalog.tracks;
-            let mut list = if let Some(slots) = self.catalog.filters.slots() {
-                let Some(rank) = slots.iter().position(|&i| i == index) else {
-                    return Task::none();
-                };
-                Queue::restore(slots.iter().map(|&i| tracks[i].clone()).collect(), rank)
-            } else {
-                Queue::restore(tracks.clone(), index)
+            let Some(mut list) = self.catalog_queue(index) else {
+                return Task::none();
             };
+            let queue = &mut self.player.queue;
             list.repeat = queue.repeat;
             if queue.shuffle {
                 list.toggle_shuffle();
@@ -105,8 +112,30 @@ impl Model {
         self.start(0, false, true)
     }
 
+    fn catalog_queue(&self, index: usize) -> Option<Queue> {
+        let mut tracks = Vec::with_capacity(self.row_count());
+        let mut selected = None;
+        for rank in 0..self.row_count() {
+            let slot = self.row_slot(rank);
+            let track = &self.catalog.tracks[slot];
+            if self.providers.external_only(track) {
+                continue;
+            }
+            if slot == index {
+                selected = Some(tracks.len());
+            }
+            tracks.push(track.clone());
+        }
+        Some(Queue::restore(tracks, selected?))
+    }
+
     pub(super) fn enqueue_track(&mut self, index: usize, next: bool) -> Task<Message> {
-        let Some(track) = self.rows().get(index).cloned() else {
+        let Some(track) = self
+            .rows()
+            .get(index)
+            .filter(|t| !self.providers.external_only(t))
+            .cloned()
+        else {
             return Task::none();
         };
         if next {
@@ -135,7 +164,15 @@ impl Model {
         if !self.catalog.page.is_album() || self.catalog.tracks.is_empty() {
             return Task::none();
         }
-        let count = self.player.append(self.catalog.tracks.iter().cloned());
+        let tracks = self
+            .catalog
+            .tracks
+            .iter()
+            .filter(|t| !self.providers.external_only(t));
+        let count = self.player.append(tracks.cloned());
+        if count == 0 {
+            return self.error("У альбома нет доступных для очереди треков".into());
+        }
         self.notify(Ok(format!("Добавлено в очередь · {count}")));
         Task::batch([self.save_appended(count), self.load_art(), self.prefetch()])
     }

@@ -98,7 +98,10 @@ impl ProviderRegistry {
     }
 
     pub fn services(&self) -> impl Iterator<Item = &dyn MusicProvider> {
-        self.remote().filter(|p| p.capabilities().recommendations)
+        self.remote().filter(|p| {
+            let caps = p.capabilities();
+            caps.recommendations || caps.external_link
+        })
     }
 
     pub fn configure_filters(&self, filters: &crate::network::Filters, enabled: bool) {
@@ -110,11 +113,39 @@ impl ProviderRegistry {
         }
     }
 
+    #[cfg(any(feature = "desktop", feature = "spotify"))]
+    pub(crate) fn external_query(raw: &str) -> Result<&str, String> {
+        let query = raw.trim();
+        if raw.len() > 1024
+            || raw.chars().any(char::is_control)
+            || matches!(query, "." | "..")
+            || query.contains("//")
+            || query.contains('\\')
+            || Url::parse(query).is_ok()
+            || query.split_whitespace().any(|part| {
+                part.split_once(['/', '?', '#'])
+                    .is_some_and(|(host, _)| host.contains('.'))
+            })
+        {
+            return Err("Для поиска на сайте введите название или исполнителя".into());
+        }
+        Ok(query)
+    }
+
     pub fn can_stream(&self, track: &Track) -> bool {
         track.provider != LOCAL_LIBRARY
             && self
                 .find(&track.provider)
                 .is_some_and(|p| p.capabilities().playback)
+    }
+
+    #[cfg(feature = "desktop")]
+    pub(crate) fn external_only(&self, track: &Track) -> bool {
+        track.local_path.is_none()
+            && self.0.get(track.provider.as_str()).is_some_and(|entry| {
+                let caps = entry.provider.capabilities();
+                caps.external_link && !caps.playback
+            })
     }
 
     pub fn track_link(&self, raw: &str) -> Result<Track, String> {

@@ -39,6 +39,7 @@ impl Model {
             Library::Attach => self.attach_file(),
             Library::Import(paths) => self.import_files(paths),
             Library::Link(download) => self.open_link(download),
+            Library::ServiceSearch(id) => self.service_search(id),
             Library::Favorite(i) => self.toggle_favorite(i),
             Library::ChoosePlaylist(i) => {
                 let Some(track) = self.rows().get(i).cloned() else {
@@ -46,7 +47,15 @@ impl Model {
                 };
                 self.show_dialog(Some(Dialog::Add(Box::new(track))))
             }
-            Library::Original => self.open_original(),
+            Library::Original => match &self.dialog {
+                Some(Dialog::Details(track)) => self.open_original(track),
+                _ => Task::none(),
+            },
+            Library::OriginalAt(i) => self
+                .rows()
+                .get(i)
+                .filter(|t| self.providers.external_only(t))
+                .map_or_else(Task::none, |track| self.open_original(track)),
             Library::Create | Library::CreateSmart | Library::CopyPlaylist => {
                 self.create_playlist(action)
             }
@@ -65,16 +74,36 @@ impl Model {
         }
     }
 
-    fn open_original(&self) -> Task<Message> {
-        let Some(Dialog::Details(track)) = &self.dialog else {
-            return Task::none();
-        };
+    fn open_original(&self, track: &Track) -> Task<Message> {
         let providers = self.providers.clone();
-        let track = track.as_ref().clone();
+        let track = track.clone();
         Task::perform(
             async move {
                 let provider = providers.get(&track.provider)?;
                 provider.open_original(track).await.map(|_| String::new())
+            },
+            Message::Notice,
+        )
+    }
+
+    fn service_search(&mut self, id: &'static str) -> Task<Message> {
+        if self.catalog.page != Page::Service(id)
+            || !self
+                .providers
+                .find(id)
+                .is_some_and(|p| p.capabilities().external_search)
+        {
+            return Task::none();
+        }
+        let query = match ProviderRegistry::external_query(&self.catalog.query) {
+            Ok(text) => text.to_owned(),
+            Err(error) => return self.error(error),
+        };
+        let providers = self.providers.clone();
+        Task::perform(
+            async move {
+                providers.get(id)?.open_search(query).await?;
+                Ok(String::new())
             },
             Message::Notice,
         )

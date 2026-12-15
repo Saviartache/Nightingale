@@ -37,6 +37,10 @@ pub(crate) fn stream_url(raw: &str) -> Result<Url, String> {
 }
 
 fn signed_media(host: &str, path: &str) -> bool {
+    #[cfg(feature = "audius")]
+    if host == crate::config::network::AUDIUS_CDN {
+        return crate::config::network::audius_content(path).is_some();
+    }
     SIGNED_MEDIA
         .iter()
         .any(|&(suffix, allowed)| host.ends_with(suffix) && path == allowed)
