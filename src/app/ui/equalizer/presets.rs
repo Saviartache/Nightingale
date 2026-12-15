@@ -9,6 +9,7 @@ pub(super) fn picker(current: Preset) -> View<'static> {
         presets,
         button(glyph::CHEVRON_RIGHT, Action::Cycle(true)),
     ]
+    .align_y(Center)
     .width(Fill)
     .into()
 }

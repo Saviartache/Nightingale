@@ -1,6 +1,10 @@
 mod bands;
 mod presets;
 
+#[cfg(all(test, feature = "desktop-test"))]
+#[path = "../../../../tests/app/equalizer_toolbar.rs"]
+mod tests;
+
 use super::*;
 use crate::app::equalizer::Action;
 use crate::core::equalizer::{Equalizer, Preset};
@@ -93,11 +97,12 @@ fn toolbar(eq: Equalizer, mini: bool) -> View<'static> {
 }
 
 fn button(symbol: char, action: Action) -> View<'static> {
-    Button::icon(symbol)
-        .width(CONTROL.into())
-        .height(CONTROL)
+    let glyph = icon(symbol)
+        .size(font::ICON_SIZE)
+        .line_height(iced::Pixels(CONTROL));
+    iced::widget::button(container(glyph).center(CONTROL))
+        .padding(0)
         .on_press(Msg::Equalizer(action))
-        .build()
         .style(uikit::button::tab(false))
         .into()
 }
