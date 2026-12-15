@@ -50,7 +50,8 @@ impl Remote {
     }
 
     pub fn forget(&self, source: &PlaybackSource) {
-        if let PlaybackSource::Direct(provider, url) = source
+        if let PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) =
+            source
             && let Ok(url) = stream_url(url)
         {
             self.cache.slot(provider, url).forget();

@@ -1,0 +1,109 @@
+use super::*;
+use crate::app::{Bootstrap, Field};
+use crate::storage::Storage;
+use std::sync::Arc;
+
+fn isolated() -> (tempfile::TempDir, Model, Task<Message>) {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let boot = Bootstrap::isolated(storage).unwrap();
+    let (model, startup) = Arc::new(boot).start().unwrap();
+    (temp, model, startup)
+}
+
+#[tokio::test]
+async fn login_input_is_scoped_to_the_dialog_and_discarded_on_submit_or_escape() {
+    let (_temp, mut model, _startup) = isolated();
+    let token = "fake-access-for-test";
+    let input = Message::Input(Field::Token, token.into());
+    assert!(!format!("{input:?}").contains(token));
+    let _ = model.update(input.clone());
+    assert!(model.dialog.is_none());
+    for submit in [false, true] {
+        let dialog = Dialog::Account("yandex", String::new());
+        let _ = model.update(Message::Dialog(Some(dialog)));
+        let _ = model.update(input.clone());
+        assert!(matches!(&model.dialog, Some(Dialog::Account(_, t)) if t == token));
+        if submit {
+            let task = model.update(Message::Account(Action::SignIn));
+            assert_eq!(task.units(), 1);
+            assert_eq!(model.update(Message::Account(Action::SignIn)).units(), 0);
+        } else {
+            let _ = model.update(Message::Escape);
+        }
+        assert!(model.dialog.is_none());
+        assert!(model.catalog.query.is_empty() && model.link.is_empty());
+        assert!(
+            !serde_json::to_string(&model.config)
+                .unwrap()
+                .contains(token)
+        );
+        assert!(!format!("{:?}", model.notice).contains(token));
+    }
+}
+
+#[tokio::test]
+async fn disabling_the_provider_invalidates_pending_sign_in_across_registry_clones() {
+    let (_temp, mut model, _startup) = isolated();
+    let worker = model.providers.clone();
+    let account = worker.get("yandex").unwrap().account().unwrap();
+    let login = account.sign_in("fake-for-test".into());
+    let _ = model.set_provider("yandex", false);
+    let _ = model.set_provider("yandex", true);
+    assert_eq!(login.await.unwrap_err(), "Вход отменён");
+    assert!(!account.signed_in());
+    let _ = model.update(Message::Account(Action::Checked("yandex", 0, Ok(()))));
+    assert!(
+        !model
+            .notice
+            .is_some_and(|(_, text)| text.contains("вход выполнен"))
+    );
+}
+
+#[tokio::test]
+async fn stale_login_errors_cannot_overwrite_the_next_attempt() {
+    let (_temp, mut model, _startup) = isolated();
+    let submit = |model: &mut Model| {
+        model.dialog = Some(Dialog::Account("yandex", "fake-for-test".into()));
+        model.update(Message::Account(Action::SignIn))
+    };
+    let _first = submit(&mut model);
+    let first = model.login.revision;
+    assert!(model.login.pending("yandex"));
+    let _ = model.set_provider("yandex", false);
+    assert!(!model.login.pending("yandex"));
+    let _ = model.set_provider("yandex", true);
+    let _second = submit(&mut model);
+    let notice = model.notice.clone();
+    let failure = |id| Message::Account(Action::Checked("yandex", id, Err("отменено".into())));
+    let _ = model.update(failure(first));
+    assert_eq!(model.notice, notice);
+    assert!(model.login.pending("yandex"));
+    let _ = model.update(failure(model.login.revision));
+    assert!(!model.login.pending("yandex"));
+    assert_eq!(model.notice, Some((true, "отменено".into())));
+}
+
+#[tokio::test]
+async fn sign_out_stops_the_stream_but_preserves_the_queue_and_local_playback() {
+    let (_temp, mut model, _startup) = isolated();
+    let track = model
+        .providers
+        .track_link("https://music.yandex.ru/track/10994777")
+        .unwrap();
+    model.player.queue.tracks.push(track.clone());
+    model.player.position = 10_000;
+    model.player.active = true;
+    model.player.streaming = true;
+    let logout = Message::Account(Action::SignOut("yandex"));
+    let _ = model.update(logout.clone());
+    assert!(!model.player.active);
+    assert_eq!(model.player.queue.current(), Some(&track));
+    assert_eq!(model.player.position, 10_000);
+
+    model.player.queue.tracks[0].local_path = Some("music/track.mp3".into());
+    model.player.active = true;
+    model.player.playing = true;
+    let _ = model.update(logout);
+    assert!(model.player.active && model.player.playing);
+}

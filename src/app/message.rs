@@ -56,6 +56,7 @@ pub enum RemotePage {
 
 #[derive(Clone)]
 pub enum Dialog {
+    Account(&'static str, String),
     Artists,
     Playlist,
     SmartPlaylist,
@@ -74,6 +75,7 @@ pub enum Dialog {
 
 #[derive(Clone, Copy)]
 pub enum Field {
+    Token,
     Search,
     Title,
     Artist,
@@ -168,6 +170,7 @@ pub enum Message {
     ),
     HistoryChanged(Result<(), String>),
     Preference(super::preferences::Action),
+    Account(super::account::Action),
     Art(super::artwork::Event),
     Input(Field, String),
     Dialog(Option<Dialog>),

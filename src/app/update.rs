@@ -306,6 +306,11 @@ impl Model {
             return;
         }
         match field {
+            Field::Token => {
+                if let Some(Dialog::Account(_, token)) = &mut self.dialog {
+                    *token = text;
+                }
+            }
             Field::Search => self.catalog.query = text,
             Field::Playlist => self.playlist_name = text,
             Field::Link => self.link = text,
@@ -330,6 +335,7 @@ impl Model {
     fn settings(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Preference(action) => return self.preference(action),
+            Message::Account(action) => return self.account(action),
             Message::Provider(id, enabled) => return self.set_provider(id, enabled),
             Message::Sidebar(id, visible) => self.set_sidebar(id, visible),
             Message::ResetSidebar => self.config.hidden_sidebar.clear(),

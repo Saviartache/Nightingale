@@ -128,7 +128,8 @@ pub(super) fn timeline(model: &Model) -> View<'_> {
         uikit::widgets::ProgressBar::new(0.0).into()
     };
     let clock = |ms| text(time(ms)).size(size::BODY).font(font::MONO);
-    row![clock(position), progress, clock(total)]
+    let preview = (player.active && player.preview).then(|| muted("Фрагмент"));
+    row![clock(position), progress, preview, clock(total)]
         .align_y(Center)
         .spacing(gap::MD)
         .into()

@@ -180,13 +180,7 @@ impl Model {
             {
                 scope.kind = None;
             }
-            let current = self.player.queue.current();
-            if current.is_some_and(|t| t.provider == id)
-                && (self.player.starting() || self.player.active && self.player.streaming)
-            {
-                self.stop();
-            }
-            self.clear_audio_cache();
+            self.reset_provider_audio(id);
         }
         let refresh = match self.catalog.page {
             Page::Service(provider)

@@ -105,6 +105,7 @@ impl Bootstrap {
             filters,
             config,
             preferences: preferences::State::default(),
+            login: account::Login::default(),
             native,
             manager,
             downloads: BTreeMap::new(),

@@ -1,0 +1,81 @@
+use super::*;
+use serde_json::json;
+
+#[test]
+fn oauth_uses_only_yandex_hosts_and_never_takes_a_redirect_from_input() {
+    let id = "a".repeat(32);
+    let url = oauth_url(Some(&id)).unwrap();
+    assert_eq!(url.domain(), Some("oauth.yandex.ru"));
+    assert!(url.query_pairs().any(|(key, value)| {
+        key == "redirect_uri" && value == "https://oauth.yandex.ru/verification_code"
+    }));
+    assert!(oauth_url(Some("bad&redirect_uri=https://evil.org")).is_err());
+    assert_eq!(oauth_url(None).unwrap().domain(), Some("yandex.ru"));
+}
+
+#[tokio::test]
+async fn sign_out_invalidates_even_an_unpolled_login() {
+    let api = Api::new(Client::new());
+    let pending = api.sign_in("fake-for-test".into());
+    api.sign_out();
+    assert_eq!(pending.await.unwrap_err(), "Вход отменён");
+    assert!(!api.signed_in());
+}
+
+#[test]
+fn oauth_header_stays_on_the_music_api_and_out_of_debug_output() {
+    let value = authorization("  fake-for-test_123  ").unwrap();
+    assert!(value.is_sensitive());
+    let api = Api::new(Client::new());
+    let req = api
+        .request("//example.org/test", &[("text", "a & b")], Some(value))
+        .build()
+        .unwrap();
+    assert_eq!(req.url().domain(), Some("api.music.yandex.net"));
+    assert_eq!(req.headers()[AUTHORIZATION], "OAuth fake-for-test_123");
+    assert_eq!(req.url().query(), Some("text=a+%26+b"));
+    assert!(!format!("{req:?}").contains("fake-for-test"));
+    let guest = api.request("/search", &[], None).build().unwrap();
+    assert!(!guest.headers().contains_key(AUTHORIZATION));
+    for bad in [
+        "",
+        "http://example.org",
+        "OAuth fake",
+        "abc\r\nsecond",
+        &"x".repeat(4097),
+    ] {
+        assert!(authorization(bad).is_err());
+    }
+}
+
+#[test]
+fn no_guest_or_stale_response_can_install_a_token() {
+    let api = Api::new(Client::new());
+    let header = authorization("fake-for-test").unwrap();
+    let user = json!({"account":{"uid":"42"}});
+    for value in [
+        json!({"account":{"regionCode":"ru"}}),
+        json!({"account":{"uid":0}}),
+    ] {
+        assert!(api.connect(0, header.clone(), &value).is_err());
+        assert!(!api.signed_in());
+    }
+    api.connect(0, header.clone(), &user).unwrap();
+    assert!(api.signed_in());
+    api.sign_out();
+    assert!(!api.signed_in());
+    assert!(api.connect(0, header, &user).is_err());
+    assert!(!api.signed_in());
+}
+
+#[test]
+fn malformed_responses_do_not_echo_the_server_body() {
+    for raw in [
+        r#"{"error":{"message":"private"}}"#,
+        "private",
+        r#"{"result":null}"#,
+    ] {
+        assert!(!decode(raw).unwrap_err().contains("private"));
+    }
+    assert_eq!(decode(r#"{"result":[1]}"#).unwrap(), json!([1]));
+}

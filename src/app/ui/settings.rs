@@ -76,6 +76,25 @@ fn providers(model: &Model) -> View<'_> {
             column![text(service.name()).size(size::TITLE), muted(hint)]
                 .width(Fill)
                 .spacing(gap::XS),
+            service.account().map(|account| {
+                if model.login.pending(id) {
+                    return Button::secondary("Проверяем…").hug();
+                }
+                let (label, action) = if account.signed_in() {
+                    (
+                        "Выйти",
+                        Msg::Account(crate::app::account::Action::SignOut(id)),
+                    )
+                } else {
+                    (
+                        "Войти",
+                        Msg::Dialog(Some(Dialog::Account(id, String::new()))),
+                    )
+                };
+                Button::secondary(label)
+                    .hug()
+                    .on_press_maybe(state.then_some(action))
+            }),
             service.base_url().map(|url| {
                 Button::secondary("Адрес")
                     .hug()

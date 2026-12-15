@@ -94,7 +94,17 @@ fn unsupported<T>() -> Call<'static, T> {
     Box::pin(async { Err("Операция недоступна у провайдера".into()) })
 }
 
+pub trait ProviderAccount: Send + Sync {
+    fn signed_in(&self) -> bool;
+    fn open_oauth(&self) -> Call<'static, ()>;
+    fn sign_in(&self, token: String) -> Call<'static, ()>;
+    fn sign_out(&self);
+}
+
 pub trait MusicProvider: Send + Sync {
+    fn account(&self) -> Option<&dyn ProviderAccount> {
+        None
+    }
     fn id(&self) -> &'static str;
     fn name(&self) -> &'static str;
     fn capabilities(&self) -> ProviderCapabilities;

@@ -8,6 +8,7 @@ pub(super) use import::Imports;
 impl Model {
     pub(super) fn show_dialog(&mut self, dialog: Option<Dialog>) -> Task<Message> {
         let focus = match &dialog {
+            Some(Dialog::Account(..)) => Some("provider-token"),
             Some(Dialog::Playlist | Dialog::CopyPlaylist | Dialog::SmartPlaylist) => {
                 self.playlist_name.clear();
                 if matches!(dialog, Some(Dialog::CopyPlaylist)) && self.catalog.page.is_album() {

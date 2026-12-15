@@ -28,7 +28,7 @@ impl Preview {
             PlaybackSource::Segments(stream) if buffer::eligible(stream) => {
                 Recording::Stream(stream.clone(), remote.clone(), interrupt)
             }
-            PlaybackSource::Direct(provider, url) => {
+            PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
                 Recording::Clip(remote.recording(provider, url)?)
             }
             _ => return None,

@@ -4,8 +4,10 @@ mod direct;
 mod hitmo;
 mod local;
 mod registry;
-#[cfg(feature = "zaycev")]
+#[cfg(any(feature = "yandex", feature = "zaycev"))]
 mod web;
+#[cfg(feature = "yandex")]
+mod yandex;
 #[cfg(feature = "youtube")]
 mod youtube;
 #[cfg(feature = "zaycev")]
@@ -18,14 +20,16 @@ mod tests;
 pub use crate::config::LOCAL_LIBRARY;
 use crate::database::Database;
 pub use contract::{
-    AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderBadge,
-    ProviderCapabilities, ProviderEvent,
+    AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderAccount,
+    ProviderBadge, ProviderCapabilities, ProviderEvent,
 };
 pub use direct::DirectProvider;
 #[cfg(feature = "hitmo")]
 pub use hitmo::HitmoProvider;
 pub use local::LocalLibraryProvider;
 pub use registry::{ProviderRegistry, validate_base_url};
+#[cfg(feature = "yandex")]
+pub use yandex::YandexMusicProvider;
 #[cfg(feature = "youtube")]
 pub use youtube::YouTubeMusicProvider;
 #[cfg(feature = "zaycev")]
@@ -37,6 +41,8 @@ pub fn builtins(db: Database, client: reqwest::Client) -> Result<ProviderRegistr
     providers.register(DirectProvider)?;
     #[cfg(feature = "hitmo")]
     providers.register(HitmoProvider::new(client.clone()))?;
+    #[cfg(feature = "yandex")]
+    providers.register(YandexMusicProvider::new(client.clone()))?;
     #[cfg(feature = "zaycev")]
     providers.register(ZaycevProvider::new(client.clone()))?;
     #[cfg(feature = "youtube")]

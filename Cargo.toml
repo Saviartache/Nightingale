@@ -20,12 +20,18 @@ name = "public-media"
 path = "tests/plugins/providers/live.rs"
 required-features = ["youtube"]
 
+[[example]]
+name = "yandex-media"
+path = "tests/plugins/providers/yandex/live.rs"
+required-features = ["yandex"]
+
 [features]
-default = ["desktop", "youtube", "hitmo", "zaycev", "adblock"]
+default = ["desktop", "youtube", "hitmo", "yandex", "zaycev", "adblock"]
 storage = ["dep:dirs", "dep:serde_json", "dep:tempfile"]
 catalog = ["storage", "dep:image", "dep:lofty", "dep:rusqlite", "dep:sha2"]
 youtube = ["catalog", "dep:base64", "dep:open"]
 hitmo = ["catalog", "dep:open"]
+yandex = ["catalog", "dep:open", "dep:md-5"]
 zaycev = ["catalog", "dep:open"]
 adblock = ["storage", "dep:adblock"]
 desktop = [
@@ -54,6 +60,7 @@ rodio = { version = "0.23.0", default-features = false, features = ["playback", 
 adblock = { version = "0.13.7", optional = true, default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
 lofty = { version = "0.26.0", optional = true }
 sha2 = { version = "0.11.3", optional = true }
+md-5 = { version = "=0.11.0", optional = true, default-features = false }
 base64 = { version = "0.23.1", optional = true }
 open = { version = "5.4.5", optional = true }
 tempfile = { version = "3.27.0", optional = true }

@@ -205,7 +205,7 @@ impl Worker {
                 let length = reader.byte_len();
                 (Box::new(reader), Some(length))
             }
-            PlaybackSource::Direct(provider, url) => {
+            PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
                 let mut reader = self.remote.open(interrupt, provider, url, failed)?;
                 // Short clips fit in a bounded buffer. Avoid probing their tail over HTTP.
                 match reader.small_clip().map_err(|_| "Неполная аудиозапись")? {

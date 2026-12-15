@@ -164,7 +164,9 @@ impl NativePlaybackEngine {
         async move {
             match source {
                 PlaybackSource::Local(_) => Ok(()),
-                PlaybackSource::Direct(provider, url) => remote.prefetch(provider, &url).await,
+                PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
+                    remote.prefetch(provider, &url).await
+                }
                 PlaybackSource::Segments(source) => segments::prefetch(&remote, &source).await,
             }
         }

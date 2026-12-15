@@ -35,10 +35,11 @@ impl ProviderRegistry {
 
     pub fn apply_disabled(&self, disabled: &BTreeSet<String>) {
         for (&id, entry) in self.0.iter() {
-            entry.disabled.store(
-                id != LOCAL_LIBRARY && disabled.contains(id),
-                Ordering::Relaxed,
-            );
+            let disable = id != LOCAL_LIBRARY && disabled.contains(id);
+            entry.disabled.store(disable, Ordering::Relaxed);
+            if disable && let Some(account) = entry.provider.account() {
+                account.sign_out();
+            }
         }
     }
 
@@ -171,7 +172,7 @@ impl ProviderRegistry {
         }
         let source = provider.play(track).await?;
         let owner = match &source {
-            PlaybackSource::Direct(id, _) => *id,
+            PlaybackSource::Direct(id, _) | PlaybackSource::Preview(id, _) => *id,
             PlaybackSource::Segments(stream) => stream.0.provider(),
             PlaybackSource::Local(_) => provider.id(),
         };

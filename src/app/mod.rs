@@ -1,3 +1,4 @@
+mod account;
 mod appearance;
 mod artists;
 mod artwork;
@@ -94,6 +95,7 @@ pub(crate) struct Model {
     filters: Filters,
     config: Config,
     preferences: preferences::State,
+    login: account::Login,
     native: NativePlaybackEngine,
     manager: DownloadManager,
     downloads: BTreeMap<String, Progress>,

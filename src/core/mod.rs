@@ -55,6 +55,7 @@ impl Track {
 pub enum PlaybackSource {
     Local(String),
     Direct(&'static str, String),
+    Preview(&'static str, String),
     Segments(Segments),
 }
 
@@ -63,6 +64,7 @@ impl std::fmt::Debug for PlaybackSource {
         match self {
             Self::Local(_) => f.write_str("Local"),
             Self::Direct(provider, _) => f.debug_tuple("Direct").field(provider).finish(),
+            Self::Preview(provider, _) => f.debug_tuple("Preview").field(provider).finish(),
             Self::Segments(source) => source.fmt(f),
         }
     }

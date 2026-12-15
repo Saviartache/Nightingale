@@ -11,6 +11,7 @@ mod tests;
 pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> View<'a> {
     let action = Msg::Library;
     let modal = match dialog {
+        Dialog::Account(id, token) => account(model, id, token),
         Dialog::Playlist => playlist(model, "Новый плейлист", Library::Create),
         Dialog::SmartPlaylist => playlist(model, "Новый смарт-плейлист", Library::CreateSmart),
         Dialog::Artists => super::catalog::artists(model),
@@ -141,16 +142,52 @@ fn base_url<'a>(model: &'a Model, id: &str, value: &'a str) -> Modal<'a, Msg> {
         .on_enter(apply)
 }
 
+fn account<'a>(model: &'a Model, id: &str, token: &'a str) -> Modal<'a, Msg> {
+    use crate::app::account::Action;
+    let name = model.providers.find(id).map_or("Сервис", |p| p.name());
+    let submit = Msg::Account(Action::SignIn);
+    let field = TextInput::new("OAuth-токен", token)
+        .id("provider-token")
+        .secure(true)
+        .width(Fill)
+        .on_input(|s| Msg::Input(Field::Token, s))
+        .on_submit(submit.clone());
+    let actions = row![
+        Button::secondary("Как получить токен")
+            .hug()
+            .on_press(Msg::Account(Action::OAuth)),
+        Space::new().width(Fill),
+        Button::primary("Войти").hug().on_press(submit.clone()),
+    ];
+    let content = column![
+        muted("Укажите OAuth-токен с доступом к музыке."),
+        muted("Он хранится в памяти до выхода или закрытия приложения."),
+        field,
+        actions,
+    ]
+    .spacing(gap::MD);
+    form(model, content)
+        .title(format!("Вход · {name}"))
+        .on_enter(submit)
+}
+
 fn link(model: &Model) -> Modal<'_, Msg> {
     let add = Msg::Library(Library::Link(false));
-    let page = Page::from_link(&model.providers, model.link.trim());
+    let raw = model.link.trim();
+    let page = Page::from_link(&model.providers, raw);
+    let download = raw.is_empty()
+        || page.is_none()
+            && model
+                .providers
+                .track_link(raw)
+                .is_ok_and(|track| model.can_download(&track));
     let input = row![
         TextInput::new("https://", &model.link)
             .id("track-link")
             .on_input(|s| Msg::Input(Field::Link, s))
             .on_submit(add.clone())
             .width(Fill),
-        page.is_none()
+        download
             .then(|| icons::button(glyph::DOWNLOAD).on_press(Msg::Library(Library::Link(true)))),
     ]
     .spacing(gap::SM);

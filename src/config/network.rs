@@ -13,6 +13,14 @@ pub(crate) fn zaycev_cdn(host: &str) -> bool {
 /// Exact public hosts eligible for the system tunnel's RFC 2544 address range.
 pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     "upload.wikimedia.org",
+    #[cfg(feature = "yandex")]
+    "api.music.yandex.net",
+    #[cfg(feature = "yandex")]
+    "avatars.yandex.net",
+    #[cfg(feature = "yandex")]
+    "storage.mds.yandex.net",
+    #[cfg(feature = "yandex")]
+    "mds.storage.yandex.net",
     #[cfg(feature = "adblock")]
     "easylist.to",
     #[cfg(feature = "adblock")]

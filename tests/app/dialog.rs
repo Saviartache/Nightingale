@@ -155,6 +155,29 @@ async fn playlist_and_link_forms_share_a_single_wide_input_row() {
     }
 }
 
+#[cfg(feature = "yandex")]
+#[tokio::test]
+async fn yandex_login_and_stream_only_link_use_the_correct_actions() {
+    use crate::app::account::Action;
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let dialog = Dialog::Account("yandex", String::new());
+    let login = content(&renderer, &model, &dialog);
+    assert_eq!(login.fields.len(), 1);
+    assert!(login.labels.iter().any(|label| label == "Войти"));
+    assert!(matches!(
+        press_enter(&renderer, &model, &dialog).as_slice(),
+        [Msg::Account(Action::SignIn)]
+    ));
+    model.link = "https://music.yandex.ru/track/10994777".into();
+    let form = content(&renderer, &model, &Dialog::Link);
+    assert!(!form.labels.contains(&glyph::DOWNLOAD.to_string()));
+    assert!(matches!(
+        press_enter(&renderer, &model, &Dialog::Link).as_slice(),
+        [Msg::Library(Library::Link(false))]
+    ));
+}
+
 #[tokio::test]
 async fn add_track_shows_only_playlists_and_adds_to_the_clicked_one() {
     let renderer = renderer().await;
