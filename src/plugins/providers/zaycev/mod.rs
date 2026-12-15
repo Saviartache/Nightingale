@@ -69,7 +69,7 @@ impl MusicProvider for ZaycevProvider {
     }
 
     fn description(&self) -> &'static str {
-        "Поиск треков и исполнителей, сборники и рекомендации"
+        "Поиск треков и исполнителей"
     }
 
     fn icon(&self) -> Option<char> {

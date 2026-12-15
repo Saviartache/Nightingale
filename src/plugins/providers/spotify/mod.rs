@@ -51,7 +51,7 @@ impl MusicProvider for SpotifyProvider {
         if self.api.signed_in() {
             "Premium · поиск и воспроизведение в Nightingale"
         } else {
-            "Для прослушивания войдите с подпиской Premium"
+            "Для прослушивания войдите с подпиской"
         }
     }
 

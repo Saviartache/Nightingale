@@ -67,7 +67,7 @@ impl MusicProvider for SoundCloudProvider {
         if self.api.configured() {
             "Поиск, тренды и сеты. Воспроизведение AAC и MP3 в Nightingale."
         } else {
-            "В плеере доступны MP3 из RSS авторов. Для остальных записей нужен доступ к API SoundCloud."
+            "В плеере доступны MP3 из RSS авторов."
         }
     }
 

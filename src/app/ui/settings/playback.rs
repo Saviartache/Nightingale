@@ -112,7 +112,6 @@ pub(super) fn network(model: &Model) -> View<'static> {
             .label("Скачивать трек в один клик")
             .on_toggle(|on| Msg::Preference(Action::AskQuality(!on))),
         filters,
-        muted("Включая опцию, я подтверждаю право на скачивание. Плеер выберет лучшее качество. Для нескольких треков нужно подтверждение."),
     ]
     .width(Fill)
     .spacing(gap::SM);

@@ -125,13 +125,7 @@ fn providers(model: &Model) -> View<'_> {
     } else {
         tiles.fluid(MAX_TILE_WIDTH)
     };
-    column![
-        header,
-        tiles,
-        muted("Отключение приостановит загрузки. Скачанные треки останутся доступны."),
-    ]
-    .spacing(gap::MD)
-    .into()
+    column![header, tiles].spacing(gap::MD).into()
 }
 
 fn provider_tile<'a>(title: Row<'a, Msg>, hint: &'a str) -> View<'a> {

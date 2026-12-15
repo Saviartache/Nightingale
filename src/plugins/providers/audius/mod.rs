@@ -92,7 +92,7 @@ impl MusicProvider for AudiusProvider {
     }
 
     fn description(&self) -> &'static str {
-        "Поиск, популярные треки, альбомы и плейлисты"
+        "Поиск, популярные треки, альбомы"
     }
 
     fn icon(&self) -> Option<char> {

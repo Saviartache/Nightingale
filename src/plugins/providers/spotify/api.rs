@@ -10,7 +10,7 @@ use tokio::time::{sleep, timeout};
 #[path = "../../../../tests/plugins/providers/spotify/api.rs"]
 mod tests;
 
-pub(super) const LOGIN: &str = "Войдите в Spotify с подпиской Premium";
+pub(super) const LOGIN: &str = "Войдите в Spotify с подпиской";
 const CANCELLED: &str = "Вход отменён";
 const INVALID: &str = "Spotify вернул некорректный ответ";
 const OFFLINE: &str = "Не удалось подключиться к Spotify";

@@ -41,7 +41,7 @@ impl MusicProvider for YandexMusicProvider {
         if self.api.signed_in() {
             "Аккаунт подключён"
         } else {
-            "Для прослушивания войдите с подпиской Плюс"
+            "Для прослушивания войдите с подпиской"
         }
     }
 

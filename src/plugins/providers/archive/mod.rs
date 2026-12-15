@@ -47,7 +47,7 @@ impl MusicProvider for ArchiveProvider {
     }
 
     fn description(&self) -> &'static str {
-        "Поиск по музыкальным коллекциям, альбомы и открытые MP3"
+        "Поиск по музыкальным коллекциям"
     }
 
     fn icon(&self) -> Option<char> {
