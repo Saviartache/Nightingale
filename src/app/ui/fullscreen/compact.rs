@@ -6,7 +6,10 @@ const CONTROLS_WIDTH: f32 = 336.0;
 pub(super) fn view<'a>(model: &'a Model, track: &'a Track, area: iced::Size) -> View<'a> {
     let cover = model.notice.is_none().then(|| {
         let width = (area.width - CONTROLS_WIDTH - 3.0 * gap::MD).clamp(0.0, 320.0);
-        container(artwork(model, track)).width(width).height(Fill)
+        let side = width.min(area.height - 2.0 * gap::SM);
+        container(artwork(model, track, side))
+            .center_x(width)
+            .center_y(Fill)
     });
     let labels = column![
         label(&track.title, size::TITLE, LabelTone::Normal),

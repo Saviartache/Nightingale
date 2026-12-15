@@ -116,12 +116,6 @@ pub(super) fn network(model: &Model) -> View<'static> {
     ]
     .width(Fill)
     .spacing(gap::SM);
-    #[cfg(feature = "youtube")]
-    let downloads = downloads.push(toggle(
-        "Автозагрузка FFmpeg для видео",
-        config.auto_ffmpeg,
-        Action::AutoFfmpeg,
-    ));
     column![
         section("Сеть и загрузки"),
         row![limits, downloads].spacing(gap::XL),

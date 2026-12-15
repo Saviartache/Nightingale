@@ -7,10 +7,6 @@ const TOO_LARGE: &str = "Превышен допустимый размер от
 // Allow two 8-second connection attempts and the retry delay within the UI deadline.
 const PAGE_TIMEOUT: Duration = Duration::from_secs(18);
 
-pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
-    request(client, url, "text/html", MAX_BYTES).await
-}
-
 fn page_error(error: reqwest::Error) -> &'static str {
     if error.is_timeout() {
         super::TIMEOUT
@@ -23,12 +19,7 @@ fn page_error(error: reqwest::Error) -> &'static str {
     }
 }
 
-pub(super) async fn request(
-    client: &Client,
-    url: Url,
-    accept: &'static str,
-    limit: usize,
-) -> Result<String, String> {
+pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
     if url.scheme() != "https"
         || !url
             .host_str()
@@ -39,13 +30,13 @@ pub(super) async fn request(
     {
         return Err("Недопустимый адрес YouTube".into());
     }
-    let request = client.get(url).header(reqwest::header::ACCEPT, accept);
-    tokio::time::timeout(PAGE_TIMEOUT, receive(request, limit))
+    let request = client.get(url).header(reqwest::header::ACCEPT, "text/html");
+    tokio::time::timeout(PAGE_TIMEOUT, receive(request))
         .await
         .map_err(|_| super::TIMEOUT)?
 }
 
-async fn receive(request: reqwest::RequestBuilder, limit: usize) -> Result<String, String> {
+async fn receive(request: reqwest::RequestBuilder) -> Result<String, String> {
     let response = crate::network::get(request).await.map_err(page_error)?;
     if response.status().is_redirection()
         && response
@@ -62,7 +53,7 @@ async fn receive(request: reqwest::RequestBuilder, limit: usize) -> Result<Strin
             response.status()
         ));
     }
-    let data = body(response, limit).await?;
+    let data = body(response, MAX_BYTES).await?;
     String::from_utf8(data).map_err(|_| "Страница YouTube имеет неверную кодировку".into())
 }
 

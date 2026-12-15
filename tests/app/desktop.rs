@@ -205,7 +205,7 @@ impl Test {
 
     fn next(&mut self, frame: window::Screenshot) -> Task<Step> {
         use equalizer::Action as EqAction;
-        use fullscreen::{Action, Panel};
+        use fullscreen::Action;
         let size = Size::new(
             frame.size.width as f32 / frame.scale_factor,
             frame.size.height as f32 / frame.scale_factor,
@@ -242,7 +242,7 @@ impl Test {
             6 | 11 => {
                 if self.stage == 6 {
                     self.app.model.as_mut().unwrap().notice =
-                        Some((true, "Видео недоступно. Звук продолжает играть.".into()));
+                        Some((true, "Соединение с источником прервано".into()));
                     let open = self.app.update(Message::Fullscreen).map(Step::App);
                     return Task::batch([open, self.advance(Message::Equalizer(EqAction::Toggle))]);
                 }
@@ -251,26 +251,19 @@ impl Test {
             7 => {
                 self.app.model.as_mut().unwrap().notice = None;
                 let close = self.app.update(Message::Escape).map(Step::App);
-                let queue = self.advance(Message::Screen(Action::Panel(Panel::Queue)));
+                let queue = self.advance(Message::Screen(Action::ToggleQueue));
                 return Task::batch([close, queue]);
             }
             8 => {
                 let model = self.app.model.as_mut().unwrap();
                 let visible = model.fullscreen.visible_tracks(&model.player.queue);
                 assert!((1..60).contains(&visible.len()));
-                let lines = (0..10)
-                    .map(|i| lyrics::Line {
-                        text: format!("Строка текста песни · {}", i + 1),
-                        start_ms: Some(i * 5000),
-                    })
-                    .collect();
-                model.fullscreen.lines = Some(Ok(lines));
                 model.player.position = 15_000;
-                Message::Screen(Action::Panel(Panel::Lyrics))
+                Message::Screen(Action::ToggleQueue)
             }
             9 => {
                 let screen = &self.app.model.as_ref().unwrap().fullscreen;
-                assert!(matches!(screen.panel, Panel::Lyrics));
+                assert!(screen.open() && !screen.queue_open);
                 Message::Escape
             }
             10 => {
@@ -280,18 +273,18 @@ impl Test {
             12 => Message::Escape,
             13 => {
                 let open = self.app.update(Message::Fullscreen).map(Step::App);
-                let queue = self.advance(Message::Screen(Action::Panel(Panel::Queue)));
+                let queue = self.advance(Message::Screen(Action::ToggleQueue));
                 return Task::batch([open, queue]);
             }
             14 => {
                 let screen = &self.app.model.as_ref().unwrap().fullscreen;
-                assert!(screen.panel == Panel::Artwork);
-                Message::Screen(Action::Panel(Panel::Lyrics))
+                assert!(!screen.queue_open);
+                Message::Screen(Action::Scroll(10, 4))
             }
             15 => {
                 let screen = &self.app.model.as_ref().unwrap().fullscreen;
-                assert!(screen.panel == Panel::Artwork);
-                assert!(screen.lines.is_none());
+                assert!(!screen.queue_open);
+                assert_eq!(screen.first, 0);
                 Message::Escape
             }
             16 => Message::Mini,

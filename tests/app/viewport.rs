@@ -34,10 +34,10 @@ fn downloads_and_fullscreen_measure_their_own_viewport() {
         start.changed(50.0, &area),
         Some(Msg::Scroll(2, 5))
     ));
-    start.row = 60.0;
+    start.row = crate::app::fullscreen::QUEUE_ROW;
     start.fullscreen = true;
     assert!(matches!(
         start.changed(50.0, &area),
-        Some(Msg::Screen(Action::Scroll(4, 9)))
+        Some(Msg::Screen(Action::Scroll(6, 13)))
     ));
 }

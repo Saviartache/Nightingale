@@ -1,17 +1,20 @@
 mod compact;
 mod controls;
-mod panels;
+mod queue;
 
 use super::*;
-use crate::app::fullscreen::{Action, Panel};
+use crate::app::fullscreen::Action;
 pub(super) use controls::control;
 use iced::widget::{column, image, responsive, stack};
 use iced::{Background, Color, ContentFit, Shadow, Vector, color, gradient};
 use uikit::color::with_alpha;
 
 const NIGHT: Color = color!(0x0b0d19);
-const CORNER: f32 = 18.0;
-const FOOTER_WIDTH: f32 = 1260.0;
+const MAX_WIDTH: f32 = 1260.0;
+const MAX_HEIGHT: f32 = 896.0;
+const MAX_COVER: f32 = 720.0;
+const TITLE_SIZE: f32 = 22.0;
+const ARTIST_SIZE: f32 = 16.0;
 
 pub(super) fn view(model: &Model, corner: f32, mini: bool) -> View<'_> {
     let Some(track) = model.player.queue.current() else {
@@ -32,32 +35,26 @@ pub(super) fn view(model: &Model, corner: f32, mini: bool) -> View<'_> {
         }
         let small = area.height < 720.0 || area.width < 1000.0;
         let spacing = if small { gap::MD } else { gap::XL };
-        let display = column![
-            header(model, track, mini),
-            if mini {
-                artwork(model, track)
-            } else {
-                stage(model, track)
-            },
+        let display = column![header(model, track), stage(model, track)]
+            .spacing(spacing)
+            .width(Fill)
+            .height(Fill);
+        let content = column![
+            equalizer::overlay(model, display, MAX_WIDTH),
+            model
+                .notice
+                .as_ref()
+                .map(|(failed, message)| notice(*failed, message)),
+            footer(model, track, mini),
         ]
         .spacing(spacing)
         .width(Fill)
+        .max_width(MAX_WIDTH)
         .height(Fill);
-        column![
-            equalizer::overlay(model, display, FOOTER_WIDTH),
-            model.notice.as_ref().map(|(failed, message)| {
-                container(notice(*failed, message))
-                    .width(Fill)
-                    .max_width(FOOTER_WIDTH)
-            }),
-            footer(model, track),
-        ]
-        .align_x(Center)
-        .spacing(spacing)
-        .padding(if small { [16, 24] } else { [32, 48] })
-        .width(Fill)
-        .height(Fill)
-        .into()
+        container(container(content).max_height(MAX_HEIGHT))
+            .padding(if small { [16, 24] } else { [24, 48] })
+            .center(Fill)
+            .into()
     });
     stack![
         Space::new().width(Fill).height(Fill),
@@ -78,43 +75,14 @@ pub(super) fn view(model: &Model, corner: f32, mini: bool) -> View<'_> {
     .into()
 }
 
-fn header<'a>(model: &'a Model, track: &'a Track, mini: bool) -> View<'a> {
+fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     let service = match model.providers.find(&track.provider) {
         Some(provider) => provider.name(),
         None if track.local_path.is_some() => "На устройстве",
         None => "Сервис недоступен",
     };
     let source = column![text("Сейчас играет").size(17), muted(service)].spacing(gap::XS);
-    row![
-        control(glyph::CHEVRON_DOWN, Msg::Fullscreen, None),
-        source,
-        Space::new().width(Fill),
-        (!mini).then(|| tabs(model)),
-    ]
-    .spacing(gap::SM)
-    .align_y(Center)
-    .into()
-}
-
-fn tabs(model: &Model) -> View<'static> {
-    let panel = |symbol, choice| {
-        controls::tab(
-            symbol,
-            model.fullscreen.panel == choice,
-            Action::Panel(choice),
-        )
-    };
-    let tabs = Row::new();
-    #[cfg(feature = "youtube")]
-    let tabs = tabs.push(model.video_available().then(|| {
-        controls::tab(
-            icons::VIDEO_CAMERA,
-            model.fullscreen.video.enabled(),
-            Action::Video,
-        )
-    }));
-    tabs.push(panel(icons::MICROPHONE, Panel::Lyrics))
-        .push(panel(icons::PLAYLIST_PLAY, Panel::Queue))
+    row![control(glyph::CHEVRON_DOWN, Msg::Fullscreen, false), source]
         .spacing(gap::SM)
         .align_y(Center)
         .into()
@@ -122,88 +90,50 @@ fn tabs(model: &Model) -> View<'static> {
 
 fn stage<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     responsive(move |area| {
-        let side = match model.fullscreen.panel {
-            Panel::Artwork => None,
-            Panel::Lyrics => Some(panels::lyrics(model)),
-            Panel::Queue => Some(panels::queue(model)),
-        };
-        let display = (side.is_none() || area.width >= 640.0).then(|| media(model, track));
-        let panel = side.map(|list| {
-            container(list)
-                .padding(gap::XL)
-                .width(iced::Length::FillPortion(2))
-                .height(Fill)
-                .style(|_| container::Style {
-                    background: Some(with_alpha(NIGHT, 0.58).into()),
-                    border: iced::border::rounded(CORNER)
-                        .width(1)
-                        .color(with_alpha(Color::WHITE, 0.1)),
-                    ..Default::default()
-                })
-        });
-        row![display, panel]
-            .spacing(40)
-            .height(Fill)
-            .width(Fill)
-            .into()
+        if model.fullscreen.queue_open {
+            let available = area.width - gap::XL - (area.width * 0.4).max(300.0);
+            let side = available.min(area.height).clamp(0.0, MAX_COVER);
+            let pair = row![artwork(model, track, side), queue::view(model)]
+                .spacing(gap::XL)
+                .height(side)
+                .width(Fill);
+            return container(pair).align_bottom(Fill).into();
+        }
+        let height = area.height - labels_height() - gap::MD;
+        let side = area.width.min(height).clamp(0.0, MAX_COVER);
+        let album = column![artwork(model, track, side), labels(model, track)]
+            .width(side)
+            .spacing(gap::MD);
+        container(album).center(Fill).into()
     })
     .into()
 }
 
-fn media<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
-    #[cfg(feature = "youtube")]
-    if model.fullscreen.video.enabled() {
-        let width = iced::Length::FillPortion(3);
-        if let Some(frame) = &model.fullscreen.video.frame {
-            return image(frame.clone())
-                .width(width)
-                .height(Fill)
-                .content_fit(ContentFit::Contain)
-                .border_radius(radius::SURFACE)
-                .into();
-        }
-        let loading = if model.config.auto_ffmpeg {
-            "Готовим видео и FFmpeg…"
-        } else {
-            "Загружаем видео…"
-        };
-        return container(muted(loading))
-            .center_x(width)
-            .center_y(Fill)
-            .into();
+fn artwork(model: &Model, track: &Track, side: f32) -> View<'static> {
+    if side < 1.0 {
+        return Space::new().into();
     }
-    artwork(model, track)
-}
-
-fn artwork<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
-    responsive(move |area| {
-        let side = area.width.min(area.height).min(720.0);
-        if side < 1.0 {
-            return Space::new().into();
-        }
-        let artwork: View<'a> = match model.artwork.get(track) {
-            Some(handle) => image(handle)
-                .width(side)
-                .height(side)
-                .content_fit(ContentFit::Cover)
-                .border_radius(CORNER)
-                .into(),
-            None => record(side),
-        };
-        let artwork = container(artwork).style(|_| container::Style {
+    let artwork: View<'static> = match model.artwork.get(track) {
+        Some(handle) => image(handle)
+            .width(side)
+            .height(side)
+            .content_fit(ContentFit::Cover)
+            .border_radius(radius::SURFACE)
+            .into(),
+        None => record(side),
+    };
+    container(artwork)
+        .style(|_| container::Style {
             shadow: Shadow {
                 color: with_alpha(Color::BLACK, 0.4),
                 offset: Vector::new(0.0, 14.0),
                 blur_radius: 32.0,
             },
-            border: iced::border::rounded(CORNER),
+            border: iced::border::rounded(radius::SURFACE),
             background: Some(NIGHT.into()),
             ..Default::default()
-        });
-        container(artwork).center(Fill).into()
-    })
-    .width(iced::Length::FillPortion(3))
-    .into()
+        })
+        .into()
 }
 
 fn record(side: f32) -> View<'static> {
@@ -238,28 +168,51 @@ fn record(side: f32) -> View<'static> {
                 .add_stop(1.0, color!(0x181935));
             container::Style::default()
                 .background(Background::Gradient(fill.into()))
-                .border(iced::border::rounded(CORNER))
+                .border(iced::border::rounded(radius::SURFACE))
         })
         .into()
 }
 
-fn footer<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
-    let labels = column![
-        label(&track.title, 22.0, LabelTone::Normal),
-        label(artist(model, track), 16.0, LabelTone::Muted),
+fn labels_height() -> f32 {
+    let height = text::LineHeight::default();
+    height.to_absolute(TITLE_SIZE.into()).0 + gap::XS + height.to_absolute(ARTIST_SIZE.into()).0
+}
+
+fn labels<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
+    column![
+        label(&track.title, TITLE_SIZE, LabelTone::Normal),
+        label(artist(model, track), ARTIST_SIZE, LabelTone::Muted),
     ]
     .spacing(gap::XS)
-    .width(Fill);
+    .width(Fill)
+    .into()
+}
+
+fn footer<'a>(model: &'a Model, track: &'a Track, mini: bool) -> View<'a> {
+    let left = if model.fullscreen.queue_open {
+        labels(model, track)
+    } else {
+        Space::new().width(Fill).height(labels_height()).into()
+    };
+    let toggle = (!mini).then(|| {
+        control(
+            icons::PLAYLIST_PLAY,
+            Msg::Screen(Action::ToggleQueue),
+            model.fullscreen.queue_open,
+        )
+    });
+    let right = row![player::volume(model), toggle]
+        .align_y(Center)
+        .spacing(gap::MD);
     let controls = row![
-        labels,
+        left,
         player::controls(model, true),
-        container(player::volume(model)).align_right(Fill),
+        container(right).align_right(Fill),
     ]
     .align_y(Center)
     .spacing(gap::XL);
     column![controls, player::timeline(model)]
         .spacing(gap::LG)
         .width(Fill)
-        .max_width(FOOTER_WIDTH)
         .into()
 }

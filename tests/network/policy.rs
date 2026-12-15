@@ -27,12 +27,14 @@ fn tunnel_addresses_are_restricted_to_media_services() {
         assert_eq!(tunnel_address(host, address), cfg!(feature = "youtube"));
         assert!(!tunnel_address(&format!("{host}.invalid"), address));
     }
-    for host in ["ffmpeg.org", "ffmpeg.martin-riedl.de", "api.github.com"] {
-        assert_eq!(
-            tunnel_address(host, address),
-            cfg!(all(feature = "youtube", feature = "desktop"))
-        );
-        assert!(!tunnel_address(&format!("{host}.invalid"), address));
+    for host in [
+        "ffmpeg.org",
+        "ffmpeg.martin-riedl.de",
+        "api.github.com",
+        "github.com",
+        "release-assets.githubusercontent.com",
+    ] {
+        assert!(!tunnel_address(host, address), "{host}");
     }
     for host in ["easylist.to", "easylist-downloads.adblockplus.org"] {
         assert_eq!(tunnel_address(host, address), cfg!(feature = "adblock"));

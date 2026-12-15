@@ -11,6 +11,9 @@ use iced::mouse::{Button, Cursor, Event as Mouse};
 use iced::{Event, Pixels, Point, Rectangle, Renderer, Size};
 use std::sync::Arc;
 
+#[path = "fullscreen_controls.rs"]
+mod fullscreen_controls;
+
 pub(super) const AREA: Size = Size::new(1137.0, 762.0);
 
 struct Target<'a>(&'a str, Option<Point>);
@@ -47,7 +50,7 @@ pub(super) fn click(
     label: &str,
     button: Button,
 ) -> (Point, Vec<Msg>) {
-    let (point, captured, messages) = interact(renderer, view, label, button);
+    let (point, captured, messages) = interact(renderer, view, Target(label, None), button, AREA);
     if button == Button::Left {
         assert!(captured, "uncaptured click on {label}");
     }
@@ -57,17 +60,19 @@ pub(super) fn click(
 fn interact(
     renderer: &Renderer,
     mut view: View<'_>,
-    label: &str,
+    mut target: Target<'_>,
     button: Button,
+    area: Size,
 ) -> (Point, bool, Vec<Msg>) {
     let mut tree = Tree::new(view.as_widget());
-    let limits = Limits::new(Size::ZERO, AREA);
+    let limits = Limits::new(Size::ZERO, area);
     let widget = view.as_widget_mut();
     let node = widget.layout(&mut tree, renderer, &limits);
     let layout = Layout::new(&node);
-    let mut target = Target(label, None);
-    widget.operate(&mut tree, layout, renderer, &mut target);
-    let point = target.1.unwrap_or_else(|| panic!("missing {label:?}"));
+    if target.1.is_none() {
+        widget.operate(&mut tree, layout, renderer, &mut target);
+    }
+    let point = target.1.unwrap_or_else(|| panic!("missing {:?}", target.0));
     assert!(layout.bounds().contains(point));
     let mut messages = Vec::new();
     let mut captured = false;
@@ -170,8 +175,9 @@ async fn toolbar_icons_dispatch_actions_and_keep_busy_import_disabled() {
     let (busy, captured, messages) = interact(
         &renderer,
         view(&model, &window),
-        &glyph::SPINNER.to_string(),
+        Target(&glyph::SPINNER.to_string(), None),
         Button::Left,
+        AREA,
     );
     assert_eq!(folder, busy);
     assert!(!captured && messages.is_empty());

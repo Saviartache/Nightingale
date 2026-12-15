@@ -1,52 +1,26 @@
-#[cfg(feature = "youtube")]
-mod video;
-
 use super::*;
 use iced::widget::operation::{AbsoluteOffset, scroll_to};
-use std::sync::Arc;
 
 #[cfg(test)]
 #[path = "../../../tests/app/fullscreen.rs"]
 mod tests;
 
-pub(in crate::app) const QUEUE_ROW: f32 = 60.0;
+pub(in crate::app) const QUEUE_ROW: f32 = 40.0;
 const INITIAL_ROWS: usize = 32;
-
-#[derive(Clone, Copy, PartialEq, Default)]
-pub(crate) enum Panel {
-    #[default]
-    Artwork,
-    Lyrics,
-    Queue,
-}
-
-type Lines = Result<Arc<[lyrics::Line]>, String>;
 
 #[derive(Clone)]
 pub(crate) enum Action {
-    Panel(Panel),
+    ToggleQueue,
     Scroll(usize, usize),
-    Lyrics(u64, Lines),
-    Follow(bool),
-    #[cfg(feature = "youtube")]
-    Video,
-    #[cfg(feature = "youtube")]
-    Frame(Arc<()>, Result<iced::widget::image::Handle, String>),
 }
 
 #[derive(Default)]
 pub(super) struct Screen {
     track: Option<String>,
-    generation: u64,
-    pub(super) panel: Panel,
-    pub(super) lines: Option<Lines>,
-    pub(super) follow: bool,
-    lyrics: Option<iced::task::Handle>,
+    pub(super) queue_open: bool,
     queue_rank: usize,
     pub(super) first: usize,
     pub(super) visible: usize,
-    #[cfg(feature = "youtube")]
-    pub(super) video: video::Video,
 }
 
 impl Screen {
@@ -54,10 +28,12 @@ impl Screen {
         self.track.is_some()
     }
 
-    fn scroll_queue(&self) -> Task<Message> {
-        if self.panel != Panel::Queue {
+    fn focus_track(&mut self, rank: usize) -> Task<Message> {
+        if !self.queue_open {
             return Task::none();
         }
+        self.queue_rank = rank;
+        self.first = rank.saturating_sub(2);
         let offset = AbsoluteOffset {
             x: 0.0,
             y: self.first as f32 * QUEUE_ROW,
@@ -68,8 +44,6 @@ impl Screen {
     fn reset(&mut self, track: Option<&Track>) {
         *self = Self {
             track: track.map(|t| t.id.clone()),
-            generation: self.generation.wrapping_add(1),
-            follow: true,
             visible: INITIAL_ROWS,
             ..Self::default()
         };
@@ -84,7 +58,7 @@ impl Screen {
         &self,
         queue: &'a Queue,
     ) -> impl ExactSizeIterator<Item = &'a Track> + use<'a> {
-        let visible = if self.panel == Panel::Queue {
+        let visible = if self.queue_open {
             self.range(queue.tracks.len())
         } else {
             0..0
@@ -113,97 +87,35 @@ impl Model {
             return Task::none();
         }
         match action {
-            Action::Panel(panel) => {
-                screen.panel = if panel == screen.panel {
-                    Panel::Artwork
-                } else {
-                    panel
-                };
-                return self.load_panel();
+            Action::ToggleQueue => {
+                screen.queue_open = !screen.queue_open;
+                let scroll = screen.focus_track(self.player.queue.rank());
+                Task::batch([scroll, self.load_art()])
             }
-            Action::Scroll(first, visible) if screen.panel == Panel::Queue => {
+            Action::Scroll(first, visible) => {
                 let visible = visible.clamp(1, 96);
-                if (screen.first, screen.visible) != (first, visible) {
-                    screen.first = first;
-                    screen.visible = visible;
-                    return self.load_art();
-                }
-            }
-            Action::Lyrics(ticket, result) if ticket == screen.generation => {
-                screen.lyrics = None;
-                screen.lines = Some(result);
-            }
-            Action::Follow(follow) => screen.follow = follow,
-            #[cfg(feature = "youtube")]
-            Action::Video => return self.toggle_video(),
-            #[cfg(feature = "youtube")]
-            Action::Frame(ticket, result) => {
-                if let Err(error) = screen.video.receive(ticket, result) {
-                    return self.error(error);
-                }
-            }
-            _ => {}
-        }
-        Task::none()
-    }
-
-    fn load_panel(&mut self) -> Task<Message> {
-        let screen = &mut self.fullscreen;
-        match screen.panel {
-            Panel::Queue => {
-                screen.queue_rank = self.player.queue.rank();
-                screen.first = screen.queue_rank.saturating_sub(2);
-                Task::batch([screen.scroll_queue(), self.load_art()])
-            }
-            Panel::Lyrics if screen.lines.is_none() && screen.lyrics.is_none() => {
-                let Some(track) = self.player.queue.current() else {
+                if !screen.queue_open || (screen.first, screen.visible) == (first, visible) {
                     return Task::none();
-                };
-                let online = self.providers.find(&track.provider).is_some();
-                let load = lyrics::load(
-                    self.storage.clone(),
-                    self.client.clone(),
-                    track.clone(),
-                    online,
-                );
-                let ticket = screen.generation;
-                let (task, handle) = Task::perform(load, move |result| {
-                    Message::Screen(Action::Lyrics(ticket, result))
-                })
-                .abortable();
-                screen.lyrics = Some(handle.abort_on_drop());
-                Task::batch([task, self.load_art()])
+                }
+                screen.first = first;
+                screen.visible = visible;
+                self.load_art()
             }
-            _ => self.load_art(),
         }
     }
 
     pub(super) fn sync_screen(&mut self) -> Task<Message> {
-        let current = self.player.queue.current();
-        if current.is_none() || self.saving.closing {
+        let queue = &self.player.queue;
+        let Some(track) = queue.current().filter(|_| !self.saving.closing) else {
             return self.toggle_fullscreen();
+        };
+        let screen = &mut self.fullscreen;
+        if screen.track.as_ref() != Some(&track.id) {
+            screen.track = Some(track.id.clone());
+        } else if !screen.queue_open || screen.queue_rank == queue.rank() {
+            return Task::none();
         }
-        if current.map(|t| &t.id) != self.fullscreen.track.as_ref() {
-            let panel = self.fullscreen.panel;
-            #[cfg(feature = "youtube")]
-            let video = self.fullscreen.video.enabled() && self.video_available();
-            self.fullscreen.reset(current);
-            self.fullscreen.panel = panel;
-            #[cfg(feature = "youtube")]
-            if video {
-                return Task::batch([self.load_panel(), self.toggle_video()]);
-            }
-            return self.load_panel();
-        }
-        if self.fullscreen.panel == Panel::Queue
-            && self.fullscreen.queue_rank != self.player.queue.rank()
-        {
-            return self.load_panel();
-        }
-        #[cfg(feature = "youtube")]
-        if self.fullscreen.video.enabled() {
-            return self.sync_video();
-        }
-        Task::none()
+        let scroll = screen.focus_track(queue.rank());
+        Task::batch([scroll, self.load_art()])
     }
 }

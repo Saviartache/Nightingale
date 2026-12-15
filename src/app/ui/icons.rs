@@ -1,10 +1,4 @@
 // Glyphs from the UI kit's ZedMono Nerd Font Mono.
-#[cfg(feature = "youtube")]
-pub(super) const VIDEO_CAMERA: char = '\u{f03d}';
-pub(super) const MICROPHONE: char = '\u{f130}';
-pub(super) const TEXT_LONG: char = '\u{f09aa}';
-pub(super) const ARROW_COLLAPSE_DOWN: char = '\u{f0792}';
-
 pub(super) const HOME: char = '\u{f02dc}';
 pub(super) const MUSIC_BOX_MULTIPLE: char = '\u{f0333}';
 pub(super) const STAR: char = '\u{f04ce}';

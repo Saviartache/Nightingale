@@ -12,16 +12,6 @@ pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     "www.youtube.com",
     #[cfg(feature = "youtube")]
     "i.ytimg.com",
-    #[cfg(all(feature = "youtube", feature = "desktop"))]
-    "ffmpeg.org",
-    #[cfg(all(feature = "youtube", feature = "desktop"))]
-    "ffmpeg.martin-riedl.de",
-    #[cfg(all(feature = "youtube", feature = "desktop"))]
-    "api.github.com",
-    #[cfg(all(feature = "youtube", feature = "desktop"))]
-    "github.com",
-    #[cfg(all(feature = "youtube", feature = "desktop"))]
-    "release-assets.githubusercontent.com",
 ];
 
 pub(crate) const TUNNEL_SUFFIXES: &[&str] = &[

@@ -1,6 +1,4 @@
 mod abr;
-#[cfg(feature = "desktop")]
-mod captions;
 mod catalog;
 mod continuation;
 mod guest;
@@ -10,8 +8,6 @@ mod ranges;
 mod sabr;
 mod stream;
 mod ump;
-#[cfg(feature = "desktop")]
-pub(crate) mod video;
 
 use super::{AudioSource, Call, MusicProvider, ProviderCapabilities, registry::parse_url};
 use crate::core::Track;

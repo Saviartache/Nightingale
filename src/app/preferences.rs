@@ -26,8 +26,6 @@ pub enum Action {
     AutoAdvance(bool),
     AskQuality(bool),
     CopyPath,
-    #[cfg(feature = "youtube")]
-    AutoFfmpeg(bool),
 }
 
 pub(super) fn check_autostart() -> Task<Message> {
@@ -92,8 +90,6 @@ impl Model {
             Action::CopyPath => {
                 return iced::clipboard::write(self.storage.root.display().to_string());
             }
-            #[cfg(feature = "youtube")]
-            Action::AutoFfmpeg(on) => self.config.auto_ffmpeg = on,
         }
         Task::none()
     }

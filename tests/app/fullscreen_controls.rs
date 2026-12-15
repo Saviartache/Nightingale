@@ -1,0 +1,155 @@
+use super::*;
+use crate::app::fullscreen::Action;
+use crate::platform::MediaKey;
+
+fn expanded() -> (tempfile::TempDir, Model) {
+    let (temp, mut model) = model();
+    for title in ["Первая", "Вторая"] {
+        let mut track = Download::direct(&format!("https://example.org/{title}.flac"))
+            .unwrap()
+            .track;
+        track.title = title.into();
+        track.artist = "Исполнитель".into();
+        model.player.queue.push(track);
+    }
+    let _ = model.update(Msg::Fullscreen);
+    (temp, model)
+}
+
+#[derive(Default)]
+struct AlbumLayout {
+    cover: Rectangle,
+    title: Rectangle,
+    artist: Rectangle,
+    queue: Option<(Rectangle, Rectangle)>,
+}
+
+impl Operation for AlbumLayout {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        visit(self);
+    }
+
+    fn container(&mut self, _: Option<&Id>, bounds: Rectangle) {
+        if bounds.width == bounds.height && bounds.width > self.cover.width {
+            self.cover = bounds;
+        }
+    }
+
+    fn text(&mut self, _: Option<&Id>, bounds: Rectangle, text: &str) {
+        match text {
+            "Первая" if bounds.height > self.title.height => self.title = bounds,
+            "Исполнитель" if bounds.height > self.artist.height => self.artist = bounds,
+            _ => {}
+        }
+    }
+
+    fn scrollable(
+        &mut self,
+        _: Option<&Id>,
+        bounds: Rectangle,
+        content: Rectangle,
+        _: iced::Vector,
+        _: &mut dyn iced::advanced::widget::operation::Scrollable,
+    ) {
+        self.queue = Some((bounds, content));
+    }
+}
+
+#[tokio::test]
+async fn artwork_and_labels_share_a_left_edge_and_the_queue_fits_eleven_tracks() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = expanded();
+    let window = chrome::Window::default();
+    let queue = &mut model.player.queue;
+    queue.tracks.resize(11, queue.tracks[1].clone());
+    for area in [
+        Size::new(900.0, 570.0),
+        Size::new(1137.0, 730.0),
+        Size::new(1132.0, 756.0),
+        Size::new(1920.0, 1080.0),
+    ] {
+        for open in [true, false] {
+            let _ = model.update(Msg::Screen(Action::ToggleQueue));
+            let mut view = view(&model, &window);
+            let mut tree = Tree::new(view.as_widget());
+            let widget = view.as_widget_mut();
+            let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, area));
+            let mut layout = AlbumLayout::default();
+            widget.operate(&mut tree, Layout::new(&node), &renderer, &mut layout);
+            let AlbumLayout {
+                cover,
+                title,
+                artist,
+                queue,
+            } = layout;
+            assert!(cover.width > 200.0 && cover.y + cover.height <= title.y);
+            assert!(title.y < artist.y);
+            assert!((cover.x - title.x).abs() < 1.0 && (cover.x - artist.x).abs() < 1.0);
+            assert_eq!(queue.is_some(), open);
+            if let Some((list, content)) = queue {
+                assert!(list.x > cover.x + cover.width);
+                if area.height >= 730.0 {
+                    assert!(list.height >= content.height, "{list:?} {content:?}");
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn queue_toggles_after_the_volume_slider_in_the_transport_row() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = expanded();
+    let window = chrome::Window::default();
+    for area in [Size::new(900.0, 570.0), AREA, Size::new(1920.0, 1080.0)] {
+        let press = |model: &Model, target: Target<'_>| {
+            interact(&renderer, view(model, &window), target, Button::Left, area)
+        };
+        let icon = |symbol: char| press(&model, Target(&symbol.to_string(), None)).0;
+        let play = icon(icons::PLAY);
+        let speaker = icon(icons::VOLUME_HIGH);
+        let queue = icon(icons::PLAYLIST_PLAY);
+        assert!(play.x < speaker.x && speaker.x < queue.x);
+        assert!((play.y - queue.y).abs() < 1.0 && (speaker.y - queue.y).abs() < 1.0);
+        let slider = Point::new((speaker.x + queue.x) / 2.0, speaker.y);
+        let (_, captured, messages) = press(&model, Target("slider", Some(slider)));
+        assert!(captured);
+        assert!(matches!(
+            messages.as_slice(),
+            [Msg::Player(Player::Key(MediaKey::Volume(_)))]
+        ));
+        let header = Point::new(queue.x, icon(glyph::CHEVRON_DOWN).y);
+        let (_, captured, messages) = press(&model, Target("header", Some(header)));
+        assert!(!captured && messages.is_empty());
+        for open in [true, false] {
+            let (_, captured, messages) = press(&model, Target("queue", Some(queue)));
+            assert!(captured);
+            let [message]: [_; 1] = messages.try_into().expect("single queue action");
+            assert!(matches!(message, Msg::Screen(Action::ToggleQueue)));
+            let _ = model.update(message);
+            assert_eq!(model.fullscreen.queue_open, open);
+            assert!(model.fullscreen.open() && model.catalog.page == Page::Home);
+        }
+    }
+}
+
+#[tokio::test]
+async fn queue_rows_and_clear_dispatch_distinct_playback_actions() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = expanded();
+    let _ = model.update(Msg::Screen(Action::ToggleQueue));
+    let window = chrome::Window::default();
+    let press = |label: &str| click(&renderer, view(&model, &window), label, Button::Left).1;
+    assert!(matches!(
+        press("Первая").as_slice(),
+        [Msg::Player(Player::Key(MediaKey::Toggle))]
+    ));
+    assert!(matches!(
+        press("Вторая").as_slice(),
+        [Msg::Player(Player::SelectQueued(1))]
+    ));
+    assert!(matches!(
+        press(&icons::PLAYLIST_REMOVE.to_string()).as_slice(),
+        [Msg::Player(Player::Clear)]
+    ));
+}

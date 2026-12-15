@@ -54,8 +54,7 @@ cargo run --locked --no-default-features --features desktop
    этот интерфейс и управляет собственными списками правил.
 6. [Провайдер YouTube](../src/plugins/providers/youtube/) на Rust получает
    публичную аудиодорожку M4A (AAC) по HTTPS. Звук воспроизводит
-   тот же движок Rodio. Для видео H.264 [FFmpeg](PLAYBACK.md#автозагрузка-ffmpeg)
-   передаёт приложению кадры, которые плеер синхронизирует со звуком.
+   тот же движок Rodio.
 
 ## Границы ресурсов
 

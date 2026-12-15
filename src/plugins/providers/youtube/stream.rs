@@ -33,7 +33,7 @@ pub(super) async fn audio(client: &Client, id: &str) -> Result<Vec<AudioSource>,
     }
 }
 
-pub(super) async fn player<T: Send + 'static>(
+async fn player<T: Send + 'static>(
     client: &Client,
     id: &str,
     decode: impl FnOnce(&Value, &str, &str) -> Result<T, String> + Send + 'static,
@@ -156,7 +156,7 @@ fn ranked(mut choices: Vec<(u64, AudioSource)>) -> Vec<AudioSource> {
     choices.into_iter().map(|(_, source)| source).collect()
 }
 
-pub(super) fn protected(data: &Value) -> bool {
+fn protected(data: &Value) -> bool {
     [
         "signatureCipher",
         "cipher",
@@ -166,14 +166,6 @@ pub(super) fn protected(data: &Value) -> bool {
     ]
     .iter()
     .any(|k| data.get(*k).is_some())
-}
-
-#[cfg(feature = "desktop")]
-pub(super) fn direct_url(format: &Value) -> Option<Url> {
-    if protected(format) {
-        return None;
-    }
-    cdn(format["url"].as_str()?)
 }
 
 pub(super) fn cdn(raw: &str) -> Option<Url> {

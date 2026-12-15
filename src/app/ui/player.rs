@@ -14,21 +14,23 @@ fn key(key: MediaKey) -> Msg {
     Msg::Player(Player::Key(key))
 }
 
-pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
-    let player = &model.player;
-    let queue = &player.queue;
-    let symbol = if player.starting() || player.playing {
+pub(super) fn play_icon(model: &Model) -> char {
+    if model.player.starting() || model.player.playing {
         icons::PAUSE
     } else {
         icons::PLAY
-    };
+    }
+}
+
+pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
+    let queue = &model.player.queue;
     let repeat = match queue.repeat {
         Repeat::One => icons::REPEAT_ONCE,
         Repeat::All | Repeat::Off => icons::REPEAT,
     };
-    let action = |symbol, message: Option<Msg>, active| -> View<'_> {
+    let action = |symbol, message: Option<Msg>, active: Option<bool>| -> View<'_> {
         if large {
-            return fullscreen::control(symbol, message, active);
+            return fullscreen::control(symbol, message, active.unwrap_or_default());
         }
         match active {
             None => tool(symbol, message),
@@ -48,7 +50,7 @@ pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
             Some(queue.shuffle)
         ),
         action(icons::SKIP_PREVIOUS, previous, None),
-        action(symbol, play, Some(true)),
+        action(play_icon(model), play, Some(true)),
         action(icons::SKIP_NEXT, next, None),
         action(
             repeat,

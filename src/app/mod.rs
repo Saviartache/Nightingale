@@ -9,7 +9,6 @@ pub mod desktop;
 mod equalizer;
 mod fullscreen;
 mod library;
-mod lyrics;
 mod message;
 mod persistence;
 mod playback;

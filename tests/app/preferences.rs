@@ -47,8 +47,6 @@ async fn settings_messages_update_only_the_selected_preferences() {
         Action::PreloadNext(false),
         Action::AutoAdvance(false),
         Action::AskQuality(false),
-        #[cfg(feature = "youtube")]
-        Action::AutoFfmpeg(false),
     ] {
         let _ = model.update(Message::Preference(action));
     }
@@ -56,8 +54,6 @@ async fn settings_messages_update_only_the_selected_preferences() {
     assert!(config.start_mini);
     assert!(!config.record_history && !config.restore_queue && !config.show_artwork);
     assert!(!config.preload_next && !config.auto_advance && !config.ask_quality);
-    #[cfg(feature = "youtube")]
-    assert!(!config.auto_ffmpeg);
     assert_eq!(config.download_limit, Config::default().download_limit);
     assert_eq!(model.load_art().units(), 0);
 }
