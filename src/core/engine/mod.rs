@@ -2,7 +2,9 @@ mod equalizer;
 mod http;
 mod native;
 mod output;
+mod preview;
 mod segments;
+mod waveform;
 mod worker;
 
 #[cfg(test)]
@@ -11,6 +13,10 @@ mod tests;
 
 use crate::core::PlaybackSource;
 pub use native::NativePlaybackEngine;
+pub use preview::Preview;
+pub use waveform::Signal;
+#[cfg(feature = "desktop")]
+pub(crate) use waveform::{BINS, normalize};
 
 pub(crate) const NORMAL_SPEED: u16 = 100;
 

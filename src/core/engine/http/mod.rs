@@ -57,6 +57,11 @@ impl Remote {
         }
     }
 
+    pub fn recording(&self, provider: &'static str, raw: &str) -> Option<Arc<[u8]>> {
+        let clip = self.cache.slot(provider, stream_url(raw).ok()?).cached()?;
+        (clip.meta.length == Some(clip.bytes.len() as u64)).then_some(clip.bytes)
+    }
+
     pub(super) async fn checked(&self, provider: &'static str, raw: &str) -> Result<Url, String> {
         let url = stream_url(raw)?;
         if self.filters.enabled(provider) {

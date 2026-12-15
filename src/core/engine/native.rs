@@ -1,6 +1,8 @@
 use super::{
-    Control, LocalMedia, PlaybackEngine, PlaybackEvent, PlaybackSource, http::Remote, segments,
-    worker::Worker,
+    Control, LocalMedia, PlaybackEngine, PlaybackEvent, PlaybackSource, Preview, Signal,
+    http::Remote,
+    segments,
+    worker::{Interrupt, Worker},
 };
 use crate::core::equalizer::Curve;
 use crate::network::Filters;
@@ -14,6 +16,8 @@ use tokio::{runtime::Handle, sync::watch};
 pub(super) struct Request {
     pub revision: u64,
     pub source: Option<Arc<PlaybackSource>>,
+    pub signal: Arc<Signal>,
+    pub duration_hint: u64,
     pub position: u64,
     pub seek_after: Option<Instant>,
     pub volume: f32,
@@ -28,6 +32,8 @@ impl Default for Request {
         Self {
             revision: 0,
             source: None,
+            signal: Arc::default(),
+            duration_hint: 0,
             position: 0,
             seek_after: None,
             volume: 0.0,
@@ -137,6 +143,18 @@ impl NativePlaybackEngine {
         (rate != 0).then_some(rate)
     }
 
+    pub fn signal(&self) -> Arc<Signal> {
+        self.commands.borrow().signal.clone()
+    }
+
+    /// Only read ahead through the current recording's shared, bounded buffer.
+    pub fn preview(&self) -> Option<Preview> {
+        let receiver = self.commands.subscribe();
+        let request = receiver.borrow().clone();
+        let interrupt = Interrupt::new(Handle::try_current().ok()?, receiver, request.revision);
+        Preview::new(request.source.as_deref()?, &self.remote, interrupt)
+    }
+
     /// Dropping the future cancels the HTTP transfer. No decoder or device is opened.
     pub fn prefetch(
         &self,
@@ -167,14 +185,25 @@ impl NativePlaybackEngine {
         self.commands.send_modify(update);
         Ok(())
     }
-}
 
-impl PlaybackEngine for NativePlaybackEngine {
-    fn play(&self, source: PlaybackSource, position_ms: u64, gain: f32) -> Result<(), String> {
+    pub(crate) fn play_track(
+        &self,
+        source: PlaybackSource,
+        position_ms: u64,
+        gain: f32,
+        duration_hint: u64,
+    ) -> Result<(), String> {
+        let source = match source {
+            PlaybackSource::Segments(stream) => {
+                PlaybackSource::Segments(segments::buffer::buffered(stream))
+            }
+            other => other,
+        };
         self.dispatch(move |current| {
             *current = Request {
                 revision: current.revision.wrapping_add(1),
                 source: Some(Arc::new(source)),
+                duration_hint,
                 position: position_ms,
                 volume: volume(gain),
                 speed: current.speed,
@@ -182,6 +211,12 @@ impl PlaybackEngine for NativePlaybackEngine {
                 ..Request::default()
             };
         })
+    }
+}
+
+impl PlaybackEngine for NativePlaybackEngine {
+    fn play(&self, source: PlaybackSource, position_ms: u64, gain: f32) -> Result<(), String> {
+        self.play_track(source, position_ms, gain, 0)
     }
 
     fn control(&self, command: Control) -> Result<(), String> {

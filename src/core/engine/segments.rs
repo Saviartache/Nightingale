@@ -1,3 +1,5 @@
+pub(super) mod buffer;
+
 use super::{http::Remote, worker::Interrupt};
 use crate::core::{Chunk, Segments};
 use std::io::{self, Read, Seek, SeekFrom};

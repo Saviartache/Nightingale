@@ -15,7 +15,7 @@ use std::sync::{
 use std::time::Duration;
 use tokio::{runtime::Handle, sync::watch};
 
-trait Input: Read + Seek + Send + Sync {}
+pub(super) trait Input: Read + Seek + Send + Sync {}
 impl<T: Read + Seek + Send + Sync> Input for T {}
 
 pub(super) struct Worker {
@@ -137,6 +137,10 @@ impl Worker {
         let failed = Arc::new(AtomicBool::new(false));
         let mut decoder = self.decode(source, interrupt.clone(), failed.clone())?;
         let duration = duration_ms(source, decoder.total_duration());
+        let timeline = match duration {
+            0 => request.duration_hint,
+            ms => ms,
+        };
         let start = if duration > 0 && request.position >= duration {
             0
         } else {
@@ -171,6 +175,10 @@ impl Worker {
                 return Err("Плеер закрыт".into());
             }
             block = interrupt.wait(output.consumed())??;
+            // These are the original interleaved samples, unaffected by speed, gain or EQ.
+            request
+                .signal
+                .record(start, samples, rate, timeline, &block);
             samples += block.len() as u64;
         }
         if failed.load(Ordering::Relaxed) {

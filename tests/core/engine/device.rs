@@ -13,7 +13,7 @@ use tokio::time::timeout;
 
 type Events = BoxStream<'static, PlaybackEvent>;
 
-fn silent_wav() -> Vec<u8> {
+fn test_wav() -> Vec<u8> {
     let sample_rate = 48_000u32;
     let bytes_per_second = sample_rate * 2;
     let size = 2 * bytes_per_second;
@@ -24,7 +24,13 @@ fn silent_wav() -> Vec<u8> {
     wav.extend(bytes_per_second.to_le_bytes());
     wav.extend(b"\x02\0\x10\0data");
     wav.extend(size.to_le_bytes());
-    wav.resize(44 + size as usize, 0);
+    // The device is muted. Verify source samples before volume, EQ and resampling.
+    for level in [2048_i16, 0, 8192, 0] {
+        for _ in 0..sample_rate / 4 {
+            wav.extend(level.to_le_bytes());
+            wav.extend((-level).to_le_bytes());
+        }
+    }
     wav
 }
 
@@ -100,6 +106,8 @@ async fn pause_and_seek(
     use PlaybackEvent::{Position, Started};
     player.play(source, 0, 0.0)?;
     expect(events, &[Started(2_000), Position(0), Position(250)]).await?;
+    let signal = player.signal();
+    assert_eq!(signal.peaks()[0], 1.0);
     assert_eq!(player.sample_rate(), Some(48_000));
     let revision = player.revision();
     let mut eq = Equalizer::default();
@@ -110,6 +118,7 @@ async fn pause_and_seek(
     player.control(Control::Speed(150))?;
     assert_eq!(player.revision(), revision);
     player.control(Control::Seek(1_000))?;
+    assert!(Arc::ptr_eq(&signal, &player.signal()));
     expect(events, &[Started(2_000), Position(1_000)]).await?;
     stationary(events).await?;
     eq.enabled = false;
@@ -124,7 +133,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let temp = tempfile::tempdir()?;
     let storage = Storage::at(temp.path().join("store"))?;
     let file = temp.path().join("silence.wav");
-    let wav = silent_wav();
+    let wav = test_wav();
     std::fs::write(&file, &wav)?;
     let track = library::import(&storage, &Database::open(&storage)?, file).await?;
     assert_eq!(track.duration_ms, 2_000);
@@ -154,8 +163,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let segmented = PlaybackSource::Segments(Segments(Arc::new(SegmentedWav::new(&wav))));
     player.prefetch(segmented.clone()).await?;
     pause_and_seek(&player, &mut events, segmented).await?;
+    let preview = player.preview().ok_or("Missing buffered preview")?;
+    tokio::task::spawn_blocking(move || {
+        let samples: Vec<_> = preview.decode().unwrap().collect();
+        assert!(!preview.failed());
+        assert_eq!(samples.len(), 96_000);
+        assert_eq!(samples[0], 0.0625);
+        assert_eq!(samples[24_000], 0.0);
+        assert_eq!(samples[48_000], 0.25);
+        assert_eq!(samples[72_000], 0.0);
+    })
+    .await?;
     expect(&mut events, &[Position(1_500), Position(1_750), Ended]).await?;
-    println!("Segmented WAV playback, pause, seek, resume and end verified");
+    let peaks = player.signal().peaks();
+    assert_eq!(peaks[0], 0.5);
+    assert_eq!(peaks[128], 0.0);
+    assert_eq!(peaks[256], 1.0);
+    assert_eq!(peaks[384], 0.0);
+    println!("Segmented WAV playback, buffered preview and live waveform verified");
 
     drop(player);
     assert!(
