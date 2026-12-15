@@ -19,6 +19,7 @@ pub use waveform::Signal;
 pub(crate) use waveform::{BINS, normalize};
 
 pub(crate) const NORMAL_SPEED: u16 = 100;
+const MAX_RECORDING: usize = 32 * 1024 * 1024;
 
 pub trait LocalMedia: Send + 'static {
     fn open_audio(&self, path: &str) -> Result<std::fs::File, String>;

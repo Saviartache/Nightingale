@@ -1,6 +1,6 @@
 use super::{
     Control, LocalMedia, PlaybackEngine, PlaybackEvent, PlaybackSource, Preview, Signal,
-    http::Remote,
+    http::{Remote, Session},
     segments,
     worker::{Interrupt, Worker},
 };
@@ -16,6 +16,7 @@ use tokio::{runtime::Handle, sync::watch};
 pub(super) struct Request {
     pub revision: u64,
     pub source: Option<Arc<PlaybackSource>>,
+    pub http: Session,
     pub signal: Arc<Signal>,
     pub duration_hint: u64,
     pub position: u64,
@@ -32,6 +33,7 @@ impl Default for Request {
         Self {
             revision: 0,
             source: None,
+            http: Session::default(),
             signal: Arc::default(),
             duration_hint: 0,
             position: 0,
@@ -56,6 +58,7 @@ impl Request {
             Control::Stop => {
                 self.revision = self.revision.wrapping_add(1);
                 self.source = None;
+                self.http = Session::default();
             }
             Control::Seek(position) => {
                 self.revision = self.revision.wrapping_add(1);
@@ -81,6 +84,7 @@ pub struct NativePlaybackEngine {
     sample_rate: Arc<AtomicU32>,
     thread: Option<thread::JoinHandle<()>>,
     remote: Remote,
+    segments: segments::Bank,
 }
 
 impl NativePlaybackEngine {
@@ -127,6 +131,7 @@ impl NativePlaybackEngine {
             sample_rate,
             thread: Some(thread),
             remote,
+            segments: segments::Bank::default(),
         };
         let filtered = receiver.filter_map(move |(revision, event)| {
             ready((latest.borrow().revision == revision).then_some((revision, event)))
@@ -152,28 +157,76 @@ impl NativePlaybackEngine {
         let receiver = self.commands.subscribe();
         let request = receiver.borrow().clone();
         let interrupt = Interrupt::new(Handle::try_current().ok()?, receiver, request.revision);
-        Preview::new(request.source.as_deref()?, &self.remote, interrupt)
+        Preview::new(
+            request.source.as_deref()?,
+            &self.remote,
+            &request.http,
+            interrupt,
+        )
     }
 
-    /// Dropping the future cancels the HTTP transfer. No decoder or device is opened.
+    pub fn current_cached(&self) -> bool {
+        let request = self.commands.borrow();
+        match request.source.as_deref() {
+            Some(PlaybackSource::Local(_)) => true,
+            Some(PlaybackSource::Segments(stream)) => segments::complete(stream),
+            Some(_) => request.http.complete(),
+            None => false,
+        }
+    }
+
+    #[cfg(feature = "desktop")]
+    pub(crate) fn cached(&self, source: &PlaybackSource) -> bool {
+        match source {
+            PlaybackSource::Local(_) => true,
+            PlaybackSource::Segments(stream) => self.segments.cached(stream),
+            PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
+                self.remote.cached(provider, url)
+            }
+        }
+    }
+
+    /// Dropping the future cancels a transfer unless playback has claimed it.
     pub fn prefetch(
         &self,
         source: PlaybackSource,
     ) -> impl Future<Output = Result<(), String>> + Send + 'static {
+        self.preload(source, false)
+    }
+
+    pub(crate) fn preload(
+        &self,
+        source: PlaybackSource,
+        full_only: bool,
+    ) -> impl Future<Output = Result<(), String>> + Send + 'static {
         let remote = self.remote.clone();
+        let segments = self.segments.clone();
+        let current = self.commands.borrow();
+        let repeat = (current.source.as_deref() == Some(&source) && current.http.attached())
+            .then(|| current.http.clone());
         async move {
             match source {
                 PlaybackSource::Local(_) => Ok(()),
                 PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
-                    remote.prefetch(provider, &url).await
+                    if let Some(session) = repeat {
+                        remote.validate(provider, &url)?;
+                        return session.finished().await;
+                    }
+                    remote.prefetch(provider, &url, full_only).await
                 }
-                PlaybackSource::Segments(source) => segments::prefetch(&remote, &source).await,
+                PlaybackSource::Segments(source) => {
+                    if full_only && !segments::buffer::eligible(&source) {
+                        return Ok(());
+                    }
+                    segments::preload(&remote, &segments.prepare(source)).await
+                }
             }
         }
     }
 
     pub fn clear_cache(&self) {
         self.remote.clear();
+        self.segments.clear();
     }
 
     pub fn cancel_staged(&self) {
@@ -197,14 +250,16 @@ impl NativePlaybackEngine {
     ) -> Result<(), String> {
         let source = match source {
             PlaybackSource::Segments(stream) => {
-                PlaybackSource::Segments(segments::buffer::buffered(stream))
+                PlaybackSource::Segments(self.segments.activate(stream))
             }
             other => other,
         };
+        let http = self.remote.session(&source);
         self.dispatch(move |current| {
             *current = Request {
                 revision: current.revision.wrapping_add(1),
                 source: Some(Arc::new(source)),
+                http,
                 duration_hint,
                 position: position_ms,
                 volume: volume(gain),

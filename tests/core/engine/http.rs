@@ -88,18 +88,24 @@ async fn applying_a_filter_vetoes_a_previously_cached_track() {
     let slot = remote.cache.slot("test", stream_url(target).unwrap());
     slot.save(Clip {
         meta,
-        bytes: Arc::from(*b"RIFF"),
+        bytes: Arc::new(b"RIFF".to_vec()),
     });
     remote.filters.set_enabled("test", false);
-    remote.prefetch("test", target).await.unwrap();
+    remote.prefetch("test", target, false).await.unwrap();
     remote.filters.set_enabled("test", true);
-    assert!(remote.prefetch("test", target).await.is_err());
+    assert!(remote.prefetch("test", target, false).await.is_err());
     let (_commands, requests) = watch::channel(Request::default());
     let interrupt = Interrupt::new(Handle::current(), requests, 0);
     tokio::task::spawn_blocking(move || {
         assert!(
             remote
-                .open(interrupt, "test", target, Arc::default())
+                .open(
+                    interrupt,
+                    "test",
+                    target,
+                    &Session::default(),
+                    Arc::default()
+                )
                 .is_err()
         );
     })

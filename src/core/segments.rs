@@ -30,6 +30,11 @@ pub trait SegmentSource: Send + Sync {
         None
     }
 
+    /// Distinct bytes retained across reads, if this source supports full buffering.
+    fn buffered_bytes(&self) -> Option<u64> {
+        None
+    }
+
     /// Return a nonempty chunk containing `position`. Keep the initial chunk
     /// available for reuse after prefetch. Dropping the future cancels the read.
     fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>>;

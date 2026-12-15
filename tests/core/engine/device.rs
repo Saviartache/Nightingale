@@ -8,6 +8,7 @@ use nightingale::network::Filters;
 use nightingale::storage::Storage;
 use std::error::Error;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::time::timeout;
 
@@ -40,6 +41,7 @@ const CHUNK_BYTES: usize = 4093;
 struct SegmentedWav {
     size: u64,
     chunks: Vec<Chunk>,
+    offline: AtomicBool,
 }
 
 impl SegmentedWav {
@@ -55,6 +57,7 @@ impl SegmentedWav {
         Self {
             size: wav.len() as u64,
             chunks,
+            offline: AtomicBool::new(false),
         }
     }
 }
@@ -74,6 +77,9 @@ impl SegmentSource for SegmentedWav {
 
     fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
         Box::pin(async move {
+            if self.offline.load(Ordering::Relaxed) {
+                return Err("Offline".into());
+            }
             assert!(position < self.size);
             Ok(self.chunks[position as usize / CHUNK_BYTES].clone())
         })
@@ -160,9 +166,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     player.control(Control::Speed(100))?;
-    let segmented = PlaybackSource::Segments(Segments(Arc::new(SegmentedWav::new(&wav))));
+    let recording = Arc::new(SegmentedWav::new(&wav));
+    let segmented = PlaybackSource::Segments(Segments(recording.clone()));
     player.prefetch(segmented.clone()).await?;
+    recording.offline.store(true, Ordering::Relaxed);
     pause_and_seek(&player, &mut events, segmented).await?;
+    assert!(player.current_cached());
     let preview = player.preview().ok_or("Missing buffered preview")?;
     tokio::task::spawn_blocking(move || {
         let samples: Vec<_> = preview.decode().unwrap().collect();
@@ -180,7 +189,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     assert_eq!(peaks[128], 0.0);
     assert_eq!(peaks[256], 1.0);
     assert_eq!(peaks[384], 0.0);
-    println!("Segmented WAV playback, buffered preview and live waveform verified");
+    println!("Offline WAV playback, buffered preview and live waveform verified");
 
     drop(player);
     assert!(

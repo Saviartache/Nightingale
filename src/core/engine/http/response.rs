@@ -52,6 +52,12 @@ impl Meta {
         self.seekable && self.validator.is_some()
     }
 
+    pub fn recording_len(&self) -> Option<usize> {
+        self.length
+            .filter(|&len| self.cacheable && (1..=super::MAX_RECORDING as u64).contains(&len))
+            .map(|len| len as usize)
+    }
+
     pub fn target(&self) -> Option<usize> {
         let len = self.length?;
         if !self.cacheable || (len > PREFIX as u64 && !self.resumable()) {

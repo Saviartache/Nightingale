@@ -2,7 +2,8 @@ use super::*;
 use futures::FutureExt;
 use futures::future::{BoxFuture, Shared};
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use tokio::time::Instant;
 
 const CAPACITY: usize = 5;
 const MAX_AGE: Duration = Duration::from_secs(600);
@@ -53,11 +54,24 @@ struct Entry {
 pub(super) struct Sources(VecDeque<Entry>);
 
 impl Sources {
-    pub fn get(&mut self, track: &Track) -> Option<PlaybackSource> {
-        let now = Instant::now();
-        self.0.retain(|entry| entry.expires > now);
+    pub fn peek(&self, track: &Track) -> Option<&PlaybackSource> {
+        self.0
+            .iter()
+            .find(|entry| entry.key.matches(track))
+            .map(|entry| &entry.source)
+    }
+
+    pub fn get(
+        &mut self,
+        track: &Track,
+        cached: impl FnOnce(&PlaybackSource) -> bool,
+    ) -> Option<PlaybackSource> {
         let index = self.0.iter().position(|entry| entry.key.matches(track))?;
         let entry = self.0.remove(index)?;
+        // A signed URL can still identify a complete recording held by the engine.
+        if entry.expires <= Instant::now() && !cached(&entry.source) {
+            return None;
+        }
         let source = entry.source.clone();
         self.0.push_front(entry);
         Some(source)
@@ -107,23 +121,29 @@ impl Model {
     pub(super) fn open(&mut self, track: Track, online: bool) -> Task<Message> {
         let player = &mut self.player;
         let planned = !online && track.local_path.is_none() && player.ahead.matches(&track);
-        let pending = planned.then(|| player.ahead.lookup(&track)).flatten();
-        player.ahead.cancel();
         if !planned {
             self.native.cancel_staged();
         }
         player.retry_cached = false;
         if !online {
             if let Some(path) = track.local_path {
+                player.ahead.cancel();
                 return self.play(PlaybackSource::Local(path));
             }
-            if let Some(source) = player.sources.get(&track)
+            if let Some(source) = player
+                .sources
+                .get(&track, |source| self.native.cached(source))
                 && self.providers.can_stream(&track)
             {
                 player.retry_cached = true;
-                return self.play(source);
+                // Claim an in-flight transfer before dropping the prefetch task.
+                let task = self.play(source);
+                self.player.ahead.cancel();
+                return task;
             }
         }
+        let pending = planned.then(|| player.ahead.lookup(&track)).flatten();
+        player.ahead.cancel();
         let revision = player.revision;
         let lookup = pending.unwrap_or_else(|| resolve(self.providers.clone(), track, online));
         let (task, handle) =

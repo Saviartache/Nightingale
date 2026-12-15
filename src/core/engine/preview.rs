@@ -1,4 +1,4 @@
-use super::http::Remote;
+use super::http::{Clip, Remote, Session};
 use super::segments::{Reader, buffer};
 use super::worker::{Input, Interrupt};
 use crate::core::{PlaybackSource, Segments};
@@ -14,7 +14,7 @@ pub struct Preview {
 }
 
 enum Recording {
-    Clip(Arc<[u8]>),
+    Clip(Clip),
     Stream(Segments, Remote, Interrupt),
 }
 
@@ -22,14 +22,15 @@ impl Preview {
     pub(super) fn new(
         source: &PlaybackSource,
         remote: &Remote,
+        session: &Session,
         interrupt: Interrupt,
     ) -> Option<Self> {
         let input = match source {
             PlaybackSource::Segments(stream) if buffer::eligible(stream) => {
                 Recording::Stream(stream.clone(), remote.clone(), interrupt)
             }
-            PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
-                Recording::Clip(remote.recording(provider, url)?)
+            PlaybackSource::Direct(..) | PlaybackSource::Preview(..) => {
+                Recording::Clip(session.clip()?)
             }
             _ => return None,
         };
@@ -42,7 +43,10 @@ impl Preview {
     /// Decode on a blocking worker, independently of the audio output thread.
     pub fn decode(&self) -> Option<impl Source + use<>> {
         let (reader, len): (Box<dyn Input>, u64) = match &self.input {
-            Recording::Clip(bytes) => (Box::new(Cursor::new(bytes.clone())), bytes.len() as u64),
+            Recording::Clip(clip) => (
+                Box::new(Cursor::new(clip.clone())),
+                clip.as_ref().len() as u64,
+            ),
             Recording::Stream(stream, remote, interrupt) => {
                 let reader =
                     Reader::open(remote, interrupt.clone(), stream, self.failed.clone()).ok()?;
@@ -52,7 +56,7 @@ impl Preview {
         Decoder::builder()
             .with_data(reader)
             .with_byte_len(len)
-            .with_seekable(false)
+            .with_seekable(matches!(self.input, Recording::Clip(_)))
             .build()
             .ok()
     }

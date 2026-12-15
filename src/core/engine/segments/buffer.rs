@@ -1,6 +1,7 @@
 use crate::core::{Chunk, SegmentSource, Segments};
 use futures::future::BoxFuture;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -8,7 +9,7 @@ use tokio::sync::Mutex as AsyncMutex;
 #[path = "../../../../tests/core/engine/segments/buffer.rs"]
 mod tests;
 
-const MAX_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_BYTES: u64 = super::super::MAX_RECORDING as u64;
 const MAX_CHUNKS: usize = 4096;
 const INVALID: &str = "Неверные границы фрагмента аудиозаписи";
 
@@ -16,20 +17,47 @@ pub(in crate::core::engine) fn eligible(source: &Segments) -> bool {
     (1..=MAX_BYTES).contains(&source.0.size())
 }
 
-pub(in crate::core::engine) fn buffered(source: Segments) -> Segments {
-    if !eligible(&source) {
+pub(super) fn supported(source: &Segments) -> bool {
+    eligible(source) && source.0.buffered_bytes().is_some()
+}
+
+pub(super) fn buffered(source: Segments) -> Segments {
+    if !eligible(&source) || source.0.buffered_bytes().is_some() {
         return source;
     }
     Segments(Arc::new(Buffered {
         source,
         chunks: Mutex::default(),
+        bytes: AtomicU64::default(),
         fetch: AsyncMutex::default(),
     }))
+}
+
+pub(in crate::core::engine) fn complete(source: &Segments) -> bool {
+    eligible(source) && source.0.buffered_bytes() == Some(source.0.size())
+}
+
+pub(super) async fn fill(source: &Segments) -> Result<(), String> {
+    let length = source.0.size();
+    let mut position = 0;
+    for _ in 0..MAX_CHUNKS {
+        if complete(source) || position == length {
+            break;
+        }
+        let (chunk, _) = super::fetch(source, length, position, super::READ_TIMEOUT).await?;
+        position = chunk.offset + chunk.data.len() as u64;
+    }
+    if complete(source) {
+        Ok(())
+    } else {
+        Err("Неполная аудиозапись".into())
+    }
 }
 
 struct Buffered {
     source: Segments,
     chunks: Mutex<BTreeMap<u64, Chunk>>,
+    bytes: AtomicU64,
     fetch: AsyncMutex<()>,
 }
 
@@ -58,6 +86,8 @@ impl Buffered {
             return;
         }
         chunks.insert(chunk.offset, chunk.clone());
+        self.bytes
+            .fetch_add(chunk.data.len() as u64, Ordering::Relaxed);
     }
 
     async fn read(&self, position: u64) -> Result<Chunk, String> {
@@ -94,6 +124,10 @@ impl SegmentSource for Buffered {
 
     fn duration_ms(&self) -> Option<u64> {
         self.source.0.duration_ms()
+    }
+
+    fn buffered_bytes(&self) -> Option<u64> {
+        Some(self.bytes.load(Ordering::Relaxed))
     }
 
     fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {

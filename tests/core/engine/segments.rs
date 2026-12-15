@@ -8,6 +8,9 @@ use std::sync::mpsc;
 use tokio::sync::{oneshot, watch};
 use tokio::{runtime::Handle, task::spawn_blocking};
 
+#[path = "segments/preload.rs"]
+mod preload_tests;
+
 const URL: &str = "https://example.org/private/stream";
 
 struct Audio {
@@ -82,7 +85,7 @@ async fn prefetch_and_seek_request_only_the_required_chunks() {
     let audio = Arc::new(Audio::new());
     let source = Segments(audio.clone());
     let remote = remote(Filters::default());
-    prefetch(&remote, &source).await.unwrap();
+    preload(&remote, &source).await.unwrap();
     assert_eq!(audio.calls(), 1);
     spawn_blocking(move || {
         let (_sender, interrupt) = interrupt();
@@ -123,7 +126,7 @@ async fn empty_recording_never_requests_a_chunk() {
         ..Audio::new()
     });
     let source = Segments(audio.clone());
-    prefetch(&remote, &source).await.unwrap();
+    preload(&remote, &source).await.unwrap();
     spawn_blocking(move || {
         let (_sender, interrupt) = interrupt();
         let mut reader = Reader::open(&remote, interrupt, &source, Arc::default()).unwrap();
@@ -219,7 +222,7 @@ async fn playback_and_prefetch_validate_policy_before_calling_the_provider() {
         });
         let source = Segments(audio.clone());
         let remote = remote(filters);
-        assert!(prefetch(&remote, &source).await.is_err());
+        assert!(preload(&remote, &source).await.is_err());
         spawn_blocking(move || {
             let (_sender, interrupt) = interrupt();
             assert!(Reader::open(&remote, interrupt, &source, Arc::default()).is_err());

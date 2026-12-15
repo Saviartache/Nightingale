@@ -52,7 +52,13 @@ impl Waveform {
             return Task::none();
         };
         let path = track.local_path.as_deref().filter(|_| !player.streaming);
-        if self.track.as_deref() != Some(&track.id) || self.path.as_deref() != path {
+        let stream = (player.active && player.streaming).then(|| native.signal());
+        let replaced = self
+            .signal
+            .as_ref()
+            .zip(stream.as_ref())
+            .is_some_and(|(previous, current)| !Arc::ptr_eq(previous, current));
+        if self.track.as_deref() != Some(&track.id) || self.path.as_deref() != path || replaced {
             self.reset();
             self.track = Some(track.id.clone());
             if let Some(path) = path {
@@ -63,22 +69,38 @@ impl Waveform {
                 return self.start(move |active| analyze(&storage, &path, bitrate, &active));
             }
         }
+        if !player.active && self.preview_revision.is_some() {
+            self.pending = None;
+        }
         if self.complete || !player.active {
             return Task::none();
         }
-        self.refresh(native.signal());
-        let revision = native.revision();
-        if !player.streaming
-            || self.preview_revision == Some(revision)
-            || native.sample_rate().is_none()
-        {
+        self.refresh(stream.unwrap_or_else(|| native.signal()));
+        if !player.streaming {
             return Task::none();
         }
-        self.preview_revision = Some(revision);
-        let Some(preview) = native.preview() else {
+        self.preview(native.revision(), player.duration, || {
+            if native.sample_rate().is_none() || !native.current_cached() {
+                return None;
+            }
+            native.preview()
+        })
+    }
+
+    fn preview(
+        &mut self,
+        revision: u64,
+        duration: u64,
+        cached: impl FnOnce() -> Option<Preview>,
+    ) -> Task<Message> {
+        if self.preview_revision == Some(revision) {
+            return Task::none();
+        }
+        self.pending = None;
+        let Some(preview) = cached() else {
             return Task::none();
         };
-        let duration = player.duration;
+        self.preview_revision = Some(revision);
         self.start(move |active| analyze_stream(preview, duration, &active))
     }
 
@@ -136,7 +158,6 @@ impl Waveform {
             if !analysis.peaks.is_empty() {
                 self.complete = true;
                 self.peaks = analysis.peaks;
-                self.signal = None;
             }
             self.bitrate_kbps = analysis.bitrate_kbps;
             self.sample_rate_hz = analysis.sample_rate_hz;
@@ -223,11 +244,18 @@ fn envelope(
         }
         let samples = ((bin + 1) as u64 * total as u64 / count as u64)
             - (bin as u64 * total as u64 / count as u64);
-        let energy = audio.by_ref().take(samples as usize).fold(0.0, |sum, s| {
-            let sample = s.clamp(-1.0, 1.0);
-            sample.mul_add(sample, sum)
-        });
-        peaks.push((energy / samples as f32).sqrt());
+        let mut energy = 0.0;
+        let mut read = 0;
+        for sample in audio.by_ref().take(samples as usize) {
+            let sample = sample.clamp(-1.0, 1.0);
+            energy = sample.mul_add(sample, energy);
+            read += 1;
+        }
+        // A rounded duration can shorten the last bin. Missing bins are not silence.
+        if read == 0 {
+            return None;
+        }
+        peaks.push((energy / read as f32).sqrt());
     }
     normalize(&mut peaks);
     Some(peaks.into())

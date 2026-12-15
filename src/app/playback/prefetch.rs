@@ -2,8 +2,8 @@ use super::sources::{Key, Lookup, resolve};
 use super::*;
 use iced::task::Handle;
 
-// Keep signed addresses fresh on long recordings. A live response can only
-// be handed to the decoder shortly before the next track starts.
+// While the current recording is still streaming, defer work on the next one.
+// Short-lived responses can only be handed off near the end of playback.
 const RESOLVE_MS: u64 = 9 * 60_000;
 const BUFFER_MS: u64 = 8_000;
 
@@ -14,7 +14,9 @@ enum Phase {
     Resolving(Lookup),
     RetryAtEnd,
     Ready,
-    Buffering,
+    Buffering {
+        full_only: bool,
+    },
     Done,
 }
 
@@ -74,6 +76,10 @@ impl Ahead {
 }
 
 impl Playback {
+    fn can_handoff(&self) -> bool {
+        self.duration != 0 && self.time_left(self.position) <= BUFFER_MS
+    }
+
     pub(super) fn time_left(&self, position: u64) -> u64 {
         self.duration
             .saturating_sub(position)
@@ -97,9 +103,15 @@ impl Model {
     pub(super) fn approaching_end(&mut self, previous: u64) -> Task<Message> {
         let before = self.player.time_left(previous);
         let left = self.player.time_left(self.player.position);
-        if [RESOLVE_MS, continuation::SEARCH_MS, BUFFER_MS]
-            .iter()
-            .any(|&ms| before > ms && left <= ms)
+        let ready = match self.player.ahead.phase {
+            Phase::Ready => self.native.current_cached(),
+            Phase::RetryAtEnd => self.player.can_handoff(),
+            _ => false,
+        };
+        if ready
+            || [RESOLVE_MS, continuation::SEARCH_MS, BUFFER_MS]
+                .iter()
+                .any(|&ms| before > ms && left <= ms)
         {
             return self.prefetch();
         }
@@ -113,13 +125,13 @@ impl Model {
     fn prefetch_audio(&mut self) -> Task<Message> {
         let player = &mut self.player;
         let left = player.time_left(player.position);
+        let full_only = !player.can_handoff();
         let next = queue::upcoming(&player.queue, &self.providers).filter(|track| {
             self.config.auto_advance
                 && self.config.preload_next
                 && player.active
                 && player.playing
                 && player.recorded
-                && left <= RESOLVE_MS
                 && track.local_path.is_none()
         });
         let Some(next) = next else {
@@ -129,7 +141,7 @@ impl Model {
             return Task::none();
         };
         let ahead = &mut player.ahead;
-        if !ahead.matches(next) || matches!(ahead.phase, Phase::RetryAtEnd) && left <= BUFFER_MS {
+        if !ahead.matches(next) || matches!(ahead.phase, Phase::RetryAtEnd) && !full_only {
             ahead.cancel();
             self.native.cancel_staged();
             ahead.target = Some(Key::new(next));
@@ -138,19 +150,27 @@ impl Model {
         if !matches!(ahead.phase, Phase::Ready) {
             return Task::none();
         }
-        let Some(source) = player.sources.get(next) else {
+        let cached = self.native.current_cached();
+        if !cached && left > RESOLVE_MS {
+            return Task::none();
+        }
+        let Some(source) = player
+            .sources
+            .get(next, |source| self.native.cached(source))
+        else {
             return ahead.resolve(self.providers.clone(), next);
         };
-        if left > BUFFER_MS {
+        if full_only && !cached {
             return ahead.prepare_rules(&self.filters, &next.provider);
         }
         let ticket = ahead.ticket;
-        let (task, handle) = Task::perform(self.native.prefetch(source), move |result| {
+        let load = self.native.preload(source, full_only);
+        let (task, handle) = Task::perform(load, move |result| {
             Message::Buffered(ticket, result.is_ok())
         })
         .abortable();
         ahead.task = Some(handle.abort_on_drop());
-        ahead.phase = Phase::Buffering;
+        ahead.phase = Phase::Buffering { full_only };
         task
     }
 
@@ -160,14 +180,14 @@ impl Model {
         result: Result<PlaybackSource, String>,
     ) -> Task<Message> {
         let player = &mut self.player;
-        let left = player.time_left(player.position);
+        let retry = result.is_err() && !player.can_handoff();
         let ahead = &mut player.ahead;
         if ticket != ahead.ticket || !matches!(ahead.phase, Phase::Resolving(_)) {
             return Task::none();
         }
         ahead.task = None;
         ahead.phase = Phase::Done;
-        if result.is_err() && left > BUFFER_MS {
+        if retry {
             ahead.phase = Phase::RetryAtEnd;
             return Task::none();
         }
@@ -186,15 +206,25 @@ impl Model {
     pub(in crate::app) fn buffered(&mut self, ticket: u64, success: bool) {
         let player = &mut self.player;
         let ahead = &mut player.ahead;
-        if ticket != ahead.ticket || !matches!(ahead.phase, Phase::Buffering) {
+        let Phase::Buffering { full_only } = ahead.phase else {
+            return;
+        };
+        if ticket != ahead.ticket {
             return;
         }
         ahead.task = None;
         ahead.phase = Phase::Done;
-        if !success
-            && let Some(next) = queue::upcoming(&player.queue, &self.providers)
-            && ahead.matches(next)
-        {
+        let Some(next) =
+            queue::upcoming(&player.queue, &self.providers).filter(|t| ahead.matches(t))
+        else {
+            return;
+        };
+        let source = player.sources.peek(next);
+        if full_only && (!success || source.is_none_or(|source| !self.native.cached(source))) {
+            ahead.phase = Phase::RetryAtEnd;
+        }
+        // A segmented source can still serve validated chunks after a later read fails.
+        if !success && !matches!(source, Some(PlaybackSource::Segments(_))) {
             player.sources.forget(next);
         }
     }

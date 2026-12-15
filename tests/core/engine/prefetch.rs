@@ -6,16 +6,16 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
-const LIMIT: Duration = Duration::from_secs(5);
+pub(super) const LIMIT: Duration = Duration::from_secs(5);
 
-async fn setup() -> (Remote, TcpListener, Url) {
+pub(super) async fn setup() -> (Remote, TcpListener, Url) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let client = Client::builder().no_proxy().timeout(LIMIT).build().unwrap();
     let url = Url::parse(&format!("http://{}/clip", listener.local_addr().unwrap())).unwrap();
     (Remote::new(client, Filters::default()), listener, url)
 }
 
-async fn accept(listener: &TcpListener) -> (TcpStream, String) {
+pub(super) async fn accept(listener: &TcpListener) -> (TcpStream, String) {
     let (mut socket, _) = tokio::time::timeout(LIMIT, listener.accept())
         .await
         .unwrap()
@@ -43,6 +43,12 @@ fn read(remote: &Remote, url: &Url) -> Vec<u8> {
     bytes
 }
 
+async fn warm_prefix(remote: &Remote, slot: Slot) -> Result<(), String> {
+    let response = remote.request(slot.url()).await?;
+    let meta = Meta::read(&response)?;
+    remote.prefix(slot, response, meta).await
+}
+
 #[tokio::test]
 async fn prefetched_clip_and_replay_work_after_server_shutdown() {
     let (remote, listener, url) = setup().await;
@@ -54,7 +60,7 @@ async fn prefetched_clip_and_replay_work_after_server_shutdown() {
             .unwrap();
     });
     remote
-        .warm(remote.cache.slot("test", url.clone()))
+        .load(remote.cache.slot("test", url.clone()), false)
         .await
         .unwrap();
     server.await.unwrap();
@@ -121,7 +127,7 @@ async fn repeat_can_warm_before_the_cold_reader_finishes() {
         let mut reader = remote.reader(interrupt, slot(), Arc::default()).unwrap();
         reader.read_exact(&mut vec![0; PREFIX]).unwrap();
         assert_eq!(slot().cached().unwrap().bytes.len(), PREFIX);
-        runtime.block_on(remote.warm(slot())).unwrap();
+        runtime.block_on(remote.load(slot(), false)).unwrap();
         let mut tail = [0; 4];
         reader.read_exact(&mut tail).unwrap();
         assert_eq!(&tail, b"tail");
@@ -149,7 +155,7 @@ async fn unseekable_response_is_handed_off_once_without_reconnecting() {
     });
     let slot = remote.cache.slot("test", url.clone());
     remote
-        .warm(remote.cache.slot("test", url.clone()))
+        .load(remote.cache.slot("test", url.clone()), false)
         .await
         .unwrap();
     assert!(slot.staged());
@@ -166,7 +172,7 @@ async fn unseekable_response_is_handed_off_once_without_reconnecting() {
 async fn dropping_a_transfer_releases_the_connection_and_never_publishes_partial_data() {
     let (remote, listener, url) = setup().await;
     let slot = remote.cache.slot("test", url.clone());
-    let job = tokio::spawn(async move { remote.warm(remote.cache.slot("test", url)).await });
+    let job = tokio::spawn(async move { remote.load(remote.cache.slot("test", url), false).await });
     let (mut socket, _) = accept(&listener).await;
     socket
         .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 10000\r\n\r\nRIFF")
@@ -202,8 +208,7 @@ async fn partial_prefix_resumes_exactly_once_using_its_validator() {
         );
         socket.write_all(tail.as_bytes()).await.unwrap();
     });
-    remote
-        .warm(remote.cache.slot("test", url.clone()))
+    warm_prefix(&remote, remote.cache.slot("test", url.clone()))
         .await
         .unwrap();
     let data = tokio::task::spawn_blocking(move || read(&remote, &url))
@@ -221,7 +226,7 @@ async fn playback_claims_in_flight_bytes_without_waiting_for_the_full_prefix() {
     let slot = remote.cache.slot("test", url.clone());
     let worker = remote.clone();
     let target = remote.cache.slot("test", url.clone());
-    let job = tokio::spawn(async move { worker.warm(target).await });
+    let job = tokio::spawn(async move { warm_prefix(&worker, target).await });
     let (mut socket, _) = accept(&listener).await;
     let start = 64 * 1024;
     let head = b"HTTP/1.1 200 OK\r\nAccept-Ranges: bytes\r\nContent-Length: 1048580\r\nETag: \"v1\"\r\n\r\n";
@@ -266,7 +271,11 @@ async fn an_interrupted_response_discards_the_provisional_prefix() {
         socket.write_all(head).await.unwrap();
         socket.write_all(&vec![5; 131_072]).await.unwrap();
     });
-    assert!(remote.warm(remote.cache.slot("test", url)).await.is_err());
+    assert!(
+        warm_prefix(&remote, remote.cache.slot("test", url))
+            .await
+            .is_err()
+    );
     server.await.unwrap();
     assert!(!slot.staged());
     assert!(slot.cached().is_none());

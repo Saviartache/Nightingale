@@ -135,7 +135,7 @@ impl Worker {
             interrupt.wait(async { tokio::time::sleep_until(deadline.into()).await })?;
         }
         let failed = Arc::new(AtomicBool::new(false));
-        let mut decoder = self.decode(source, interrupt.clone(), failed.clone())?;
+        let mut decoder = self.decode(source, &request.http, interrupt.clone(), failed.clone())?;
         let duration = duration_ms(source, decoder.total_duration());
         let timeline = match duration {
             0 => request.duration_hint,
@@ -190,6 +190,7 @@ impl Worker {
     fn decode(
         &self,
         source: &PlaybackSource,
+        session: &super::http::Session,
         interrupt: Interrupt,
         failed: Arc<AtomicBool>,
     ) -> Result<Decoder<Box<dyn Input>>, String> {
@@ -205,20 +206,9 @@ impl Worker {
                 let length = reader.byte_len();
                 (Box::new(reader), Some(length))
             }
-            PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
-                let mut reader = self.remote.open(interrupt, provider, url, failed)?;
-                // Short clips fit in a bounded buffer. Avoid probing their tail over HTTP.
-                match reader.small_clip().map_err(|_| "Неполная аудиозапись")? {
-                    Some(clip) => {
-                        let len = clip.get_ref().len() as u64;
-                        (Box::new(clip), Some(len))
-                    }
-                    None => {
-                        let len = reader.seekable_len();
-                        (Box::new(reader), len)
-                    }
-                }
-            }
+            PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => self
+                .remote
+                .open(interrupt, provider, url, session, failed)?,
         };
         let mut builder = Decoder::builder().with_data(reader);
         if let Some(bytes) = len {

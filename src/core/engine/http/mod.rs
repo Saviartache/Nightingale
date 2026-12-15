@@ -1,15 +1,24 @@
+mod buffer;
 mod cache;
 mod reader;
 mod response;
 
-use super::{PlaybackSource, worker::Interrupt};
+use super::{
+    MAX_RECORDING, PlaybackSource,
+    worker::{Input, Interrupt},
+};
 use crate::network::{self, Filters, stream_url};
-use cache::{Cache, Clip, MIN_CAPTURE, PREFIX, Prepared, Slot, Staged};
+pub(super) use buffer::Session;
+use buffer::Transfer;
+pub(super) use cache::Clip;
+use cache::{Cache, MIN_CAPTURE, PREFIX, Prepared, Slot, Staged};
 use reader::HttpReader;
 use reqwest::{Client, Response, Url, header};
 use response::Meta;
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::Duration;
+
+type AudioInput = (Box<dyn Input>, Option<u64>);
 
 #[cfg(test)]
 #[path = "../../../../tests/core/engine/http.rs"]
@@ -18,6 +27,10 @@ mod tests;
 #[cfg(test)]
 #[path = "../../../../tests/core/engine/prefetch.rs"]
 mod prefetch_tests;
+
+#[cfg(test)]
+#[path = "../../../../tests/core/engine/http_buffer.rs"]
+mod buffer_tests;
 
 #[derive(Clone)]
 pub(super) struct Remote {
@@ -58,25 +71,53 @@ impl Remote {
         }
     }
 
-    pub fn recording(&self, provider: &'static str, raw: &str) -> Option<Arc<[u8]>> {
-        let clip = self.cache.slot(provider, stream_url(raw).ok()?).cached()?;
-        (clip.meta.length == Some(clip.bytes.len() as u64)).then_some(clip.bytes)
+    pub fn session(&self, source: &PlaybackSource) -> Session {
+        let session = Session::default();
+        if let PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) =
+            source
+            && let Ok(url) = stream_url(url)
+            && let Some(loading) = self.cache.slot(provider, url).loading()
+        {
+            session.attach(loading);
+        }
+        session
+    }
+
+    #[cfg(feature = "desktop")]
+    pub fn cached(&self, provider: &'static str, raw: &str) -> bool {
+        stream_url(raw)
+            .ok()
+            .and_then(|url| self.cache.slot(provider, url).cached())
+            .is_some_and(|clip| clip.complete())
+    }
+
+    pub fn validate(&self, provider: &'static str, raw: &str) -> Result<Url, String> {
+        let url = stream_url(raw)?;
+        self.allow(provider, &url)?;
+        Ok(url)
+    }
+
+    fn allow(&self, provider: &'static str, url: &Url) -> Result<(), String> {
+        if self
+            .filters
+            .blocked(provider, url.as_str(), url.as_str(), "media")
+        {
+            return Err("Поток заблокирован правилами фильтрации".into());
+        }
+        Ok(())
     }
 
     pub(super) async fn checked(&self, provider: &'static str, raw: &str) -> Result<Url, String> {
         let url = stream_url(raw)?;
-        if self.filters.enabled(provider) {
-            if self.filters.refresh().await.is_err() {
-                eprintln!(r#"{{"event":"filter_update_failed"}}"#);
-            }
-            if self
-                .filters
-                .blocked(provider, url.as_str(), url.as_str(), "media")
-            {
-                return Err("Поток заблокирован правилами фильтрации".into());
-            }
-        }
+        self.refresh(provider).await;
+        self.allow(provider, &url)?;
         Ok(url)
+    }
+
+    async fn refresh(&self, provider: &'static str) {
+        if self.filters.enabled(provider) && self.filters.refresh().await.is_err() {
+            eprintln!(r#"{{"event":"filter_update_failed"}}"#);
+        }
     }
 
     pub fn open(
@@ -84,11 +125,42 @@ impl Remote {
         mut interrupt: Interrupt,
         provider: &'static str,
         raw: &str,
+        session: &Session,
         failed: Arc<AtomicBool>,
-    ) -> Result<HttpReader, String> {
-        let url = interrupt.wait(self.checked(provider, raw))??;
+    ) -> Result<AudioInput, String> {
+        let url = stream_url(raw)?;
         let slot = self.cache.slot(provider, url);
-        self.reader(interrupt, slot, failed)
+        if !session.attached() && !slot.cached().is_some_and(|clip| clip.complete()) {
+            interrupt.wait(self.refresh(provider))?;
+        }
+        self.allow(provider, slot.url())?;
+        self.input(interrupt, slot, session, failed)
+    }
+
+    fn input(
+        &self,
+        interrupt: Interrupt,
+        slot: Slot,
+        session: &Session,
+        failed: Arc<AtomicBool>,
+    ) -> Result<AudioInput, String> {
+        if let Some(input) = session.input(interrupt.clone(), failed.clone()) {
+            return Ok(input);
+        }
+        let mut reader = self.reader(interrupt.clone(), slot, failed.clone())?;
+        if let Some(transfer) = reader.buffer() {
+            session.attach(transfer);
+            return session
+                .input(interrupt, failed)
+                .ok_or_else(|| "Запись недоступна".into());
+        }
+        if let Some(clip) = reader.small_clip().map_err(|_| "Неполная аудиозапись")?
+        {
+            let len = clip.get_ref().bytes.len() as u64;
+            return Ok((Box::new(clip), Some(len)));
+        }
+        let len = reader.seekable_len();
+        Ok((Box::new(reader), len))
     }
 
     fn reader(
@@ -126,20 +198,55 @@ impl Remote {
         Ok(response)
     }
 
-    pub async fn prefetch(&self, provider: &'static str, raw: &str) -> Result<(), String> {
-        let url = self.checked(provider, raw).await?;
+    pub async fn prefetch(
+        &self,
+        provider: &'static str,
+        raw: &str,
+        full_only: bool,
+    ) -> Result<(), String> {
+        let url = stream_url(raw)?;
         let slot = self.cache.slot(provider, url);
-        tokio::time::timeout(Duration::from_secs(12), self.warm(slot))
+        if !slot.cached().is_some_and(|clip| clip.complete()) {
+            self.refresh(provider).await;
+        }
+        self.allow(provider, slot.url())?;
+        self.load(slot, full_only).await
+    }
+
+    async fn load(&self, slot: Slot, full_only: bool) -> Result<(), String> {
+        if slot.cached().is_some() || slot.staged() {
+            return Ok(());
+        }
+        if let Some(transfer) = slot.loading() {
+            return transfer.finished().await;
+        }
+        let response = self.request(slot.url()).await?;
+        let meta = Meta::read(&response)?;
+        if let Some(len) = meta.recording_len() {
+            let transfer = Transfer::start(
+                &tokio::runtime::Handle::current(),
+                slot.clone(),
+                response,
+                meta,
+                len,
+            );
+            slot.share(&transfer);
+            return transfer.finished().await;
+        }
+        if full_only {
+            return Ok(());
+        }
+        tokio::time::timeout(Duration::from_secs(12), self.prefix(slot, response, meta))
             .await
             .map_err(|_| "Истекло время предзагрузки")?
     }
 
-    async fn warm(&self, mut slot: Slot) -> Result<(), String> {
-        if slot.cached().is_some() || slot.staged() {
-            return Ok(());
-        }
-        let mut response = self.request(slot.url()).await?;
-        let meta = Meta::read(&response)?;
+    async fn prefix(
+        &self,
+        mut slot: Slot,
+        mut response: Response,
+        meta: Meta,
+    ) -> Result<(), String> {
         let Some(target) = meta.target() else {
             let pending = chunk(&mut response).await?;
             slot.stage(Prepared::Stream(Staged { response, pending }));

@@ -1,13 +1,14 @@
-use super::Meta;
+use super::{Meta, buffer::Transfer};
 use reqwest::{Response, Url};
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 use tokio::time::Instant;
 
 pub(super) const PREFIX: usize = 1024 * 1024;
 pub(super) const MIN_CAPTURE: usize = 64 * 1024;
 const CAPACITY: usize = 5;
+const MAX_BYTES: usize = 2 * super::MAX_RECORDING;
 const MAX_AGE: Duration = Duration::from_secs(600);
 const MAX_IDLE: Duration = Duration::from_secs(12);
 
@@ -18,9 +19,21 @@ struct Key {
 }
 
 #[derive(Clone)]
-pub(super) struct Clip {
-    pub meta: Meta,
-    pub bytes: Arc<[u8]>,
+pub(in crate::core::engine) struct Clip {
+    pub(super) meta: Meta,
+    pub(super) bytes: Arc<Vec<u8>>,
+}
+
+impl Clip {
+    pub fn complete(&self) -> bool {
+        self.meta.length == Some(self.bytes.len() as u64)
+    }
+}
+
+impl AsRef<[u8]> for Clip {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes
+    }
 }
 
 struct Entry {
@@ -57,6 +70,7 @@ impl Drop for Timer {
 #[derive(Default)]
 struct State {
     clips: VecDeque<Entry>,
+    loading: Option<(Key, Weak<Transfer>)>,
     staged: Option<Handoff>,
     generation: u64,
     handoff: u64,
@@ -65,7 +79,17 @@ struct State {
 impl State {
     fn save(&mut self, key: &Key, clip: Clip) {
         self.clips.retain(|entry| &entry.key != key);
-        self.clips.truncate(CAPACITY - 1);
+        let mut bytes = clip.bytes.len();
+        let keep = self
+            .clips
+            .iter()
+            .take(CAPACITY - 1)
+            .take_while(|entry| {
+                bytes += entry.clip.bytes.len();
+                bytes <= MAX_BYTES
+            })
+            .count();
+        self.clips.truncate(keep);
         self.clips.push_front(Entry {
             key: key.clone(),
             clip,
@@ -97,6 +121,7 @@ impl State {
 #[derive(Clone, Default)]
 pub(super) struct Cache(Arc<Mutex<State>>);
 
+#[derive(Clone)]
 pub(super) struct Slot {
     cache: Cache,
     key: Key,
@@ -123,12 +148,14 @@ impl Cache {
         let mut state = self.state();
         state.generation = state.generation.wrapping_add(1);
         state.clips.clear();
+        state.loading = None;
         state.staged = None;
     }
 
     pub fn cancel_staged(&self) {
         let mut state = self.state();
         state.handoff = state.handoff.wrapping_add(1);
+        state.loading = None;
         state.staged = None;
     }
 }
@@ -141,7 +168,9 @@ impl Slot {
     pub fn cached(&self) -> Option<Clip> {
         let mut state = self.cache.state();
         let now = Instant::now();
-        state.clips.retain(|entry| entry.expires > now);
+        state
+            .clips
+            .retain(|entry| entry.clip.complete() || entry.expires > now);
         let index = state.clips.iter().position(|entry| entry.key == self.key)?;
         let entry = state.clips.remove(index)?;
         let clip = entry.clip.clone();
@@ -155,6 +184,19 @@ impl Slot {
             return;
         }
         state.save(&self.key, clip);
+    }
+
+    pub fn loading(&self) -> Option<Arc<Transfer>> {
+        let state = self.cache.state();
+        let (key, transfer) = state.loading.as_ref()?;
+        (key == &self.key).then(|| transfer.upgrade()).flatten()
+    }
+
+    pub fn share(&self, transfer: &Arc<Transfer>) {
+        let mut state = self.cache.state();
+        if self.generation == state.generation && self.handoff == state.handoff {
+            state.loading = Some((self.key.clone(), Arc::downgrade(transfer)));
+        }
     }
 
     pub fn forget(&self) {

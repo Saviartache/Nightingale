@@ -55,8 +55,7 @@ fn waveform_follows_the_recorded_sections_at_their_actual_positions() {
     }
 }
 
-#[tokio::test]
-async fn switching_between_streams_clears_the_previous_track_and_cancels_its_preview() {
+fn streaming() -> (tempfile::TempDir, Storage, NativePlaybackEngine, Playback) {
     use crate::core::Track;
     use crate::network::Filters;
 
@@ -73,6 +72,14 @@ async fn switching_between_streams_clears_the_previous_track_and_cancels_its_pre
         id: "remote-a".into(),
         ..Track::default()
     });
+    player.active = true;
+    player.streaming = true;
+    (temp, storage, native, player)
+}
+
+#[tokio::test]
+async fn switching_between_streams_clears_the_previous_track_and_cancels_its_preview() {
+    let (_temp, storage, native, mut player) = streaming();
     let mut wave = Waveform::default();
     let _ = wave.sync(&storage, &player, &native);
     let _ = wave.start(|_| None);
@@ -92,6 +99,33 @@ async fn switching_between_streams_clears_the_previous_track_and_cancels_its_pre
     assert!(wave.peaks.is_empty());
 }
 
+#[tokio::test]
+async fn a_complete_waveform_survives_seek_but_not_replacement_of_the_same_track() {
+    use crate::core::PlaybackSource;
+    use crate::core::engine::{Control, PlaybackEngine};
+
+    let (_temp, storage, native, player) = streaming();
+    let mut wave = Waveform::default();
+    let _ = wave.sync(&storage, &player, &native);
+    let _ = wave.start(|_| None);
+    wave.loaded(
+        wave.ticket,
+        Analysis {
+            peaks: Arc::from([0.25, 1.0]),
+            ..Analysis::default()
+        },
+    );
+    native.control(Control::Seek(1_000)).unwrap();
+    let _ = wave.sync(&storage, &player, &native);
+    assert_eq!(&*wave.peaks, &[0.25, 1.0]);
+
+    let replacement = PlaybackSource::Direct("test", "fixture:replacement".into());
+    native.play(replacement, 0, 0.0).unwrap();
+    let _ = wave.sync(&storage, &player, &native);
+    assert!(wave.peaks.is_empty());
+    assert!(!wave.complete);
+}
+
 #[test]
 fn failed_read_ahead_keeps_the_measured_part_of_a_stream() {
     let mut wave = Waveform {
@@ -102,6 +136,53 @@ fn failed_read_ahead_keeps_the_measured_part_of_a_stream() {
     wave.loaded(wave.ticket, Analysis::default());
     assert!(!wave.complete);
     assert_eq!(&*wave.peaks, &[0.5, 0.0]);
+}
+
+#[test]
+fn a_cache_miss_does_not_consume_the_preview_attempt_for_this_revision() {
+    let mut wave = Waveform::default();
+    let mut attempts = 0;
+    for _ in 0..2 {
+        let _ = wave.preview(7, 1_000, || {
+            attempts += 1;
+            None
+        });
+    }
+    assert_eq!(attempts, 2);
+}
+
+#[test]
+fn seeking_cancels_the_old_analysis_even_while_the_new_preview_is_unavailable() {
+    let mut wave = Waveform {
+        preview_revision: Some(1),
+        peaks: Arc::from([0.5, 0.0]),
+        ..Waveform::default()
+    };
+    let _ = wave.start(|_| None);
+    let active = Arc::downgrade(wave.pending.as_ref().unwrap());
+    let _ = wave.preview(1, 1_000, || panic!("duplicate preview"));
+    assert!(active.upgrade().is_some());
+    let _ = wave.preview(2, 1_000, || None);
+    assert!(active.upgrade().is_none());
+    wave.loaded(
+        wave.ticket,
+        Analysis {
+            peaks: Arc::from([1.0]),
+            ..Analysis::default()
+        },
+    );
+    assert_eq!(&*wave.peaks, &[0.5, 0.0]);
+    assert!(!wave.complete);
+}
+
+#[test]
+fn a_truncated_decoder_cannot_replace_the_live_waveform_with_silence() {
+    let token = Arc::new(());
+    let active = Arc::downgrade(&token);
+    assert!(envelope([1.0; 8].into_iter(), BINS, &active).is_none());
+    let samples = std::iter::repeat_n(0.5, 2 * BINS - 1);
+    let peaks = envelope(samples, 2 * BINS, &active).unwrap();
+    assert_eq!(&*peaks, &[1.0; BINS]);
 }
 
 #[test]

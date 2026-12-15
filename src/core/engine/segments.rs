@@ -1,4 +1,8 @@
+mod bank;
 pub(super) mod buffer;
+
+pub(super) use bank::Bank;
+pub(super) use buffer::complete;
 
 use super::{http::Remote, worker::Interrupt};
 use crate::core::{Chunk, Segments};
@@ -16,9 +20,9 @@ mod tests;
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const READ_AHEAD: usize = 64 * 1024;
 
-struct Pending(tokio::task::JoinHandle<Result<(Chunk, usize), String>>);
+struct Pending<T>(tokio::task::JoinHandle<Result<T, String>>);
 
-impl Drop for Pending {
+impl<T> Drop for Pending<T> {
     fn drop(&mut self) {
         self.0.abort();
     }
@@ -39,8 +43,22 @@ async fn fetch(
     Ok((chunk, start))
 }
 
-pub(super) async fn prefetch(remote: &Remote, source: &Segments) -> Result<(), String> {
-    remote.checked(source.0.provider(), source.0.url()).await?;
+async fn check(remote: &Remote, source: &Segments) -> Result<(), String> {
+    let provider = source.0.provider();
+    let url = source.0.url();
+    if complete(source) {
+        remote.validate(provider, url)?;
+    } else {
+        remote.checked(provider, url).await?;
+    }
+    Ok(())
+}
+
+pub(super) async fn preload(remote: &Remote, source: &Segments) -> Result<(), String> {
+    check(remote, source).await?;
+    if buffer::supported(source) {
+        return buffer::fill(source).await;
+    }
     let length = source.0.size();
     if length != 0 {
         fetch(source, length, 0, Duration::from_secs(12)).await?;
@@ -55,7 +73,8 @@ pub(super) struct Reader {
     length: u64,
     position: u64,
     last: Option<Chunk>,
-    pending: Option<Pending>,
+    pending: Option<Pending<(Chunk, usize)>>,
+    preload: Option<Pending<()>>,
 }
 
 impl Reader {
@@ -65,7 +84,7 @@ impl Reader {
         source: &Segments,
         failed: Arc<AtomicBool>,
     ) -> Result<Self, String> {
-        interrupt.wait(remote.checked(source.0.provider(), source.0.url()))??;
+        interrupt.wait(check(remote, source))??;
         Ok(Self {
             source: source.clone(),
             interrupt,
@@ -74,6 +93,7 @@ impl Reader {
             position: 0,
             last: None,
             pending: None,
+            preload: None,
         })
     }
 
@@ -84,6 +104,11 @@ impl Reader {
     // Surface network errors before the decoder maps them to an unknown format.
     pub fn prime(&mut self) -> Result<(), String> {
         self.last = Some(self.next_chunk()?.0);
+        if buffer::supported(&self.source) && !complete(&self.source) {
+            let source = self.source.clone();
+            let load = async move { buffer::fill(&source).await };
+            self.preload = Some(Pending(self.interrupt.runtime.spawn(load)));
+        }
         Ok(())
     }
 
@@ -99,7 +124,15 @@ impl Reader {
     }
 
     fn read_ahead(&mut self, next: u64) {
-        if self.pending.is_some() || next >= self.length {
+        // A failed speculative transfer falls back to on-demand range reads.
+        if self.pending.is_some()
+            || next >= self.length
+            || self
+                .preload
+                .as_ref()
+                .is_some_and(|job| !job.0.is_finished())
+            || complete(&self.source)
+        {
             return;
         }
         let source = self.source.clone();

@@ -2,6 +2,8 @@
 mod continuation;
 #[path = "navigation.rs"]
 mod navigation;
+#[path = "playback/prefetch.rs"]
+mod prefetch;
 
 use super::*;
 use crate::plugins::providers::{Call, MusicProvider, ProviderCapabilities};
@@ -58,10 +60,15 @@ fn stream(track: &Track) -> PlaybackSource {
 }
 
 fn playing() -> (tempfile::TempDir, Model, Arc<AtomicUsize>) {
+    let (temp, model, calls, _) = playing_with_events();
+    (temp, model, calls)
+}
+
+fn playing_with_events() -> (tempfile::TempDir, Model, Arc<AtomicUsize>, Task<Message>) {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();
     let boot = Bootstrap::isolated(storage).unwrap();
-    let (mut model, _) = Arc::new(boot).start().unwrap();
+    let (mut model, events) = Arc::new(boot).start().unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     model
         .providers
@@ -72,7 +79,7 @@ fn playing() -> (tempfile::TempDir, Model, Arc<AtomicUsize>) {
     model.player.active = true;
     model.player.playing = true;
     model.player.recorded = true;
-    (temp, model, calls)
+    (temp, model, calls, events)
 }
 
 #[cfg(feature = "youtube")]
@@ -98,7 +105,10 @@ async fn mixed_queue_prefetches_youtube_once_and_hands_the_cached_source_to_nati
     let source = model.player.ahead.lookup(&song).unwrap().await;
     assert_eq!(source, Ok(stream(&song)));
     let _prepared = model.prepared(ticket, source);
-    assert_eq!(model.player.sources.get(&song), Some(stream(&song)));
+    assert_eq!(
+        model.player.sources.get(&song, |_| false),
+        Some(stream(&song))
+    );
     let previous = model.native.revision();
     let _advance = model.audio(previous, PlaybackEvent::Ended);
     assert_eq!(model.player.queue.index, 1);
@@ -180,7 +190,7 @@ async fn changing_site_restarts_only_the_pending_stream_and_discards_old_replies
     let stale = PlaybackSource::Direct("zaycev", "fixture:old".into());
     let _ignored = model.resolved(before, Ok(stale));
     assert!(model.player.starting() && !model.player.active);
-    assert!(model.player.sources.get(&track).is_none());
+    assert!(model.player.sources.get(&track, |_| false).is_none());
     assert_eq!(model.player.position, 250);
 }
 
@@ -300,9 +310,12 @@ async fn prefetch_shares_resolution_and_waits_for_the_playback_window() {
     let repeat = model.audio(revision, PlaybackEvent::Position(52_500));
     assert_eq!(repeat.units(), 0);
     assert_eq!(model.player.queue.index, 0);
-    assert_eq!(model.player.sources.get(&track(1)), Some(stream(&track(1))));
+    assert_eq!(
+        model.player.sources.get(&track(1), |_| false),
+        Some(stream(&track(1)))
+    );
     model.buffered(ticket, false);
-    assert!(model.player.sources.get(&track(1)).is_none());
+    assert!(model.player.sources.get(&track(1), |_| false).is_none());
     assert!(model.notice.is_none());
     assert!(model.player.playing);
 }
@@ -320,7 +333,7 @@ async fn a_failed_early_lookup_retries_only_once_at_the_buffer_window() {
     let retry = model.player.ahead.ticket;
     assert_ne!(early, retry);
     let _late = model.prepared(early, Ok(stream(&track(1))));
-    assert!(model.player.sources.get(&track(1)).is_none());
+    assert!(model.player.sources.get(&track(1), |_| false).is_none());
     assert_eq!(model.prepared(retry, Err("offline".into())).units(), 0);
     assert_eq!(model.prefetch().units(), 0);
     assert!(model.player.playing);
@@ -334,7 +347,7 @@ async fn replanning_ignores_late_results_and_respects_local_copies() {
     let _changed = model.player_action(Player::Remove(1));
     assert!(model.player.ahead.lookup(&track(2)).is_some());
     let _late = model.prepared(ticket, Ok(stream(&track(1))));
-    assert!(model.player.sources.get(&track(1)).is_none());
+    assert!(model.player.sources.get(&track(1), |_| false).is_none());
     let mut local = track(2);
     local.local_path = Some("music/local.wav".into());
     let _changed = model.changed(local);
@@ -360,7 +373,7 @@ async fn pause_during_transition_cancels_pending_resolution_and_ignores_late_aud
     let _late = model.resolved(ticket, Ok(stream(&track(1))));
     assert!(!model.player.active);
     assert!(!model.player.playing);
-    assert!(model.player.sources.get(&track(1)).is_none());
+    assert!(model.player.sources.get(&track(1), |_| false).is_none());
 }
 
 #[tokio::test]
@@ -380,16 +393,16 @@ fn recent_sources_use_quality_and_identity_and_evict_least_recently_played() {
     for i in 0..5 {
         assert!(sources.remember(&track(i), &stream(&track(i))));
     }
-    assert!(sources.get(&track(0)).is_some());
+    assert!(sources.get(&track(0), |_| false).is_some());
     sources.remember(&track(5), &stream(&track(5)));
-    assert!(sources.get(&track(1)).is_none());
+    assert!(sources.get(&track(1), |_| false).is_none());
     let mut changed = track(0);
     changed.quality = "Lossless".into();
-    assert!(sources.get(&changed).is_none());
+    assert!(sources.get(&changed, |_| false).is_none());
     changed = track(0);
     changed.source_id = "another".into();
-    assert!(sources.get(&changed).is_none());
-    assert_eq!(sources.get(&track(0)), Some(stream(&track(0))));
+    assert!(sources.get(&changed, |_| false).is_none());
+    assert_eq!(sources.get(&track(0), |_| false), Some(stream(&track(0))));
 }
 
 #[tokio::test]
@@ -403,7 +416,7 @@ async fn cached_source_failure_keeps_position_for_one_fresh_lookup() {
     assert!(model.player.starting());
     assert!(!model.player.retry_cached);
     assert_eq!(model.player.position, 12_345);
-    assert!(model.player.sources.get(&track(0)).is_none());
+    assert!(model.player.sources.get(&track(0), |_| false).is_none());
     assert!(model.notice.is_none());
     let _failed = model.resolved(model.player.revision, Err("offline".into()));
     assert!(!model.player.starting());

@@ -1,4 +1,6 @@
-use super::{Client, Clip, Interrupt, MIN_CAPTURE, Meta, Response, Slot, Staged, header, network};
+use super::{
+    Client, Clip, Interrupt, MIN_CAPTURE, Meta, Response, Slot, Staged, Transfer, header, network,
+};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{
     Arc,
@@ -23,7 +25,7 @@ pub(in crate::core::engine) struct HttpReader {
     meta: Meta,
     response: Option<Response>,
     continuation: Option<Continuation>,
-    prefix: Option<Arc<[u8]>>,
+    prefix: Option<Arc<Vec<u8>>>,
     capture: Vec<u8>,
     position: u64,
     pending: Vec<u8>,
@@ -40,20 +42,10 @@ impl HttpReader {
         failed: Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let meta = Meta::read(&stream.response)?;
-        Ok(Self {
-            interrupt,
-            client,
-            slot,
-            meta,
-            response: Some(stream.response),
-            continuation: None,
-            prefix: None,
-            capture: Vec::new(),
-            position: 0,
-            pending: stream.pending,
-            offset: 0,
-            failed,
-        })
+        let mut reader = Self::new(interrupt, client, slot, meta, failed);
+        reader.response = Some(stream.response);
+        reader.pending = stream.pending;
+        Ok(reader)
     }
 
     pub(super) fn cached(
@@ -63,14 +55,26 @@ impl HttpReader {
         clip: Clip,
         failed: Arc<AtomicBool>,
     ) -> Self {
+        let mut reader = Self::new(interrupt, client, slot, clip.meta, failed);
+        reader.prefix = Some(clip.bytes);
+        reader
+    }
+
+    fn new(
+        interrupt: Interrupt,
+        client: Client,
+        slot: Slot,
+        meta: Meta,
+        failed: Arc<AtomicBool>,
+    ) -> Self {
         Self {
             interrupt,
             client,
             slot,
-            meta: clip.meta,
+            meta,
             response: None,
             continuation: None,
-            prefix: Some(clip.bytes),
+            prefix: None,
             capture: Vec::new(),
             position: 0,
             pending: Vec::new(),
@@ -83,24 +87,48 @@ impl HttpReader {
         self.meta.length.filter(|_| self.meta.seekable)
     }
 
-    pub fn small_clip(&mut self) -> io::Result<Option<io::Cursor<Arc<[u8]>>>> {
-        if let Some(bytes) = &self.prefix {
-            return Ok((self.meta.length == Some(bytes.len() as u64))
-                .then(|| io::Cursor::new(bytes.clone())));
+    fn recording(&self) -> Option<Clip> {
+        let bytes = self.prefix.as_ref()?;
+        (self.meta.length == Some(bytes.len() as u64)).then(|| Clip {
+            meta: self.meta.clone(),
+            bytes: bytes.clone(),
+        })
+    }
+
+    pub(super) fn buffer(&mut self) -> Option<Arc<Transfer>> {
+        let length = self.meta.recording_len()?;
+        if self.prefix.is_some() {
+            return self.recording().map(Transfer::cached);
+        }
+        if !self.pending.is_empty() {
+            return None;
+        }
+        Some(Transfer::start(
+            &self.interrupt.runtime,
+            self.slot.clone(),
+            self.response.take()?,
+            self.meta.clone(),
+            length,
+        ))
+    }
+
+    pub fn small_clip(&mut self) -> io::Result<Option<io::Cursor<Clip>>> {
+        if self.prefix.is_some() {
+            return Ok(self.recording().map(io::Cursor::new));
         }
         let Some(length @ 1..=SMALL_CLIP) = self.meta.length else {
             return Ok(None);
         };
         let mut bytes = vec![0; length as usize];
         self.read_exact(&mut bytes)?;
-        let bytes: Arc<[u8]> = bytes.into();
+        let clip = Clip {
+            meta: self.meta.clone(),
+            bytes: Arc::new(bytes),
+        };
         if self.meta.target().is_some() {
-            self.slot.save(Clip {
-                meta: self.meta.clone(),
-                bytes: bytes.clone(),
-            });
+            self.slot.save(clip.clone());
         }
-        Ok(Some(io::Cursor::new(bytes)))
+        Ok(Some(io::Cursor::new(clip)))
     }
 
     fn fill(&mut self) -> io::Result<bool> {
@@ -188,7 +216,7 @@ impl HttpReader {
     }
 
     fn publish_capture(&mut self) {
-        let bytes: Arc<[u8]> = std::mem::take(&mut self.capture).into();
+        let bytes = Arc::new(std::mem::take(&mut self.capture));
         self.slot.save(Clip {
             meta: self.meta.clone(),
             bytes: bytes.clone(),

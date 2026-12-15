@@ -92,6 +92,35 @@ async fn readers_share_inflight_chunks_and_hits_ignore_other_pending_reads() {
 }
 
 #[tokio::test]
+async fn preloading_and_playback_share_reads_even_if_the_tail_arrives_first() {
+    let audio = Audio::new(12, |position| Chunk {
+        offset: position / 4 * 4,
+        data: Arc::from([1, 2, 3, 4]),
+    });
+    let source = buffered(Segments(audio.clone()));
+    source.read(9).await.unwrap();
+    assert!(!complete(&source));
+    let (preload, playback, preview) = tokio::join!(fill(&source), source.read(1), fill(&source));
+    preload.unwrap();
+    playback.unwrap();
+    preview.unwrap();
+    assert!(complete(&source));
+    assert_eq!(audio.calls(), 3);
+}
+
+#[tokio::test]
+async fn overlapping_responses_never_claim_complete_coverage() {
+    let audio = Audio::new(6, |position| Chunk {
+        offset: if position == 0 { 0 } else { 2 },
+        data: Arc::from([1, 2, 3, 4]),
+    });
+    let source = buffered(Segments(audio.clone()));
+    assert!(fill(&source).await.is_err());
+    assert!(!complete(&source));
+    assert_eq!(audio.calls(), 2);
+}
+
+#[tokio::test]
 async fn malformed_chunks_are_rejected_and_overlap_does_not_consume_cache_space() {
     let audio = Audio::new(8, |position| Chunk {
         offset: match position {
@@ -131,4 +160,16 @@ async fn tiny_chunks_are_bounded_without_interrupting_playback() {
     source.read(0).await.unwrap();
     source.read(MAX_CHUNKS as u64).await.unwrap();
     assert_eq!(audio.calls(), MAX_CHUNKS + 2);
+}
+
+#[tokio::test]
+async fn read_ahead_stops_when_the_chunk_limit_is_reached() {
+    let audio = Audio::new(MAX_BYTES, |offset| Chunk {
+        offset,
+        data: Arc::from([1]),
+    });
+    let source = buffered(Segments(audio.clone()));
+    assert!(fill(&source).await.is_err());
+    assert!(!complete(&source));
+    assert_eq!(audio.calls(), MAX_CHUNKS);
 }
