@@ -1,25 +1,30 @@
 use super::*;
 use crate::app::chrome;
-use iced::widget::{column, stack};
+use iced::widget::{column, hover};
 use iced::{Vector, border};
 use uikit::widgets::Waveform;
 use uikit::window::{TRAFFIC_LIGHT_SIZE, style::TrafficLight};
 
 const COVER: f32 = 56.0;
 
-pub(super) fn view(model: &Model) -> View<'_> {
+pub(super) fn view(model: &Model, alt_pressed: bool) -> View<'_> {
     let player = &model.player;
     let track = player.queue.current();
     let corners = border::top_left(frame::RADIUS).bottom_right(radius::SURFACE);
-    let art = stack![
+    let minimize = if alt_pressed {
+        Msg::Window(chrome::Action::Minimize)
+    } else {
+        Msg::MiniAction(Action::SuperMini)
+    };
+    let art = hover(
         rounded_cover(model, track, COVER, corners, gap::SM + TRAFFIC_LIGHT_SIZE),
         row![
             dot(TrafficLight::close(), Msg::Close),
-            dot(TrafficLight::minimize(), Msg::MiniAction(Action::SuperMini))
+            dot(TrafficLight::minimize(), minimize)
         ]
         .spacing(gap::SM)
-        .padding([gap::SM, 10.0])
-    ];
+        .padding([gap::SM, 10.0]),
+    );
     let metadata = if let Some((true, reason)) = &model.notice {
         row![container(notice(true, reason)).width(Fill)]
     } else {

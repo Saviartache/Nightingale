@@ -1,5 +1,41 @@
 use super::*;
 use crate::platform::desktop::SUPER_MINI_SIZE;
+use iced::keyboard::{self, Modifiers};
+
+#[tokio::test]
+async fn alt_click_minimizes_the_window_and_only_affects_the_yellow_control() {
+    let renderer = renderer().await;
+    let (_temp, model) = model();
+    let (mut window, area) = opened(MINI_SIZE);
+    let dot = |window: &chrome::Window, x| {
+        let target = Target("window control", Some(Point::new(x, 14.0)));
+        press(&renderer, &model, window, area, target).1
+    };
+    let send = |window: &mut chrome::Window, event| {
+        let msg = chrome::event(event, iced::event::Status::Ignored, window.id().unwrap());
+        if let Some(Msg::Window(action)) = msg {
+            let _ = window.update(action);
+        }
+    };
+    let modifiers = |keys| Event::Keyboard(keyboard::Event::ModifiersChanged(keys));
+    send(&mut window, modifiers(Modifiers::ALT));
+    assert!(matches!(dot(&window, 16.0), Msg::Close));
+    assert!(matches!(
+        dot(&window, 36.0),
+        Msg::Window(chrome::Action::Minimize)
+    ));
+    for event in [
+        modifiers(Modifiers::empty()),
+        Event::Window(iced::window::Event::Unfocused),
+    ] {
+        send(&mut window, modifiers(Modifiers::ALT));
+        send(&mut window, event);
+        assert!(matches!(
+            dot(&window, 36.0),
+            Msg::MiniAction(Action::SuperMini)
+        ));
+    }
+}
 
 #[tokio::test]
 async fn album_controls_close_or_collapse_without_interrupting_playback() {
@@ -52,4 +88,43 @@ async fn badge_cycles_recorded_bitrate_frequency_and_both() {
     }
     let (_, toggle) = press(&renderer, &model, &window, area, Target("MP3", None));
     assert!(matches!(toggle, Msg::MiniAction(Action::CycleBadge)));
+}
+
+#[tokio::test]
+async fn traffic_lights_only_appear_over_the_album_cover() {
+    use uikit::tokens::traffic;
+
+    let mut renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let mut track = remote_track();
+    track.title = "Glow".into();
+    model.artwork.set_test_preview(&track);
+    model.player.queue.push(track);
+    let (window, area) = opened(MINI_SIZE);
+    let cover = Cursor::Available(Point::new(36.0, 45.0));
+    let title = Cursor::Available(Point::new(80.0, 18.0));
+    let frames = render::snapshots(
+        &mut renderer,
+        view(&model, &window),
+        area,
+        &iced::Theme::Light,
+        1,
+        [
+            Cursor::Unavailable,
+            cover,
+            title,
+            cover,
+            Cursor::Unavailable,
+        ],
+    );
+    for (x, color) in [(16, traffic::CLOSE), (36, traffic::MINIMIZE)] {
+        let visible = frames.each_ref().map(|frame| {
+            frame[(x, 14)]
+                .0
+                .into_iter()
+                .zip(color.into_rgba8())
+                .all(|(actual, expected)| actual.abs_diff(expected) <= 3)
+        });
+        assert_eq!(visible, [false, true, false, true, false], "x={x}");
+    }
 }

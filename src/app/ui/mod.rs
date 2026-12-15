@@ -62,7 +62,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
             .into();
     }
     if window.mini_layout {
-        return mini::view(model, &window.panels);
+        return mini::view(model, window);
     }
     if model.fullscreen.open() {
         return fullscreen::view(model, frame::corner(window));

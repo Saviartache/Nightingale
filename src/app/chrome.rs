@@ -24,6 +24,8 @@ pub(crate) enum Action {
     Grip(Point),
     Press,
     Release,
+    Unfocused,
+    Alt(bool),
     Show,
     Minimize,
     Maximize,
@@ -42,9 +44,9 @@ pub(super) fn event(event: Event, _: event::Status, id: window::Id) -> Option<Me
         Event::Window(Win::FileDropped(path)) => {
             return Some(Message::Library(Library::Import(vec![path])));
         }
-        Event::Mouse(Mouse::ButtonReleased(Left)) | Event::Window(Win::Unfocused) => {
-            Action::Release
-        }
+        Event::Mouse(Mouse::ButtonReleased(Left)) => Action::Release,
+        Event::Window(Win::Unfocused) => Action::Unfocused,
+        Event::Keyboard(iced::keyboard::Event::ModifiersChanged(keys)) => Action::Alt(keys.alt()),
         _ => return None,
     };
     Some(Message::Window(action))
@@ -60,6 +62,7 @@ pub(super) struct Window {
     measurement: Option<iced::task::Handle>,
     switching: bool,
     grip_limit: Option<Size>,
+    pub(super) alt_pressed: bool,
     pub(super) mini_layout: bool,
     pub(super) panels: Panels,
     restore_maximized: bool,
@@ -80,6 +83,7 @@ impl Default for Window {
             measurement: None,
             switching: false,
             grip_limit: None,
+            alt_pressed: false,
             mini_layout: false,
             panels: Panels::default(),
             restore_maximized: false,
@@ -159,7 +163,11 @@ impl Window {
                     });
             }
             Action::Press => self.chrome.arm_drag(id),
-            Action::Release => {
+            Action::Alt(pressed) => self.alt_pressed = pressed,
+            Action::Release | Action::Unfocused => {
+                if matches!(action, Action::Unfocused) {
+                    self.alt_pressed = false;
+                }
                 self.chrome.disarm_drag();
                 self.chrome.stop_resize();
                 return self.clear_limit(id);

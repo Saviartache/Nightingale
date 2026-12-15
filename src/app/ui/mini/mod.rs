@@ -4,7 +4,7 @@ mod header;
 mod queue;
 
 use super::*;
-use crate::app::chrome::Panels;
+use crate::app::chrome::{Panels, Window};
 use crate::app::mini::Action;
 use crate::platform::MediaKey;
 use crate::platform::desktop::{MINI_EQ, MINI_HEAD, SUPER_MINI_SIZE};
@@ -29,7 +29,8 @@ fn surface(theme: &iced::Theme) -> iced::Color {
     uikit::color::mix(palette.background, palette.text, surface::L3)
 }
 
-pub(super) fn view<'a>(model: &'a Model, panels: &Panels) -> View<'a> {
+pub(super) fn view<'a>(model: &'a Model, window: &Window) -> View<'a> {
+    let panels = &window.panels;
     if panels.super_mini() {
         return Grain::new(header::pill(model))
             .background(surface)
@@ -38,9 +39,12 @@ pub(super) fn view<'a>(model: &'a Model, panels: &Panels) -> View<'a> {
             .h(Fill)
             .into();
     }
-    let player = column![header::view(model), controls(model, panels)]
-        .height(MINI_HEAD)
-        .width(Fill);
+    let player = column![
+        header::view(model, window.alt_pressed),
+        controls(model, panels)
+    ]
+    .height(MINI_HEAD)
+    .width(Fill);
     let corners = if panels.bands || panels.queue {
         iced::border::top(frame::RADIUS)
     } else {
