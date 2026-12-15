@@ -1,10 +1,12 @@
 use super::*;
 use crate::core::SegmentSource;
-use crate::core::engine::{PlaybackSource, native::Request};
+use crate::core::engine::{PlaybackSource, native::Request, worker::duration_ms};
 use crate::network::{Filters, RequestFilter};
 use futures::future::BoxFuture;
 use std::sync::atomic::AtomicUsize;
-use tokio::{runtime::Handle, sync::watch, task::spawn_blocking};
+use std::sync::mpsc;
+use tokio::sync::{oneshot, watch};
+use tokio::{runtime::Handle, task::spawn_blocking};
 
 const URL: &str = "https://example.org/private/stream";
 
@@ -239,6 +241,133 @@ async fn a_superseded_request_does_not_poll_the_next_chunk() {
         sender.send_modify(|request| request.revision += 1);
         assert!(reader.read(&mut [0]).is_err());
         assert_eq!(audio.calls(), 0);
+    })
+    .await
+    .unwrap();
+}
+
+const RANGE: usize = 128 * 1024;
+const DEADLINE: Duration = Duration::from_secs(3);
+type Reply = oneshot::Sender<Result<Chunk, String>>;
+
+struct Ranges(mpsc::Sender<(u64, Reply)>);
+
+impl SegmentSource for Ranges {
+    fn provider(&self) -> &'static str {
+        "test"
+    }
+
+    fn url(&self) -> &str {
+        URL
+    }
+
+    fn size(&self) -> u64 {
+        RANGE as u64 * 2
+    }
+
+    fn duration_ms(&self) -> Option<u64> {
+        Some(17_000)
+    }
+
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+        Box::pin(async move {
+            if position == 0 {
+                return Ok(Chunk {
+                    offset: 0,
+                    data: vec![1; RANGE].into(),
+                });
+            }
+            let (reply, result) = oneshot::channel();
+            self.0.send((position, reply)).unwrap();
+            result.await.unwrap()
+        })
+    }
+}
+
+fn ranges() -> (Reader, watch::Sender<Request>, mpsc::Receiver<(u64, Reply)>) {
+    let (tx, rx) = mpsc::channel();
+    let source = Segments(Arc::new(Ranges(tx)));
+    let (sender, interrupt) = interrupt();
+    let remote = remote(Filters::default());
+    let reader = Reader::open(&remote, interrupt, &source, Arc::default()).unwrap();
+    (reader, sender, rx)
+}
+
+#[test]
+fn provider_duration_fills_missing_decoder_metadata() {
+    let source = PlaybackSource::Segments(Segments(Arc::new(Ranges(mpsc::channel().0))));
+    assert_eq!(duration_ms(&source, None), 17_000);
+    assert_eq!(duration_ms(&source, Some(Duration::ZERO)), 17_000);
+    assert_eq!(duration_ms(&source, Some(Duration::from_secs(18))), 18_000);
+    let unknown = PlaybackSource::Segments(Segments(Arc::new(Audio::new())));
+    assert_eq!(duration_ms(&unknown, None), 0);
+}
+
+#[tokio::test]
+async fn one_next_range_is_requested_before_exhaustion_and_consumed_once() {
+    spawn_blocking(|| {
+        let (mut reader, _sender, rx) = ranges();
+        let mut bytes = vec![0; RANGE / 2];
+        reader.read_exact(&mut bytes).unwrap();
+        let (position, reply) = rx.recv_timeout(DEADLINE).unwrap();
+        assert_eq!(position, RANGE as u64);
+        reader.read_exact(&mut bytes).unwrap();
+        assert!(bytes.iter().all(|&b| b == 1));
+        let chunk = Chunk {
+            offset: position,
+            data: vec![2; RANGE].into(),
+        };
+        assert!(reply.send(Ok(chunk)).is_ok());
+        bytes.resize(RANGE, 0);
+        reader.read_exact(&mut bytes).unwrap();
+        assert!(bytes.iter().all(|&b| b == 2));
+        assert_eq!(reader.read(&mut bytes).unwrap(), 0);
+        assert!(rx.try_recv().is_err());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn speculative_failure_surfaces_only_when_its_bytes_are_needed() {
+    spawn_blocking(|| {
+        let (mut reader, _sender, rx) = ranges();
+        let mut bytes = vec![0; RANGE / 2];
+        reader.read_exact(&mut bytes).unwrap();
+        let (_, reply) = rx.recv_timeout(DEADLINE).unwrap();
+        assert!(reply.send(Err("connection lost".into())).is_ok());
+        reader.read_exact(&mut bytes).unwrap();
+        assert!(!reader.failed.load(Ordering::Relaxed));
+        let error = reader.read(&mut bytes).unwrap_err();
+        assert_eq!(error.to_string(), "connection lost");
+        assert!(reader.failed.load(Ordering::Relaxed));
+        assert!(rx.try_recv().is_err());
+    })
+    .await
+    .unwrap();
+}
+
+fn expect_cancelled(mut reply: Reply) {
+    Handle::current().block_on(async {
+        tokio::time::timeout(DEADLINE, reply.closed())
+            .await
+            .unwrap();
+    });
+}
+
+#[tokio::test]
+async fn seeking_and_dropping_cancel_pending_ranges() {
+    spawn_blocking(|| {
+        let (mut reader, _sender, rx) = ranges();
+        let mut bytes = vec![0; RANGE / 2];
+        reader.read_exact(&mut bytes).unwrap();
+        let (_, first) = rx.recv_timeout(DEADLINE).unwrap();
+        reader.rewind().unwrap();
+        expect_cancelled(first);
+        reader.read_exact(&mut bytes).unwrap();
+        let (_, second) = rx.recv_timeout(DEADLINE).unwrap();
+        drop(reader);
+        expect_cancelled(second);
     })
     .await
     .unwrap();

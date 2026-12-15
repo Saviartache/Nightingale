@@ -66,6 +66,16 @@ pub(super) async fn successor(requests: &mut watch::Receiver<Request>, revision:
     )
 }
 
+pub(super) fn duration_ms(source: &PlaybackSource, decoded: Option<Duration>) -> u64 {
+    if let Some(duration) = decoded.filter(|d| !d.is_zero()) {
+        return duration.as_millis() as u64;
+    }
+    match source {
+        PlaybackSource::Segments(stream) => stream.0.duration_ms().unwrap_or_default(),
+        _ => 0,
+    }
+}
+
 impl Worker {
     pub fn run(&mut self) {
         let mut device = None;
@@ -124,7 +134,7 @@ impl Worker {
         }
         let failed = Arc::new(AtomicBool::new(false));
         let mut decoder = self.decode(source, interrupt.clone(), failed.clone())?;
-        let duration = decoder.total_duration().unwrap_or_default().as_millis() as u64;
+        let duration = duration_ms(source, decoder.total_duration());
         let start = if duration > 0 && request.position >= duration {
             0
         } else {

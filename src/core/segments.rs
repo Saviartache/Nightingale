@@ -25,6 +25,11 @@ pub trait SegmentSource: Send + Sync {
     fn url(&self) -> &str;
     fn size(&self) -> u64;
 
+    /// Duration advertised by the provider for streams without a container duration.
+    fn duration_ms(&self) -> Option<u64> {
+        None
+    }
+
     /// Return a nonempty chunk containing `position`. Keep the initial chunk
     /// available for reuse after prefetch. Dropping the future cancels the read.
     fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>>;

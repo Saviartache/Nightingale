@@ -11,6 +11,17 @@ use std::time::Duration;
 #[path = "../../../tests/core/engine/segments.rs"]
 mod tests;
 
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
+const READ_AHEAD: usize = 64 * 1024;
+
+struct Pending(tokio::task::JoinHandle<Result<(Chunk, usize), String>>);
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 async fn fetch(
     source: &Segments,
     length: u64,
@@ -42,6 +53,7 @@ pub(super) struct Reader {
     length: u64,
     position: u64,
     last: Option<Chunk>,
+    pending: Option<Pending>,
 }
 
 impl Reader {
@@ -59,6 +71,7 @@ impl Reader {
             length: source.0.size(),
             position: 0,
             last: None,
+            pending: None,
         })
     }
 
@@ -68,9 +81,29 @@ impl Reader {
 
     // Surface network errors before the decoder maps them to an unknown format.
     pub fn prime(&mut self) -> Result<(), String> {
-        let request = fetch(&self.source, self.length, 0, Duration::from_secs(30));
-        self.last = Some(self.interrupt.wait(request)??.0);
+        self.last = Some(self.next_chunk()?.0);
         Ok(())
+    }
+
+    fn next_chunk(&mut self) -> Result<(Chunk, usize), String> {
+        if let Some(mut pending) = self.pending.take() {
+            return self
+                .interrupt
+                .wait(&mut pending.0)?
+                .map_err(|_| "Сбой предзагрузки аудиоданных")?;
+        }
+        let request = fetch(&self.source, self.length, self.position, READ_TIMEOUT);
+        self.interrupt.wait(request)?
+    }
+
+    fn read_ahead(&mut self, next: u64) {
+        if self.pending.is_some() || next >= self.length {
+            return;
+        }
+        let source = self.source.clone();
+        let length = self.length;
+        let load = async move { fetch(&source, length, next, READ_TIMEOUT).await };
+        self.pending = Some(Pending(self.interrupt.runtime.spawn(load)));
     }
 }
 
@@ -86,16 +119,8 @@ impl Read for Reader {
         let start = match cached {
             Some(start) => start,
             None => {
-                let request = fetch(
-                    &self.source,
-                    self.length,
-                    self.position,
-                    Duration::from_secs(30),
-                );
                 let (next, start) = self
-                    .interrupt
-                    .wait(request)
-                    .flatten()
+                    .next_chunk()
                     .inspect_err(|_| self.failed.store(true, Ordering::Relaxed))
                     .map_err(io::Error::other)?;
                 self.last = Some(next);
@@ -107,6 +132,10 @@ impl Read for Reader {
         let count = buf.len().min(bytes.len());
         buf[..count].copy_from_slice(&bytes[..count]);
         self.position += count as u64;
+        let left = bytes.len() - count;
+        if chunk.data.len() >= 2 * READ_AHEAD && left <= READ_AHEAD {
+            self.read_ahead(self.position + left as u64);
+        }
         Ok(count)
     }
 }
@@ -120,7 +149,10 @@ impl Seek for Reader {
         }
         .filter(|&n| n <= self.length)
         .ok_or(io::ErrorKind::InvalidInput)?;
-        self.position = position;
+        if self.position != position {
+            self.pending = None;
+            self.position = position;
+        }
         Ok(position)
     }
 }
