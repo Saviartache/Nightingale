@@ -68,6 +68,11 @@ impl Window {
         self.chrome.focused
     }
 
+    pub(super) fn in_mini_mode(&self) -> bool {
+        // The layout catches up with the requested mode on the resize event.
+        self.mini || self.mini_layout
+    }
+
     pub(super) fn maximized(&self) -> bool {
         self.id()
             .is_some_and(|id| self.chrome.maximized.contains(&id))

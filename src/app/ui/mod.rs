@@ -51,7 +51,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         return equalizer::view(model, focus);
     }
     if model.fullscreen.open() {
-        return fullscreen::view(model, frame::corner(window));
+        return fullscreen::view(model, frame::corner(window), window.in_mini_mode());
     }
     if window.mini_layout {
         return player::mini(model);

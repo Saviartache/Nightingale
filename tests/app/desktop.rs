@@ -248,7 +248,7 @@ impl Test {
                 self.app.model.as_mut().unwrap().notice = None;
                 Message::Screen(Action::Panel(Panel::Queue))
             }
-            8 | 14 => {
+            8 => {
                 let model = self.app.model.as_mut().unwrap();
                 let visible = model.fullscreen.visible_tracks(&model.player.queue);
                 assert!((1..60).contains(&visible.len()));
@@ -262,7 +262,7 @@ impl Test {
                 model.player.position = 15_000;
                 Message::Screen(Action::Panel(Panel::Lyrics))
             }
-            9 | 15 => {
+            9 => {
                 let screen = &self.app.model.as_ref().unwrap().fullscreen;
                 assert!(matches!(screen.panel, Panel::Lyrics));
                 Message::Escape
@@ -276,6 +276,17 @@ impl Test {
                 let open = self.app.update(Message::Fullscreen).map(Step::App);
                 let queue = self.advance(Message::Screen(Action::Panel(Panel::Queue)));
                 return Task::batch([open, queue]);
+            }
+            14 => {
+                let screen = &self.app.model.as_ref().unwrap().fullscreen;
+                assert!(screen.panel == Panel::Artwork);
+                Message::Screen(Action::Panel(Panel::Lyrics))
+            }
+            15 => {
+                let screen = &self.app.model.as_ref().unwrap().fullscreen;
+                assert!(screen.panel == Panel::Artwork);
+                assert!(screen.lines.is_none());
+                Message::Escape
             }
             16 => Message::Mini,
             17 => Message::Navigate(Page::Queue),

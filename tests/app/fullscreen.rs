@@ -99,9 +99,8 @@ async fn queue_panel_centers_the_playback_rank_and_loads_covers_in_shuffle_order
 }
 
 #[tokio::test]
-async fn late_lyrics_cannot_replace_the_new_track_in_the_mini_player() {
+async fn late_lyrics_cannot_replace_the_new_track_in_the_full_player() {
     let (_temp, mut app) = player();
-    let _ = app.update(Message::Mini);
     let _ = app.update(Message::Fullscreen);
     let _ = app.update(Message::Screen(Action::Panel(Panel::Lyrics)));
     let old = app.model.as_ref().unwrap().fullscreen.generation;
@@ -112,6 +111,56 @@ async fn late_lyrics_cannot_replace_the_new_track_in_the_mini_player() {
     assert!(screen.lyrics.is_some());
     assert!(screen.panel == Panel::Lyrics);
     let _ = app.update(Message::Escape);
-    assert!(app.window.mini);
+    assert!(!app.window.mini);
     assert!(app.model.as_ref().unwrap().fullscreen.lyrics.is_none());
+}
+
+#[tokio::test]
+async fn mini_player_rejects_panels_during_resize_and_after_track_changes() {
+    let (_temp, mut app) = player();
+    let _ = app.update(Message::Mini);
+    assert_eq!(app.update(Message::Navigate(Page::Queue)).units(), 0);
+    assert!(app.model.as_ref().unwrap().catalog.page == Page::Home);
+    let _ = app.update(Message::Fullscreen);
+    let _ = app.update(Message::Screen(Action::Panel(Panel::Queue)));
+    assert!(app.model.as_ref().unwrap().fullscreen.panel == Panel::Artwork);
+
+    let resize = |size| Message::Window(chrome::Action::Resized(size));
+    let _ = app.update(resize(crate::platform::desktop::MINI_SIZE));
+    assert!(app.window.mini_layout);
+    let _ = app.update(Message::Screen(Action::Panel(Panel::Lyrics)));
+    let _ = app.update(Message::Player(Player::SelectQueued(1)));
+    let _ = app.update(resize(crate::platform::desktop::DEFAULT_SIZE));
+    let _ = app.update(Message::Screen(Action::Panel(Panel::Queue)));
+    let model = app.model.as_ref().unwrap();
+    assert!(model.fullscreen.open());
+    assert!(model.fullscreen.panel == Panel::Artwork);
+    assert!(model.fullscreen.lyrics.is_none());
+    assert_eq!(
+        model.fullscreen.visible_tracks(&model.player.queue).len(),
+        0
+    );
+    assert_eq!(model.player.queue.index, 1);
+    let _ = app.update(Message::Escape);
+    assert!(app.window.mini);
+    let _ = app.update(Message::Mini);
+    let _ = app.update(Message::Fullscreen);
+    let _ = app.update(Message::Screen(Action::Panel(Panel::Queue)));
+    assert!(app.model.as_ref().unwrap().fullscreen.panel == Panel::Queue);
+}
+
+#[cfg(feature = "youtube")]
+#[tokio::test]
+async fn mini_player_cannot_start_video_for_a_supported_track() {
+    let (_temp, mut app) = player();
+    let model = app.model.as_mut().unwrap();
+    model.player.queue.tracks[0] = model
+        .providers
+        .track_link("https://youtu.be/0123456789A")
+        .unwrap();
+    assert!(model.video_available());
+    let _ = app.update(Message::Mini);
+    let _ = app.update(Message::Fullscreen);
+    assert_eq!(app.update(Message::Screen(Action::Video)).units(), 0);
+    assert!(!app.model.as_ref().unwrap().fullscreen.video.enabled());
 }

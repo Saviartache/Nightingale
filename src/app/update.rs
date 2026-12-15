@@ -95,6 +95,9 @@ impl App {
             {
                 self.window.toggle_mini()
             }
+            Message::Screen(_) | Message::Navigate(Page::Queue) if self.window.in_mini_mode() => {
+                Task::none()
+            }
             Message::NextTheme => self.appearance.next(),
             Message::ThemeSaved(saved, ok) => self.theme_saved(saved, ok),
             Message::Close if self.model.is_none() => self.appearance.exit(),

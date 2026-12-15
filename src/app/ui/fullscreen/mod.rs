@@ -13,7 +13,7 @@ const NIGHT: Color = color!(0x0b0d19);
 const CORNER: f32 = 18.0;
 const FOOTER_WIDTH: f32 = 1260.0;
 
-pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
+pub(super) fn view(model: &Model, corner: f32, mini: bool) -> View<'_> {
     let Some(track) = model.player.queue.current() else {
         return container(heading("Нет трека")).center(Fill).into();
     };
@@ -32,8 +32,12 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
         }
         let small = area.height < 720.0 || area.width < 1000.0;
         column![
-            header(model, track),
-            stage(model, track),
+            header(model, track, mini),
+            if mini {
+                artwork(model, track)
+            } else {
+                stage(model, track)
+            },
             model.notice.as_ref().map(|(failed, message)| {
                 container(notice(*failed, message))
                     .width(Fill)
@@ -67,7 +71,7 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
     .into()
 }
 
-fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
+fn header<'a>(model: &'a Model, track: &'a Track, mini: bool) -> View<'a> {
     let service = match model.providers.find(&track.provider) {
         Some(provider) => provider.name(),
         None if track.local_path.is_some() => "На устройстве",
@@ -78,20 +82,19 @@ fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         control(glyph::CHEVRON_DOWN, Msg::Fullscreen, None),
         source,
         Space::new().width(Fill),
-        tabs(model, false),
+        (!mini).then(|| tabs(model)),
     ]
     .spacing(gap::SM)
     .align_y(Center)
     .into()
 }
 
-fn tabs(model: &Model, compact: bool) -> View<'static> {
+fn tabs(model: &Model) -> View<'static> {
     let panel = |symbol, choice| {
         controls::tab(
             symbol,
             model.fullscreen.panel == choice,
             Action::Panel(choice),
-            compact,
         )
     };
     let tabs = Row::new();
@@ -101,12 +104,11 @@ fn tabs(model: &Model, compact: bool) -> View<'static> {
             icons::VIDEO_CAMERA,
             model.fullscreen.video.enabled(),
             Action::Video,
-            compact,
         )
     }));
     tabs.push(panel(icons::MICROPHONE, Panel::Lyrics))
         .push(panel(icons::PLAYLIST_PLAY, Panel::Queue))
-        .spacing(if compact { gap::XS } else { gap::SM })
+        .spacing(gap::SM)
         .align_y(Center)
         .into()
 }
@@ -115,8 +117,8 @@ fn stage<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     responsive(move |area| {
         let side = match model.fullscreen.panel {
             Panel::Artwork => None,
-            Panel::Lyrics => Some(panels::lyrics(model, false)),
-            Panel::Queue => Some(panels::queue(model, false)),
+            Panel::Lyrics => Some(panels::lyrics(model)),
+            Panel::Queue => Some(panels::queue(model)),
         };
         let display = (side.is_none() || area.width >= 640.0).then(|| media(model, track));
         let panel = side.map(|list| {
@@ -142,24 +144,32 @@ fn stage<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
 }
 
 fn media<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
-    responsive(move |area| {
-        #[cfg(feature = "youtube")]
-        if model.fullscreen.video.enabled() {
-            if let Some(frame) = &model.fullscreen.video.frame {
-                return image(frame.clone())
-                    .width(Fill)
-                    .height(Fill)
-                    .content_fit(ContentFit::Contain)
-                    .border_radius(radius::SURFACE)
-                    .into();
-            }
-            let loading = if model.config.auto_ffmpeg {
-                "Готовим видео и FFmpeg…"
-            } else {
-                "Загружаем видео…"
-            };
-            return container(muted(loading)).center(Fill).into();
+    #[cfg(feature = "youtube")]
+    if model.fullscreen.video.enabled() {
+        let width = iced::Length::FillPortion(3);
+        if let Some(frame) = &model.fullscreen.video.frame {
+            return image(frame.clone())
+                .width(width)
+                .height(Fill)
+                .content_fit(ContentFit::Contain)
+                .border_radius(radius::SURFACE)
+                .into();
         }
+        let loading = if model.config.auto_ffmpeg {
+            "Готовим видео и FFmpeg…"
+        } else {
+            "Загружаем видео…"
+        };
+        return container(muted(loading))
+            .center_x(width)
+            .center_y(Fill)
+            .into();
+    }
+    artwork(model, track)
+}
+
+fn artwork<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
+    responsive(move |area| {
         let side = area.width.min(area.height).min(720.0);
         if side < 1.0 {
             return Space::new().into();

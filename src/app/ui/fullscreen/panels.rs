@@ -4,7 +4,7 @@ use crate::app::lyrics::{Line, active};
 use crate::platform::MediaKey;
 use iced::widget::column;
 
-pub(super) fn queue(model: &Model, compact: bool) -> View<'_> {
+pub(super) fn queue(model: &Model) -> View<'_> {
     let queue = &model.player.queue;
     let len = queue.tracks.len();
     let range = model.fullscreen.range(len);
@@ -56,11 +56,6 @@ pub(super) fn queue(model: &Model, compact: bool) -> View<'_> {
     let clear = Button::neutral("Очистить")
         .hug()
         .on_press(Msg::Player(Player::Clear));
-    if compact {
-        return row![container(scroll).width(Fill), clear]
-            .align_y(Center)
-            .into();
-    }
     column![
         row![
             heading("Очередь").width(Fill),
@@ -75,7 +70,7 @@ pub(super) fn queue(model: &Model, compact: bool) -> View<'_> {
     .into()
 }
 
-pub(super) fn lyrics(model: &Model, compact: bool) -> View<'_> {
+pub(super) fn lyrics(model: &Model) -> View<'_> {
     let lines = match &model.fullscreen.lines {
         None => return placeholder("Ищем текст…"),
         Some(Err(message)) => return placeholder(message),
@@ -97,20 +92,13 @@ pub(super) fn lyrics(model: &Model, compact: bool) -> View<'_> {
     });
     let content = if follow {
         let index = current.unwrap_or(0);
-        let radius = if compact { 0 } else { 2 };
-        let start = index.saturating_sub(radius);
-        let end = (index + radius + 1).min(lines.len());
+        let start = index.saturating_sub(2);
+        let end = (index + 3).min(lines.len());
         lines_view(&lines[start..end], start, current)
     } else {
         lines_view(lines, 0, current)
     };
     let scroller = scrollable(content).style(scrollbar::style());
-    if compact {
-        return row![container(scroller).width(Fill), toggle]
-            .spacing(gap::SM)
-            .align_y(Center)
-            .into();
-    }
     let header = row![heading("Текст").width(Fill), toggle].align_y(Center);
     column![header, container(scroller).center_y(Fill)]
         .spacing(gap::LG)
