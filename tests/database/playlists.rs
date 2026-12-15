@@ -29,15 +29,17 @@ async fn personal_collection_excludes_transient_plays_and_merges_all_saved_sourc
     assert!(db.add_track(-1, song("invalid")).await.is_err());
     assert!(db.get(song("invalid").id).await.unwrap().is_none());
     assert_eq!(db.playlist(id).await.unwrap(), [added.clone(), track()]);
+    db.record_playback(added.clone()).await.unwrap();
     db.record_playback(track()).await.unwrap();
     db.record_playback(played.clone()).await.unwrap();
-    assert_eq!(db.history(0, 2).await.unwrap(), [played.clone(), track()]);
-    assert_eq!(db.history(2, 2).await.unwrap(), [played]);
+    db.record_playback(played.clone()).await.unwrap();
     let collection = db.collection().await.unwrap();
     assert_eq!(collection.len(), 4);
     assert!(collection.contains(&added));
     assert!(collection.contains(&downloaded));
     assert_eq!(collection[0].id, starred.id);
+    assert_eq!(db.history(0, 2).await.unwrap(), [played, track()]);
+    assert_eq!(db.history(2, 2).await.unwrap(), [added]);
     db.delete_playlist(id).await.unwrap();
     assert_eq!(db.collection().await.unwrap().len(), 3);
 }

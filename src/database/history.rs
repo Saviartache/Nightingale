@@ -22,8 +22,10 @@ impl Database {
         self.run(move |db, _| {
             query::select(
                 db,
-                "SELECT c.* FROM playback_history h JOIN catalog c ON c.id=h.track_id
-                 ORDER BY h.id DESC LIMIT ?1 OFFSET ?2",
+                "SELECT c.* FROM (
+                    SELECT track_id, max(id) AS latest FROM playback_history
+                    GROUP BY track_id ORDER BY latest DESC LIMIT ?1 OFFSET ?2
+                 ) h JOIN catalog c ON c.id=h.track_id ORDER BY h.latest DESC",
                 [i64::try_from(limit)?, i64::try_from(offset)?],
             )
         })
@@ -31,16 +33,6 @@ impl Database {
     }
 
     pub async fn recent(&self) -> Result<Vec<Track>, String> {
-        self.run(|db, _| {
-            query::select(
-                db,
-                "SELECT c.* FROM (
-                    SELECT track_id, max(id) AS latest FROM playback_history
-                    GROUP BY track_id ORDER BY latest DESC LIMIT 50
-                 ) h JOIN catalog c ON c.id=h.track_id ORDER BY h.latest DESC",
-                [],
-            )
-        })
-        .await
+        self.history(0, 50).await
     }
 }
