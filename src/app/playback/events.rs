@@ -16,6 +16,7 @@ impl Model {
                 next
             }
             PlaybackEvent::Started(duration) => {
+                self.player.queue.mark_played();
                 if duration != 0 {
                     self.player.duration = duration;
                 }
@@ -28,8 +29,9 @@ impl Model {
                 if self.config.auto_advance && self.player.playing && self.step_queue(true, true) {
                     // The worker has drained the previous source. Keep its device for handoff.
                     self.player.active = false;
-                    return self.start(0, false, before != self.player.queue.tracks.len());
+                    return self.start(0, false, Write::step(&self.player.queue, before));
                 }
+                self.player.queue.mark_played();
                 self.finish_track()
             }
         }

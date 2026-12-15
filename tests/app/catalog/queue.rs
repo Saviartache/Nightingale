@@ -108,6 +108,7 @@ async fn playing_a_playlist_keeps_the_manual_queue_and_follows_all_rows_at_the_s
 #[tokio::test]
 async fn hitmo_search_resumes_on_the_next_recording_even_when_titles_match() {
     use crate::app::Field;
+    use crate::core::engine::PlaybackEvent;
     use crate::platform::MediaKey;
 
     let (_temp, mut model) = opened_catalog().await;
@@ -139,14 +140,21 @@ async fn hitmo_search_resumes_on_the_next_recording_even_when_titles_match() {
         Ok(Matches::Tracks(tracks)),
     ));
     let _ = model.update(Message::Player(Player::Play(0)));
+    model.player.active = true;
+    model.player.playing = true;
+    let _ = model.audio(model.native.revision(), PlaybackEvent::Started(171_000));
     let _ = model.update(Message::Player(Player::Key(MediaKey::Next)));
     let saved = model.player.queue.snapshot(|t| model.providers.bookmark(t));
     model.db.save_playback(saved, 12_345).await.unwrap();
-    let (queue, position) = model.db.playback(false).await.unwrap();
+    let (mut queue, position) = model.db.playback(false).await.unwrap();
     assert_eq!(position, 12_345);
-    assert_eq!(queue.tracks.len(), 1);
+    assert_eq!(queue.tracks.len(), 2);
     assert_eq!(queue.current().unwrap().id, "hitmo:9867135");
     assert_eq!(queue.upcoming(true).unwrap().title, "Лобстеры");
+    assert!(queue.previous());
+    assert_eq!(queue.current().unwrap().id, "hitmo:9867134");
+    assert!(queue.advance(false));
+    assert_eq!(queue.current().unwrap().id, "hitmo:9867135");
     assert_eq!(queue.context.unwrap().provider.as_deref(), Some("hitmo"));
     let unplayed = model.db.get("hitmo:9867136".into()).await.unwrap();
     assert!(unplayed.is_none());

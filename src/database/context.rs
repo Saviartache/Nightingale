@@ -3,7 +3,7 @@ use rusqlite::OptionalExtension;
 use rusqlite::{Connection, Transaction, params};
 
 #[cfg(any(feature = "desktop", test))]
-use super::{Database, queue};
+use super::{ContextCursor, Database, queue};
 use super::{DbResult, catalog};
 use crate::core::Track;
 use crate::core::queue::{Context, Queue};
@@ -153,6 +153,53 @@ pub(super) fn load(db: &Connection) -> DbResult<Option<Box<Context>>> {
 }
 
 #[cfg(any(feature = "desktop", test))]
+fn verify_bookmark(tx: &Transaction<'_>, index: i64, track: &Track) -> DbResult<()> {
+    let mut statement = tx.prepare_cached(
+        "SELECT 1 FROM playback_context_tracks c
+         JOIN track_sources s ON s.track_id=?2 AND s.preferred=1
+         WHERE c.slot=?1 AND s.provider=?3 AND s.source_id=?4
+           AND json_extract(c.bookmark, '$.id')=?2
+           AND json_extract(c.bookmark, '$.provider')=?3
+           AND json_extract(c.bookmark, '$.source_id')=?4",
+    )?;
+    if !statement.exists(params![index, track.id, track.provider, track.source_id])? {
+        return Err(INVALID.into());
+    }
+    Ok(())
+}
+
+#[cfg(any(feature = "desktop", test))]
+pub(super) fn append_cursor(
+    tx: &Transaction<'_>,
+    cursor: ContextCursor,
+    offset: usize,
+    tracks: &[Track],
+) -> DbResult<()> {
+    let track = cursor
+        .slot
+        .checked_sub(offset)
+        .and_then(|i| tracks.get(i))
+        .ok_or(INVALID)?;
+    let index = i64::try_from(cursor.index)?;
+    verify_bookmark(tx, index, track)?;
+    let updated = tx
+        .prepare_cached(
+            "UPDATE playback_context SET queue_slot=?1, current_slot=?2, boundary=?3
+             WHERE id=1 AND (provider IS NULL OR provider=?4)",
+        )?
+        .execute(params![
+            i64::try_from(cursor.slot)?,
+            index,
+            cursor.boundary.map(i64::try_from).transpose()?,
+            track.provider
+        ])?;
+    if updated != 1 {
+        return Err(INVALID.into());
+    }
+    Ok(())
+}
+
+#[cfg(any(feature = "desktop", test))]
 impl Database {
     pub(crate) async fn checkpoint_context(
         &self,
@@ -166,30 +213,21 @@ impl Database {
             let context_index = i64::try_from(context_index)?;
             let position_ms = i64::try_from(position_ms)?;
             let tx = db.transaction()?;
+            catalog::store_unknown(&tx, storage, std::slice::from_ref(&track))?;
+            verify_bookmark(&tx, context_index, &track)?;
             let slot = tx
                 .prepare_cached(
                     "UPDATE playback_context SET current_slot=?2
                      WHERE id=1 AND (queue_slot=?1 OR (queue_slot>?1 AND
                          (SELECT count(*) FROM playback_queue WHERE slot < queue_slot)=?1))
-                       AND EXISTS (SELECT 1 FROM playback_context_tracks WHERE slot=?2
-                            AND json_extract(bookmark, '$.id')=?3
-                            AND json_extract(bookmark, '$.provider')=?4
-                            AND json_extract(bookmark, '$.source_id')=?5)
+                       AND (provider IS NULL OR provider=?3)
                      RETURNING queue_slot",
                 )?
-                .query_row(
-                    params![
-                        index,
-                        context_index,
-                        track.id,
-                        track.provider,
-                        track.source_id
-                    ],
-                    |r| r.get::<_, i64>(0),
-                )
+                .query_row(params![index, context_index, track.provider], |r| {
+                    r.get::<_, i64>(0)
+                })
                 .optional()?
                 .ok_or(INVALID)?;
-            catalog::store_unknown(&tx, storage, std::slice::from_ref(&track))?;
             queue::clear_position(&tx)?;
             let changed = tx
                 .prepare_cached(

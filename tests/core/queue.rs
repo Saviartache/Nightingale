@@ -183,13 +183,13 @@ fn restoring_a_shuffle_keeps_both_directions_even_after_selection() {
 }
 
 #[test]
-fn shuffled_context_visits_each_row_once_without_growing_the_visible_queue() {
+fn skipping_unplayed_shuffled_rows_does_not_grow_the_visible_queue() {
     let mut visible = Queue::default();
     visible.toggle_shuffle();
     visible.play_from(queue(12, 4), None, false);
     let mut visited = vec![visible.current().unwrap().id.clone()];
-    while let Some(next) = visible.upcoming(true).cloned() {
-        assert!(visible.advance(true));
+    while let Some(next) = visible.upcoming(false).cloned() {
+        assert!(visible.advance(false));
         assert_eq!(visible.current(), Some(&next));
         visited.push(next.id);
         assert!(visited.len() <= 12);
@@ -203,4 +203,69 @@ fn shuffled_context_visits_each_row_once_without_growing_the_visible_queue() {
     assert_eq!(visible.current().unwrap().id, visited[11]);
     visible.toggle_shuffle();
     assert!(!visible.context.unwrap().list.shuffle);
+}
+
+#[test]
+fn shuffled_playback_remembers_each_played_row_and_reverses_without_duplicates() {
+    let mut visible = Queue::default();
+    visible.toggle_shuffle();
+    visible.play_from(queue(12, 4), None, false);
+    let mut visited = vec![visible.current().unwrap().id.clone()];
+    while let Some(next) = visible.upcoming(true).cloned() {
+        assert!(visible.advance(true));
+        assert_eq!(visible.current(), Some(&next));
+        visited.push(next.id);
+        assert_eq!(visible.tracks.len(), visited.len());
+        assert!(visited.len() <= 12);
+    }
+    assert_eq!(visited.iter().collect::<BTreeSet<_>>().len(), 12);
+    visible.repeat = Repeat::All;
+    assert!(visible.advance(true));
+    assert_eq!(visible.current().unwrap().id, "4");
+    for id in visited.iter().rev() {
+        assert!(visible.previous());
+        assert_eq!(&visible.current().unwrap().id, id);
+    }
+    assert_eq!(visible.tracks.len(), 12);
+}
+
+#[test]
+fn repeating_a_list_uses_the_whole_cycle_even_with_duplicate_recordings() {
+    let mut visible = Queue::default();
+    let mut source = queue(4, 0);
+    source.tracks[2] = source.tracks[0].clone();
+    visible.play_from(source, None, false);
+    visible.repeat = Repeat::All;
+    for id in ["0", "1", "0", "3"].into_iter().cycle().take(12) {
+        assert_eq!(visible.current().unwrap().id, id);
+        assert!(visible.advance(true));
+    }
+    assert_eq!(visible.tracks.len(), 4);
+}
+
+#[test]
+fn changing_shuffle_keeps_played_rows_in_the_past() {
+    let mut visible = Queue::default();
+    visible.play_from(queue(5, 0), None, false);
+    assert!(visible.advance(true));
+    assert!(visible.advance(true));
+    visible.toggle_shuffle();
+    assert_eq!(visible.rank(), 2);
+    assert_eq!(visible.slot(0), Some(0));
+    assert_eq!(visible.slot(1), Some(1));
+    visible.push(Track {
+        id: "last".into(),
+        ..Track::default()
+    });
+    visible.insert_next(Track {
+        id: "next".into(),
+        ..Track::default()
+    });
+    assert!(visible.advance(true));
+    visible.toggle_shuffle();
+    assert_eq!(visible.rank(), 3);
+    assert_eq!(visible.current().unwrap().id, "next");
+    assert_eq!(visible.upcoming(true).unwrap().id, "last");
+    assert!(visible.previous());
+    assert_eq!(visible.current().unwrap().id, "2");
 }

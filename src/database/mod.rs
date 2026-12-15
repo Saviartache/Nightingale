@@ -9,6 +9,8 @@ mod media;
 mod playlists;
 mod query;
 mod queue;
+#[cfg(any(feature = "desktop", test))]
+pub(crate) use queue::{ContextCursor, PlaybackAppend};
 #[cfg(feature = "desktop")]
 mod recommendations;
 #[cfg(any(feature = "desktop", test))]

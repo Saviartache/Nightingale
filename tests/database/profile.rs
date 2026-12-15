@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use super::{Database, Queue, Track, storage};
+use crate::database::{ContextCursor, PlaybackAppend};
 
 const SIZE: usize = 10_000;
 
@@ -64,9 +65,17 @@ async fn profile_large_queue_and_fts() {
         let tail = (len..len + 5).map(generate).collect();
         let anchor = (len - 1, generate(len - 1).id);
         let start = Instant::now();
-        db.append_playback(len, anchor, false, tail, len - 1, 0)
-            .await
-            .unwrap();
+        db.append_playback(PlaybackAppend {
+            offset: len,
+            last: anchor,
+            shuffle: false,
+            tracks: tail,
+            index: len - 1,
+            position_ms: 0,
+            context: None,
+        })
+        .await
+        .unwrap();
         *elapsed = start.elapsed();
     }
     report("Append 5 new tracks to queue", times);
@@ -100,15 +109,30 @@ async fn profile_large_catalog_context() {
 
     let mut times = [Duration::ZERO; 20];
     for (i, elapsed) in times.iter_mut().enumerate() {
-        let track = generate(i + 1);
+        let append = PlaybackAppend {
+            offset: i + 1,
+            last: (i, generate(i).id),
+            shuffle: false,
+            tracks: vec![generate(i + 1)],
+            index: i + 1,
+            position_ms: 0,
+            context: Some(ContextCursor {
+                slot: i + 1,
+                index: i + 1,
+                boundary: None,
+            }),
+        };
         let start = Instant::now();
-        db.checkpoint_context(0, 0, track, i + 1).await.unwrap();
+        db.append_playback(append).await.unwrap();
         *elapsed = start.elapsed();
     }
-    report("Context checkpoint with new track", times);
+    report("Context append with new track", times);
     let (queue, _) = db.playback(false).await.unwrap();
-    assert_eq!(queue.tracks, [generate(20)]);
-    let list = queue.context.unwrap().list;
+    assert_eq!(queue.tracks, (0..=20).map(generate).collect::<Vec<_>>());
+    assert_eq!(queue.index, 20);
+    let context = queue.context.unwrap();
+    assert_eq!(context.slot, Some(20));
+    let list = context.list;
     assert_eq!((list.tracks.len(), list.index), (SIZE, 20));
     assert!(db.get(generate(21).id).await.unwrap().is_none());
 }

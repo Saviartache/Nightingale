@@ -74,3 +74,29 @@ async fn stale_append_retries_once_as_a_snapshot_and_respects_disabled_persisten
     assert_eq!(model.save_appended(1).units(), 1);
     assert!(matches!(model.saving.running, Some(Write::Full)));
 }
+
+#[tokio::test]
+async fn completed_tracks_coalesce_as_appends_even_if_the_user_goes_back_during_save() {
+    let (_temp, mut model) = ready();
+    let list = std::mem::take(&mut model.player.queue);
+    model
+        .player
+        .queue
+        .play_from(list, Some("service".into()), false);
+    assert_eq!(model.save(true).units(), 1);
+    for before in 1..=2 {
+        assert!(model.player.queue.advance(true));
+        let write = Write::step(&model.player.queue, before);
+        assert_eq!(model.persist(write).units(), 0);
+    }
+    assert!(model.player.queue.previous());
+    assert_eq!(model.save(false).units(), 0);
+    assert_eq!(model.saved(Ok(())).units(), 1);
+    assert!(matches!(model.saving.running, Some(Write::Append(2))));
+    assert_eq!(model.saving.context.unwrap().slot, 2);
+    assert_eq!(model.player.queue.index, 1);
+    assert_eq!(model.saved(Ok(())).units(), 0);
+    assert!(model.player.queue.advance(true));
+    assert_eq!(model.save(false).units(), 1);
+    assert!(matches!(model.saving.running, Some(Write::Position)));
+}

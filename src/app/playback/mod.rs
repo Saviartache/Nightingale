@@ -10,6 +10,7 @@ mod sources;
 #[path = "../../../tests/app/playback.rs"]
 mod tests;
 
+use super::persistence::Write;
 use super::*;
 use crate::core::PlaybackSource;
 use crate::core::engine::{Control, NORMAL_SPEED, PlaybackEngine, PlaybackEvent};
@@ -55,7 +56,10 @@ impl Playback {
         self.duration = self.queue.current().map_or(0, |track| track.duration_ms);
     }
 
-    pub(super) fn restore(queue: Queue, position: u64) -> Self {
+    pub(super) fn restore(mut queue: Queue, position: u64) -> Self {
+        if position > 0 {
+            queue.mark_played();
+        }
         Self {
             duration: queue.current().map_or(0, |t| t.duration_ms),
             position,
@@ -92,7 +96,7 @@ impl Model {
             Player::Remove(i) => self.remove_queued(i),
             Player::Switch(online) => {
                 let recorded = self.player.active && self.player.recorded;
-                let task = self.start(self.player.position, online, false);
+                let task = self.start(self.player.position, online, Write::Position);
                 self.player.recorded = recorded;
                 task
             }
@@ -155,7 +159,7 @@ impl Model {
             Play if player.starting() => return Task::none(),
             Toggle | Play if !player.active => {
                 let position = player.position;
-                return self.start(position, false, false);
+                return self.start(position, false, Write::Position);
             }
             Toggle | Play | Pause if player.active => {
                 player.playing = key == Play || key == Toggle && !player.playing;
@@ -222,7 +226,7 @@ impl Model {
         }
     }
 
-    fn start(&mut self, position: u64, online: bool, rewrite: bool) -> Task<Message> {
+    fn start(&mut self, position: u64, online: bool, write: Write) -> Task<Message> {
         let Some(track) = self.player.queue.current().cloned() else {
             return Task::none();
         };
@@ -233,7 +237,7 @@ impl Model {
         self.player.recorded = false;
         self.player.checkpoint = position;
         let task = self.open(track, online);
-        Task::batch([self.save(rewrite), self.follow_queue(), task])
+        Task::batch([self.persist(write), self.follow_queue(), task])
     }
 
     pub(super) fn publish(&mut self) {

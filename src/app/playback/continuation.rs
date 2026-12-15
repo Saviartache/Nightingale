@@ -132,17 +132,14 @@ impl Model {
         }
         state.added += count;
         let advance = waiting && self.step_queue(true, true);
-        if advance && hidden {
-            return self.start(0, false, true);
-        }
-        let save = if hidden {
-            self.save(true)
+        let write = if hidden {
+            Write::Full
         } else {
-            self.save_appended(count)
+            Write::Append(count)
         };
         if advance {
-            return Task::batch([save, self.start(0, false, false)]);
+            return self.start(0, false, write);
         }
-        Task::batch([save, self.prefetch(), self.load_art()])
+        Task::batch([self.persist(write), self.prefetch(), self.load_art()])
     }
 }

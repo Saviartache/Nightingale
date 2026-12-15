@@ -44,17 +44,20 @@ impl Model {
         let before = self.player.queue.tracks.len();
         if (forward || self.player.position < RESTART_MS)
             && let Some(target) = self.neighbor(forward)
-            && self.player.queue.move_to(target)
+            && self
+                .player
+                .queue
+                .move_to(target, forward, available(&self.providers))
         {
-            let rewrite = before != self.player.queue.tracks.len();
+            let write = Write::step(&self.player.queue, before);
             self.player.queued_only = false;
             if self.player.playing || self.player.starting() {
-                return self.start(0, false, rewrite);
+                return self.start(0, false, write);
             }
             self.stop();
             self.player.reset_position();
             self.player.recorded = false;
-            return Task::batch([self.save(rewrite), self.follow_queue()]);
+            return Task::batch([self.persist(write), self.follow_queue()]);
         }
         if !forward && self.player.position > 0 {
             return self.handle_key(MediaKey::Seek(0));
@@ -79,7 +82,12 @@ impl Model {
         {
             return Task::none();
         }
-        self.start(0, false, self.player.queue.shuffle)
+        let write = if self.player.queue.shuffle {
+            Write::Full
+        } else {
+            Write::Position
+        };
+        self.start(0, false, write)
     }
 
     pub(super) fn enqueue_track(&mut self, index: usize, next: bool) -> Task<Message> {
@@ -161,13 +169,14 @@ impl Model {
         let resume = self.player.playing || self.player.starting();
         self.stop();
         let queue = &mut self.player.queue;
-        let moved = next.is_some_and(|target| queue.move_to(target));
+        let moved =
+            next.is_some_and(|target| queue.move_to(target, true, available(&self.providers)));
         // A catalog step can already have replaced the current row in place.
         if !moved || queue.index != index {
             queue.remove(index);
         }
         if resume && moved {
-            return self.start(0, false, true);
+            return self.start(0, false, Write::Full);
         }
         self.player.reset_position();
         Task::batch([self.save(true), self.follow_queue()])

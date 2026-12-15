@@ -3,6 +3,25 @@ use rusqlite::{Transaction, params};
 use super::{Database, DbResult, catalog::store_unknown, context, query};
 use crate::core::{Track, queue::Queue};
 
+#[cfg(any(feature = "desktop", test))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct ContextCursor {
+    pub slot: usize,
+    pub index: usize,
+    pub boundary: Option<usize>,
+}
+
+#[cfg(any(feature = "desktop", test))]
+pub(crate) struct PlaybackAppend {
+    pub offset: usize,
+    pub last: (usize, String),
+    pub shuffle: bool,
+    pub tracks: Vec<Track>,
+    pub index: usize,
+    pub position_ms: u64,
+    pub context: Option<ContextCursor>,
+}
+
 fn insert_slots(
     tx: &Transaction<'_>,
     tracks: &[Track],
@@ -89,15 +108,16 @@ impl Database {
     }
 
     #[cfg(any(feature = "desktop", test))]
-    pub(crate) async fn append_playback(
-        &self,
-        offset: usize,
-        last: (usize, String),
-        shuffle: bool,
-        tracks: Vec<Track>,
-        index: usize,
-        position_ms: u64,
-    ) -> Result<(), String> {
+    pub(crate) async fn append_playback(&self, append: PlaybackAppend) -> Result<(), String> {
+        let PlaybackAppend {
+            offset,
+            last,
+            shuffle,
+            tracks,
+            index,
+            position_ms,
+            context,
+        } = append;
         self.run(move |db, storage| {
             let len = offset
                 .checked_add(tracks.len())
@@ -117,6 +137,9 @@ impl Database {
             insert_slots(&tx, &tracks, offset, index, position_ms, |slot| {
                 if shuffle { slot + 1 } else { 0 }
             })?;
+            if let Some(cursor) = context {
+                context::append_cursor(&tx, cursor, offset, &tracks)?;
+            }
             tx.commit()?;
             Ok(())
         })

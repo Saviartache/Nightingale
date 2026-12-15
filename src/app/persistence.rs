@@ -1,22 +1,35 @@
 use super::*;
 use crate::core::queue::Repeat;
+use crate::database::{ContextCursor, PlaybackAppend};
 
 #[cfg(test)]
 #[path = "../../tests/app/persistence.rs"]
 mod tests;
 
 #[derive(Clone, Copy)]
-enum Write {
+pub(super) enum Write {
     Position,
     Append(usize),
     Full,
+}
+
+impl Write {
+    pub(super) fn step(queue: &Queue, before: usize) -> Self {
+        if queue.tracks.len() == before {
+            Self::Position
+        } else if queue.index == before && queue.rank() == before {
+            Self::Append(1)
+        } else {
+            Self::Full
+        }
+    }
 }
 
 #[derive(Default)]
 pub(super) struct Saving {
     running: Option<Write>,
     pending: Option<Write>,
-    context_index: Option<usize>,
+    context: Option<ContextCursor>,
     pub(super) closing: bool,
     pub(super) stopped: bool,
     pub(super) removals: usize,
@@ -52,7 +65,7 @@ impl Model {
         self.persist(Write::Append(count))
     }
 
-    fn persist(&mut self, write: Write) -> Task<Message> {
+    pub(super) fn persist(&mut self, write: Write) -> Task<Message> {
         use Write::*;
         if !self.config.restore_queue {
             return Task::none();
@@ -62,21 +75,29 @@ impl Model {
         };
         let queue = &self.player.queue;
         let index = queue.index;
-        let context_index = queue.context.as_ref().map(|context| context.list.index);
-        let moved = context_index != self.saving.context_index;
+        let context = queue.context.as_ref().and_then(|c| {
+            Some(ContextCursor {
+                slot: c.slot?,
+                index: c.list.index,
+                boundary: c.boundary,
+            })
+        });
+        let moved = context != self.saving.context;
         let write = match write {
-            Append(_) if moved => Full,
-            Position if moved && queue.context.as_ref().and_then(|c| c.slot) != Some(index) => Full,
+            Position if moved && context.is_none_or(|c| c.slot != index) => Full,
             _ => write,
         };
         let position = self.player.position;
         let db = self.db.clone();
         let task = match write {
             Position if queue.current().is_none() => return Task::none(),
-            Position if moved && let Some(slot) = context_index => {
+            Position if moved && let Some(cursor) = context => {
                 let track = self.providers.bookmark(&queue.tracks[index]);
                 Task::perform(
-                    async move { db.checkpoint_context(index, position, track, slot).await },
+                    async move {
+                        db.checkpoint_context(index, position, track, cursor.index)
+                            .await
+                    },
                     Message::Saved,
                 )
             }
@@ -93,6 +114,9 @@ impl Model {
             }
             Append(count) => {
                 let offset = queue.tracks.len().saturating_sub(count);
+                if moved && context.is_none_or(|cursor| cursor.slot < offset) {
+                    return self.save(true);
+                }
                 let Some(slot) = offset.checked_sub(1).and_then(|i| queue.slot(i)) else {
                     return self.save(true);
                 };
@@ -105,16 +129,22 @@ impl Model {
                     .iter()
                     .map(|track| self.providers.bookmark(track))
                     .collect();
+                let append = PlaybackAppend {
+                    offset,
+                    last,
+                    shuffle,
+                    tracks,
+                    index,
+                    position_ms: position,
+                    context: context.filter(|_| moved),
+                };
                 Task::perform(
-                    async move {
-                        db.append_playback(offset, last, shuffle, tracks, index, position)
-                            .await
-                    },
+                    async move { db.append_playback(append).await },
                     Message::Saved,
                 )
             }
         };
-        self.saving.context_index = context_index;
+        self.saving.context = context;
         self.saving.running = Some(write);
         task
     }

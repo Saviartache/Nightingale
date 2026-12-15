@@ -25,6 +25,8 @@ pub struct Queue {
     pub repeat: Repeat,
     pub shuffle: bool,
     pub context: Option<Box<Context>>,
+    // An automatic selection is replaceable until audio actually starts.
+    projected_played: bool,
     order: Vec<usize>,
     cursor: usize,
 }
@@ -60,6 +62,7 @@ impl Queue {
 
     pub fn clear(&mut self) {
         self.context = None;
+        self.projected_played = false;
         self.tracks.clear();
         self.order.clear();
         self.cursor = 0;
@@ -140,6 +143,9 @@ impl Queue {
             let Some(rank) = self.order.iter().position(|&slot| slot == index) else {
                 return false;
             };
+            if rank < self.cursor && self.context.is_some() {
+                return self.move_to_rank(rank);
+            }
             // Move the selection after the current track, keeping the remaining order.
             if rank < self.cursor {
                 self.order[rank..=self.cursor].rotate_left(1);
@@ -189,28 +195,36 @@ impl Queue {
     }
 
     pub fn toggle_shuffle(&mut self) {
+        let past = self.rank();
         if let Some(context) = &mut self.context {
-            context.list.toggle_shuffle();
+            if !self.shuffle && past > 0 {
+                context.list.reshuffle(context.list.index);
+            } else {
+                context.list.toggle_shuffle();
+            }
             context.boundary = None;
         }
-        self.shuffle = !self.shuffle;
         if self.shuffle {
-            self.reshuffle();
-        } else {
+            self.keep_played_order();
+            self.shuffle = false;
             self.order.clear();
+        } else {
+            self.reshuffle(if self.context.is_some() { past } else { 0 });
         }
     }
 
-    fn reshuffle(&mut self) {
+    fn reshuffle(&mut self, start: usize) {
         let rng = RandomState::new();
+        self.shuffle = true;
         self.order.clear();
-        self.cursor = 0;
+        self.cursor = start;
         self.order.extend(0..self.tracks.len());
         if !self.order.is_empty() {
-            self.order.swap(0, self.index);
+            self.order.swap(start, self.index);
         }
-        for i in (2..self.order.len()).rev() {
-            self.order.swap(i, 1 + rng.hash_one(i) as usize % i);
+        for i in (start + 2..self.order.len()).rev() {
+            let j = start + 1 + rng.hash_one(i) as usize % (i - start);
+            self.order.swap(i, j);
         }
     }
 
@@ -265,8 +279,11 @@ impl Queue {
         ended: bool,
         available: impl Fn(&Track) -> bool,
     ) -> bool {
-        self.destination(forward, ended, available)
-            .is_some_and(|destination| self.move_to(destination))
+        if ended {
+            self.mark_played();
+        }
+        self.destination(forward, ended, &available)
+            .is_some_and(|destination| self.move_to(destination, forward, available))
     }
 
     fn move_to_rank(&mut self, rank: usize) -> bool {

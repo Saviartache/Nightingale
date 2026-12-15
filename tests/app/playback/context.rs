@@ -1,7 +1,7 @@
 use super::*;
 use crate::core::queue::Repeat;
 
-fn search() -> (tempfile::TempDir, Model) {
+pub(super) fn search() -> (tempfile::TempDir, Model) {
     let (temp, mut model, _) = playing();
     model.player = Playback::default();
     model.catalog.page = Page::Search("song".into());

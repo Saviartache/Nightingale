@@ -4,6 +4,8 @@ mod context;
 mod continuation;
 #[path = "navigation.rs"]
 mod navigation;
+#[path = "playback/past.rs"]
+mod past;
 #[path = "playback/prefetch.rs"]
 mod prefetch;
 
@@ -179,7 +181,7 @@ async fn changing_site_restarts_only_the_pending_stream_and_discards_old_replies
         .track_link("https://zaycev.net/pages/67170/6717082.shtml")
         .unwrap();
     model.player = Playback::restore(Queue::restore(vec![track.clone()], 0), 250);
-    let _start = model.start(250, true, false);
+    let _start = model.start(250, true, Write::Position);
     let before = model.player.revision;
     let change = |model: &mut Model, url: &str| {
         model.dialog = Some(Dialog::BaseUrl("zaycev", url.into()));

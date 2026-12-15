@@ -15,7 +15,7 @@ impl Model {
             .play_from(list, provider, self.player.queued_only);
         self.player.catalog_list = Some(self.catalog.list_id);
         self.player.continuation.added = 0;
-        self.start(0, false, true)
+        self.start(0, false, Write::Full)
     }
 
     fn catalog_queue(&self, index: usize, keep_playing: bool) -> Option<Queue> {
@@ -67,7 +67,7 @@ impl Model {
             return Task::none();
         }
         if self.player.continuation.waiting && self.step_queue(true, true) {
-            return self.start(0, false, true);
+            return self.start(0, false, Write::Full);
         }
         Task::batch([self.save(true), self.prefetch()])
     }

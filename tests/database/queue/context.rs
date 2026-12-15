@@ -1,5 +1,6 @@
 use super::{Database, Queue, storage, track};
 use crate::core::{Track, queue::Context};
+use crate::database::{ContextCursor, PlaybackAppend};
 
 fn song(id: usize) -> Track {
     Track {
@@ -23,6 +24,90 @@ fn selection() -> Queue {
         boundary: Some(0),
     }));
     queue
+}
+
+fn resumed_context() -> PlaybackAppend {
+    PlaybackAppend {
+        offset: 2,
+        last: (0, track().id),
+        shuffle: true,
+        tracks: vec![song(3), song(4)],
+        index: 0,
+        position_ms: 67,
+        context: Some(ContextCursor {
+            slot: 2,
+            index: 3,
+            boundary: Some(1),
+        }),
+    }
+}
+
+#[tokio::test]
+async fn appending_a_catalog_row_preserves_history_and_an_independent_playback_position() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    db.save_playback(selection(), 123).await.unwrap();
+    db.append_playback(resumed_context()).await.unwrap();
+    let (queue, ms) = Database::open(&storage)
+        .unwrap()
+        .playback(false)
+        .await
+        .unwrap();
+    assert_eq!((queue.index, ms), (0, 67));
+    assert_eq!(queue.tracks, [track(), song(2), song(3), song(4)]);
+    assert_eq!(queue.shuffle_order(), Some([1, 0, 2, 3].as_slice()));
+    assert_eq!(queue.upcoming(true), Some(&song(3)));
+    let context = queue.context.unwrap();
+    assert_eq!(context.provider.as_deref(), Some("test"));
+    assert_eq!((context.slot, context.boundary), (Some(2), Some(1)));
+    assert_eq!(context.list.index, 3);
+    assert_eq!(context.list.shuffle_order(), Some([1, 3, 0, 2].as_slice()));
+    assert!(db.get(song(1).id).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn invalid_context_appends_roll_back_both_queues_and_the_catalog() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    db.save_playback(selection(), 123).await.unwrap();
+    for (slot, index, boundary) in [(1, 3, 1), (4, 3, 1), (2, 0, 1), (2, 4, 1), (2, 3, 4)] {
+        let mut append = resumed_context();
+        append.context = Some(ContextCursor {
+            slot,
+            index,
+            boundary: Some(boundary),
+        });
+        assert!(db.append_playback(append).await.is_err());
+    }
+    for (id, provider, source_id) in [
+        ("test:wrong", "test", "3"),
+        ("test:3", "different", "3"),
+        ("test:3", "test", "wrong"),
+    ] {
+        let mut append = resumed_context();
+        append.tracks[0] = Track {
+            id: id.into(),
+            provider: provider.into(),
+            source_id: source_id.into(),
+            ..song(3)
+        };
+        assert!(db.append_playback(append).await.is_err());
+    }
+    assert!(db.get(song(3).id).await.unwrap().is_none());
+    db.upsert(Track {
+        source_id: "different".into(),
+        ..song(3)
+    })
+    .await
+    .unwrap();
+    assert!(db.append_playback(resumed_context()).await.is_err());
+    assert!(db.get(song(4).id).await.unwrap().is_none());
+    let (queue, ms) = db.playback(false).await.unwrap();
+    assert_eq!((queue.index, ms), (1, 123));
+    assert_eq!(queue.tracks, [track(), song(2)]);
+    let context = queue.context.unwrap();
+    assert_eq!((context.slot, context.boundary), (Some(1), Some(0)));
+    assert_eq!(context.list.index, 1);
 }
 
 #[tokio::test]

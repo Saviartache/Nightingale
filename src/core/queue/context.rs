@@ -4,9 +4,9 @@ use super::{Queue, Repeat, Track};
 pub struct Context {
     pub list: Queue,
     pub provider: Option<String>,
-    // Only the playing row is projected into the editable queue.
+    // The latest automatic row. Earlier played rows belong to the visible queue.
     pub slot: Option<usize>,
-    // Going back across a manual interruption must return to the manual track.
+    // At this rank, Previous crosses back into the visible queue.
     pub boundary: Option<usize>,
 }
 
@@ -17,15 +17,55 @@ pub(crate) enum Destination {
 }
 
 impl Queue {
+    pub fn mark_played(&mut self) {
+        if self.context.as_ref().and_then(|c| c.slot) == Some(self.index) {
+            self.projected_played = true;
+        }
+    }
+
+    pub(super) fn keep_played_order(&mut self) {
+        let Some(context) = &mut self.context else {
+            return;
+        };
+        if self
+            .order
+            .iter()
+            .take(self.cursor + 1)
+            .enumerate()
+            .all(|(rank, &slot)| rank == slot)
+        {
+            return;
+        }
+        // Restore only the pending requests to insertion order. Apply the permutation
+        // in place, keeping the rows before the cursor in their playback order.
+        self.order[self.cursor + 1..].sort_unstable();
+        context.slot = context
+            .slot
+            .and_then(|slot| self.order.iter().position(|&i| i == slot));
+        self.index = self.cursor;
+        for start in 0..self.order.len() {
+            let mut slot = start;
+            while self.order[slot] != start {
+                let next = std::mem::replace(&mut self.order[slot], slot);
+                self.tracks.swap(slot, next);
+                slot = next;
+            }
+            self.order[slot] = slot;
+        }
+    }
+
     pub fn play_from(&mut self, mut list: Queue, provider: Option<String>, before_first: bool) {
         let Some(track) = list.current() else {
             return;
         };
         let auto = self.context.as_ref().and_then(|c| c.slot);
-        let existing = self.tracks.iter().position(|t| t.id == track.id);
+        // A past occurrence must never turn the rest of the history into requests.
+        let existing = (self.rank()..self.tracks.len())
+            .filter_map(|rank| self.slot(rank))
+            .find(|&slot| self.tracks[slot].id == track.id);
         if let Some(slot) = existing {
             self.select(slot);
-        } else if auto == Some(self.index) {
+        } else if auto == Some(self.index) && !self.projected_played {
             self.tracks[self.index].clone_from(track);
         } else if before_first && !self.tracks.is_empty() {
             if self.shuffle {
@@ -41,11 +81,12 @@ impl Queue {
         if self.shuffle {
             list.toggle_shuffle();
         }
+        self.projected_played &= existing.is_some() && existing == auto;
         self.context = Some(Box::new(Context {
+            boundary: (self.rank() > 0).then(|| list.rank()),
             list,
             provider,
             slot: (existing.is_none() || existing == auto).then_some(self.index),
-            boundary: None,
         }));
     }
 
@@ -93,7 +134,8 @@ impl Queue {
         };
         let projected = context.slot == Some(self.index);
         let list = &context.list;
-        let manual_first = forward || !projected || context.boundary == Some(list.rank());
+        let manual_first =
+            forward || self.projected_played || context.boundary.is_none_or(|r| r == list.rank());
         if !forward && !projected {
             return self
                 .destination_rank(false, wrap, available)
@@ -110,6 +152,28 @@ impl Queue {
             .map(Destination::Visible)
     }
 
+    // Reuse an entire played cycle on repeat. A matching first ID alone is
+    // ambiguous when the same recording occurs more than once.
+    fn completed_cycle(
+        &self,
+        list: &Queue,
+        first: usize,
+        eligible: impl Fn(&Track) -> bool,
+    ) -> Option<usize> {
+        let mut start = self.rank() + 1;
+        for rank in (first..=list.rank()).rev() {
+            let track = &list.tracks[list.slot(rank)?];
+            if !eligible(track) {
+                continue;
+            }
+            start = start.checked_sub(1)?;
+            if self.tracks[self.slot(start)?].id != track.id {
+                return None;
+            }
+        }
+        Some(start)
+    }
+
     pub(super) fn preview(&self, destination: Destination) -> Option<&Track> {
         let (list, rank) = match destination {
             Destination::Visible(rank) => (self, rank),
@@ -118,7 +182,12 @@ impl Queue {
         list.tracks.get(list.slot(rank)?)
     }
 
-    pub(crate) fn move_to(&mut self, destination: Destination) -> bool {
+    pub(crate) fn move_to(
+        &mut self,
+        destination: Destination,
+        forward: bool,
+        available: impl Fn(&Track) -> bool,
+    ) -> bool {
         let rank = match destination {
             Destination::Visible(rank) => return self.move_to_rank(rank),
             Destination::Catalog(rank) => rank,
@@ -126,15 +195,24 @@ impl Queue {
         let Some(mut context) = self.context.take() else {
             return false;
         };
+        if forward
+            && rank <= context.list.rank()
+            && context.slot == Some(self.index)
+            && let Some(start) = self.completed_cycle(&context.list, rank, available)
+        {
+            self.context = Some(context);
+            return self.move_to_rank(start);
+        }
         let moved = context.list.move_to_rank(rank);
         if moved && let Some(track) = context.list.current() {
-            if context.slot == Some(self.index) {
+            if context.slot == Some(self.index) && !(forward && self.projected_played) {
                 self.tracks[self.index].clone_from(track);
             } else {
                 self.insert_current(track.clone());
                 context.slot = Some(self.index);
                 context.boundary = Some(rank);
             }
+            self.projected_played = false;
         }
         self.context = Some(context);
         moved
