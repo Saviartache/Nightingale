@@ -171,9 +171,9 @@ fn muted(label: &str) -> iced::widget::Text<'_> {
         })
 }
 
-fn tool<'a>(symbol: char, message: Msg) -> View<'a> {
+fn tool<'a>(symbol: char, message: impl Into<Option<Msg>>) -> View<'a> {
     Button::icon(symbol)
-        .on_press(message)
+        .on_press_maybe(message.into())
         .build()
         .style(uikit::button::tab(false))
         .into()

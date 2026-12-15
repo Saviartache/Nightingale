@@ -110,12 +110,7 @@ impl Model {
         use MediaKey::*;
         let player = &mut self.player;
         let command = match key {
-            Next | Previous => {
-                if self.step_queue(key == Next, false) {
-                    return self.start(0, false, false);
-                }
-                return Task::none();
-            }
+            Next | Previous => return self.skip_track(key == Next),
             Stop => {
                 self.stop();
                 self.player.position = 0;
@@ -155,9 +150,10 @@ impl Model {
                     Control::Pause
                 }
             }
-            Seek(ms) if player.duration != 0 => {
+            Seek(ms) if player.duration != 0 || ms == 0 => {
                 player.position = ms.min(player.duration.saturating_sub(1));
                 if !player.active {
+                    player.checkpoint = player.position;
                     return self.save(false);
                 }
                 Control::Seek(player.position)
@@ -173,8 +169,9 @@ impl Model {
         }
         self.publish();
         match command {
-            Control::Pause => {
+            Control::Pause | Control::Seek(0) => {
                 self.cancel_prefetch();
+                self.player.checkpoint = self.player.position;
                 self.save(false)
             }
             Control::Seek(_) => {

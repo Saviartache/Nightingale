@@ -1,3 +1,6 @@
+#[path = "navigation.rs"]
+mod navigation;
+
 use super::*;
 use crate::plugins::providers::{Call, MusicProvider, ProviderCapabilities};
 use std::sync::{

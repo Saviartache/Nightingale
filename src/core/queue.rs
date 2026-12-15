@@ -199,20 +199,20 @@ impl Queue {
         ended: bool,
         available: impl Fn(&Track) -> bool,
     ) -> Option<&Track> {
-        let (_, slot) = self.destination(true, ended, available)?;
-        self.tracks.get(slot)
+        let rank = self.destination_rank(true, ended, available)?;
+        self.tracks.get(self.slot(rank)?)
     }
 
-    fn destination(
+    pub(crate) fn destination_rank(
         &self,
         forward: bool,
         ended: bool,
         available: impl Fn(&Track) -> bool,
-    ) -> Option<(usize, usize)> {
+    ) -> Option<usize> {
         let last = self.tracks.len().checked_sub(1)?;
         let mut rank = self.rank();
         if ended && self.repeat == Repeat::One {
-            return available(self.current()?).then_some((rank, self.index));
+            return available(self.current()?).then_some(rank);
         }
         for _ in 0..self.tracks.len() {
             rank = match forward {
@@ -224,7 +224,7 @@ impl Queue {
             };
             let slot = self.slot(rank)?;
             if available(self.tracks.get(slot)?) {
-                return Some((rank, slot));
+                return Some(rank);
             }
         }
         None
@@ -236,10 +236,15 @@ impl Queue {
         ended: bool,
         available: impl Fn(&Track) -> bool,
     ) -> bool {
-        let Some((cursor, index)) = self.destination(forward, ended, available) else {
+        self.destination_rank(forward, ended, available)
+            .is_some_and(|rank| self.move_to_rank(rank))
+    }
+
+    pub(crate) fn move_to_rank(&mut self, rank: usize) -> bool {
+        let Some(index) = self.slot(rank) else {
             return false;
         };
-        self.cursor = cursor;
+        self.cursor = rank;
         self.index = index;
         true
     }

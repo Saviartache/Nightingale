@@ -1,6 +1,8 @@
 use super::*;
 use crate::core::queue::Repeat;
 
+const RESTART_MS: u64 = 5_000;
+
 pub(super) fn available(providers: &ProviderRegistry) -> impl Fn(&Track) -> bool + '_ {
     |track| track.local_path.is_some() || providers.can_stream(track)
 }
@@ -10,6 +12,39 @@ pub(super) fn upcoming<'a>(queue: &'a Queue, providers: &ProviderRegistry) -> Op
 }
 
 impl Model {
+    fn neighbor(&self, forward: bool) -> Option<usize> {
+        let queue = &self.player.queue;
+        queue
+            .destination_rank(forward, false, available(&self.providers))
+            .filter(|&rank| rank != queue.rank())
+    }
+
+    pub(in crate::app) fn can_skip(&self, forward: bool) -> bool {
+        if !forward && self.player.position > 0 {
+            return self.player.active || self.player.queue.current().is_some();
+        }
+        self.neighbor(forward).is_some()
+    }
+
+    pub(super) fn skip_track(&mut self, forward: bool) -> Task<Message> {
+        if (forward || self.player.position < RESTART_MS)
+            && let Some(rank) = self.neighbor(forward)
+            && self.player.queue.move_to_rank(rank)
+        {
+            if self.player.playing || self.player.starting() {
+                return self.start(0, false, false);
+            }
+            self.stop();
+            self.player.reset_position();
+            self.player.recorded = false;
+            return Task::batch([self.save(false), self.follow_queue()]);
+        }
+        if !forward && self.player.position > 0 {
+            return self.handle_key(MediaKey::Seek(0));
+        }
+        Task::none()
+    }
+
     pub(super) fn step_queue(&mut self, forward: bool, ended: bool) -> bool {
         self.player
             .queue

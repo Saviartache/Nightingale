@@ -16,7 +16,7 @@ pub(super) fn tab(symbol: char, active: bool, action: Action, compact: bool) -> 
 
 pub(in crate::app::ui) fn control(
     symbol: char,
-    message: Msg,
+    message: impl Into<Option<Msg>>,
     active: Option<bool>,
 ) -> View<'static> {
     let play = matches!(symbol, icons::PLAY | icons::PAUSE);
@@ -29,12 +29,18 @@ pub(in crate::app::ui) fn control(
     };
     icon_button(symbol, side, size)
         .style(move |_, status| surface(status, active.unwrap_or_default(), play))
-        .on_press(message)
+        .on_press_maybe(message.into())
         .into()
 }
 
 fn surface(status: Status, active: bool, solid: bool) -> button::Style {
     let hover = match status {
+        Status::Disabled => {
+            return button::Style {
+                text_color: with_alpha(Color::WHITE, uikit::tokens::state::DISABLED),
+                ..Default::default()
+            };
+        }
         Status::Pressed => 0.22,
         Status::Hovered => 0.14,
         _ => 0.0,

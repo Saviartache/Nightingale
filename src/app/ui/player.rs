@@ -26,7 +26,7 @@ pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
         Repeat::One => icons::REPEAT_ONCE,
         Repeat::All | Repeat::Off => icons::REPEAT,
     };
-    let action = |symbol, message, active| -> View<'_> {
+    let action = |symbol, message: Option<Msg>, active| -> View<'_> {
         if large {
             return fullscreen::control(symbol, message, active);
         }
@@ -34,30 +34,25 @@ pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
             None => tool(symbol, message),
             Some(active) => Button::icon(symbol)
                 .variant(selected(active))
-                .on_press(message)
+                .on_press_maybe(message)
                 .into(),
         }
     };
-    let play = if large {
-        fullscreen::control(symbol, key(MediaKey::Toggle), Some(true))
-    } else {
-        Button::icon(symbol)
-            .variant(ButtonVariant::Primary)
-            .on_press_maybe(queue.current().map(|_| key(MediaKey::Toggle)))
-            .into()
-    };
+    let previous = model.can_skip(false).then_some(key(MediaKey::Previous));
+    let next = model.can_skip(true).then_some(key(MediaKey::Next));
+    let play = queue.current().map(|_| key(MediaKey::Toggle));
     row![
         action(
             icons::SHUFFLE,
-            key(MediaKey::Shuffle(!queue.shuffle)),
+            Some(key(MediaKey::Shuffle(!queue.shuffle))),
             Some(queue.shuffle)
         ),
-        action(icons::SKIP_PREVIOUS, key(MediaKey::Previous), None),
-        play,
-        action(icons::SKIP_NEXT, key(MediaKey::Next), None),
+        action(icons::SKIP_PREVIOUS, previous, None),
+        action(symbol, play, Some(true)),
+        action(icons::SKIP_NEXT, next, None),
         action(
             repeat,
-            Msg::Player(Player::Repeat),
+            Some(Msg::Player(Player::Repeat)),
             Some(queue.repeat != Repeat::Off)
         ),
     ]
