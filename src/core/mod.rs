@@ -27,6 +27,30 @@ pub struct Track {
     pub favorite: bool,
 }
 
+impl Track {
+    pub fn bitrate_kbps(&self) -> Option<u32> {
+        self.quality_value(&["кбит/с", "kb/s", "kbps", ""])
+            .filter(|&value| (1..=99_999).contains(&value))
+    }
+
+    pub fn sample_rate_hz(&self) -> Option<u32> {
+        self.quality_value(&["Гц", "Hz"])
+            .filter(|&value| (1_000..=999_999).contains(&value))
+    }
+
+    fn quality_value(&self, units: &[&str]) -> Option<u32> {
+        self.quality.split('·').find_map(|part| {
+            let part = part.trim();
+            let (value, unit) = part.split_once(char::is_whitespace).unwrap_or((part, ""));
+            if units.contains(&unit.trim()) && value.bytes().all(|b| b.is_ascii_digit()) {
+                value.parse().ok()
+            } else {
+                None
+            }
+        })
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum PlaybackSource {
     Local(String),

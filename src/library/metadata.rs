@@ -34,10 +34,15 @@ pub(super) fn populate(storage: &Storage, file: &mut File, track: &mut Track) ->
     if !props.duration().is_zero() {
         track.duration_ms = u64::try_from(props.duration().as_millis())?;
     }
-    if track.quality.is_empty()
-        && let Some(rate) = props.audio_bitrate().or(props.overall_bitrate())
-    {
-        track.quality = format!("{rate} кбит/с");
+    if track.quality.is_empty() {
+        let bitrate = props.audio_bitrate().filter(|&value| value != 0);
+        let sample_rate = props.sample_rate().filter(|&value| value != 0);
+        track.quality = match (bitrate, sample_rate) {
+            (Some(kbps), Some(hz)) => format!("{kbps} кбит/с · {hz} Гц"),
+            (Some(kbps), None) => format!("{kbps} кбит/с"),
+            (None, Some(hz)) => format!("{hz} Гц"),
+            (None, None) => String::new(),
+        };
     }
     let Some(tag) = audio.primary_tag().or_else(|| audio.first_tag()) else {
         return Ok(());

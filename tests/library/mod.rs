@@ -23,6 +23,8 @@ async fn import_uses_content_hash_and_preserves_catalog_edits() {
     let mut t = import(&store, &db, source.clone()).await.unwrap();
     assert_eq!(t.title, "Track");
     assert_eq!(t.format, "wav");
+    assert_eq!(t.bitrate_kbps(), Some(128));
+    assert_eq!(t.sample_rate_hz(), Some(8_000));
     assert_eq!(t.duration_ms, 8);
     assert_eq!(t.source_id.len(), 64);
     let path = store.resolve(t.local_path.as_ref().unwrap()).unwrap();
@@ -52,6 +54,8 @@ async fn attached_file_plays_offline_without_changing_provider_identity() {
     assert_eq!(saved.id, remote.id);
     assert_eq!(saved.title, remote.title);
     assert_eq!(saved.format, "wav");
+    assert_eq!(saved.bitrate_kbps(), Some(128));
+    assert_eq!(saved.sample_rate_hz(), Some(8_000));
     let registry = ProviderRegistry::default();
     let source = registry.resolve(saved.clone(), false).await.unwrap();
     assert_eq!(source, PlaybackSource::Local(saved.local_path.unwrap()));
@@ -70,6 +74,25 @@ async fn attached_file_plays_offline_without_changing_provider_identity() {
             .is_none()
     );
     assert_eq!(fs::read(path).unwrap(), wav());
+}
+
+#[test]
+fn legacy_quality_does_not_confuse_bitrate_and_sample_rate() {
+    let mut track = Track::default();
+    for (quality, bitrate, sample_rate) in [
+        ("128 кбит/с", Some(128), None),
+        ("320 kb/s", Some(320), None),
+        ("192 kbps", Some(192), None),
+        ("44100 Гц", None, Some(44_100)),
+        ("128 кбит/с · 44100 Гц", Some(128), Some(44_100)),
+        ("0 кбит/с · 0 Гц", None, None),
+        ("999999999999999 кбит/с", None, None),
+        ("Lossless", None, None),
+    ] {
+        track.quality = quality.into();
+        assert_eq!(track.bitrate_kbps(), bitrate, "{quality}");
+        assert_eq!(track.sample_rate_hz(), sample_rate, "{quality}");
+    }
 }
 
 #[tokio::test]
