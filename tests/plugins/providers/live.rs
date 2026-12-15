@@ -247,10 +247,16 @@ impl Probe {
 
     async fn play(&self, track: Track, full: bool) -> Result<(), Box<dyn Error>> {
         let duration = track.duration_ms;
+        let seek = track.provider == "soundcloud" && duration > 12_000 && !full;
         let local = track.local_path.clone();
         let source = self.registry.resolve(track, false).await?;
         let mode = match (&source, local) {
-            (PlaybackSource::Direct(..) | PlaybackSource::Segments(_), None) => "online",
+            (
+                PlaybackSource::Direct(..)
+                | PlaybackSource::Segments(_)
+                | PlaybackSource::Fragments(_),
+                None,
+            ) => "online",
             (PlaybackSource::Local(path), Some(saved)) if path == &saved => "offline",
             _ => return Err("Unexpected playback source".into()),
         };
@@ -262,11 +268,15 @@ impl Probe {
         let mut events = events.boxed();
         player.play(source, 0, 0.0)?;
         let mut position = 0;
+        let mut seek_sent = false;
         loop {
             match timeout(Duration::from_secs(75), events.next()).await? {
                 Some(PlaybackEvent::Position(ms)) => {
                     position = ms;
-                    if !full && ms >= 500 {
+                    if seek && !seek_sent && ms >= 500 {
+                        player.control(Control::Seek(10_000))?;
+                        seek_sent = true;
+                    } else if !full && ms >= if seek { 10_500 } else { 500 } {
                         break;
                     }
                 }

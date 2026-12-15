@@ -3,6 +3,35 @@ use crate::app::catalog::{Filter, Sort};
 use crate::app::ui::buttons::{click, model, renderer};
 use iced::mouse::Button;
 
+#[cfg(feature = "soundcloud")]
+#[tokio::test]
+async fn soundcloud_plays_in_the_native_queue_without_opening_a_link() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.catalog.page = Page::Service("soundcloud");
+    model.catalog.show_loading = false;
+    let track = model
+        .providers
+        .track_link("https://soundcloud.com/ocsradio/episode04")
+        .unwrap();
+    assert!(model.providers.can_stream(&track));
+    assert!(!model.can_download(&track));
+    model.catalog.tracks = vec![track.clone()];
+    let (_, mut messages) = click(
+        &renderer,
+        view(&model),
+        &icons::PLAY.to_string(),
+        Button::Left,
+    );
+    assert!(matches!(
+        messages.as_slice(),
+        [Msg::Player(Player::Play(0))]
+    ));
+    let _ = model.update(messages.pop().unwrap());
+    assert_eq!(model.player.queue.current(), Some(&track));
+    assert!(model.player.starting());
+}
+
 #[cfg(feature = "spotify")]
 #[tokio::test]
 async fn mixed_lists_link_out_and_play_the_first_playable_track() {

@@ -2679,6 +2679,7 @@ dependencies = [
  "reqwest",
  "rfd",
  "rodio",
+ "roxmltree",
  "rusqlite",
  "rust-ui-kit",
  "serde",

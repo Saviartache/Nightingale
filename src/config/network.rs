@@ -15,6 +15,41 @@ pub(crate) fn audius_content(path: &str) -> Option<&str> {
     valid.then_some(cid)
 }
 
+#[cfg(feature = "soundcloud")]
+pub(crate) fn soundcloud_media(host: &str, path: &str) -> bool {
+    host == "cf-media.sndcdn.com"
+        && path.strip_prefix('/').is_some_and(|file| {
+            let id = file.strip_suffix(".128.mp3").unwrap_or(file);
+            id.len() == 12 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+        })
+}
+
+#[cfg(feature = "soundcloud")]
+const SOUNDCLOUD_HLS: &str = "playback.media-streaming.soundcloud.cloud";
+
+#[cfg(feature = "soundcloud")]
+pub(crate) fn soundcloud_hls(host: &str, path: &str) -> bool {
+    if host != SOUNDCLOUD_HLS || path.len() > 512 {
+        return false;
+    }
+    let Some((directory, file)) = path.rsplit_once('/') else {
+        return false;
+    };
+    let valid = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    };
+    let Some((name, suffix)) = file.rsplit_once('.') else {
+        return false;
+    };
+    directory.starts_with('/')
+        && directory[1..].split('/').all(valid)
+        && valid(name)
+        && matches!(suffix, "m3u8" | "mp4" | "m4s")
+}
+
 #[cfg(feature = "zaycev")]
 pub(crate) fn zaycev_cdn(host: &str) -> bool {
     host.strip_prefix("zaycev.")
@@ -37,6 +72,16 @@ pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     AUDIUS_CDN,
     #[cfg(feature = "soundcloud")]
     "m.soundcloud.com",
+    #[cfg(feature = "soundcloud")]
+    "feeds.soundcloud.com",
+    #[cfg(feature = "soundcloud")]
+    "cf-media.sndcdn.com",
+    #[cfg(feature = "soundcloud")]
+    "api.soundcloud.com",
+    #[cfg(feature = "soundcloud")]
+    "secure.soundcloud.com",
+    #[cfg(feature = "soundcloud")]
+    SOUNDCLOUD_HLS,
     #[cfg(feature = "soundcloud")]
     "i1.sndcdn.com",
     #[cfg(feature = "soundcloud")]

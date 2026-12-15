@@ -17,7 +17,11 @@ pub(super) async fn fetch(
         .map_err(|_| format!("Истекло время ожидания ответа {service}"))?
 }
 
-async fn body(mut response: Response, service: &str, limit: usize) -> Result<String, String> {
+pub(super) async fn body(
+    mut response: Response,
+    service: &str,
+    limit: usize,
+) -> Result<String, String> {
     let status = response.status();
     if !status.is_success() {
         return Err(format!("{service} · HTTP {status}"));

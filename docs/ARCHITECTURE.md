@@ -15,7 +15,7 @@
 | `storage` | Файловое хранилище и настройки |
 | `archive` | Поиск и воспроизведение открытых MP3 из Internet Archive |
 | `audius` | Поиск Audius, популярные записи, альбомы, плейлисты и MP3 |
-| `soundcloud` | Поиск SoundCloud, тренды, сеты и ссылки на оригиналы |
+| `soundcloud` | [SoundCloud](PROVIDERS.md#soundcloud), поиск, тренды, сеты, MP3 из RSS и AAC HLS через API |
 | `spotify` | Карточки ссылок Spotify и переход к поиску на сайте |
 | `catalog` | Хранилище, SQLite, импорт, загрузки, локальный провайдер и прямые ссылки |
 | `hitmo` | [Hitmo](PROVIDERS.md#hitmo), поиск, дискографии, альбомы и MP3 |

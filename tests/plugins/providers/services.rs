@@ -16,7 +16,7 @@ const CASES: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "soundcloud",
-        "https://soundcloud.com/forss/flickermood",
+        "https://soundcloud.com/faddydj/droope-x-faddy-x-edusx-que-no-pare-original-mix",
         "Forss",
         "https://soundcloud.com/forss/sets/soulhack",
     ),
@@ -58,7 +58,7 @@ pub(super) async fn check(mut probe: Probe) -> Result<(), Box<dyn Error>> {
                 tracks.len()
             );
         }
-        if matches!(id, "audius" | "archive") {
+        if matches!(id, "audius" | "archive" | "soundcloud") {
             probe.play(track, false).await?;
         } else if provider.capabilities().playback || provider.capabilities().download {
             return Err(format!("{id} advertised unsupported audio").into());

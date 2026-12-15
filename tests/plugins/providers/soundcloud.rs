@@ -161,7 +161,8 @@ async fn refuses_forged_ids_and_unsupported_actions_before_io() {
     let provider = provider();
     let caps = provider.capabilities();
     assert!(caps.search && caps.recommendations && caps.metadata && caps.playlists);
-    assert!(caps.external_link && !caps.playback && !caps.download);
+    assert!(caps.external_link && caps.playback && !caps.download);
+    assert!(caps.temporary_urls && caps.filtering);
     assert!(
         provider
             .metadata("soundcloud:../other".into())
@@ -189,5 +190,6 @@ async fn refuses_forged_ids_and_unsupported_actions_before_io() {
         ..Default::default()
     };
     assert!(provider.open_original(track.clone()).await.is_err());
+    assert!(provider.sources(track.clone()).await.is_err());
     assert!(provider.downloads(track).await.is_err());
 }

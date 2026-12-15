@@ -89,12 +89,48 @@ fn catalog_and_artwork_hosts_follow_provider_features() {
         ("open.spotify.com", cfg!(feature = "spotify")),
         ("i.scdn.co", cfg!(feature = "spotify")),
         ("m.soundcloud.com", cfg!(feature = "soundcloud")),
+        ("feeds.soundcloud.com", cfg!(feature = "soundcloud")),
+        ("cf-media.sndcdn.com", cfg!(feature = "soundcloud")),
+        ("api.soundcloud.com", cfg!(feature = "soundcloud")),
+        ("secure.soundcloud.com", cfg!(feature = "soundcloud")),
+        (
+            "playback.media-streaming.soundcloud.cloud",
+            cfg!(feature = "soundcloud"),
+        ),
         ("i1.sndcdn.com", cfg!(feature = "soundcloud")),
     ] {
         let address = "198.18.0.19".parse().unwrap();
         assert_eq!(tunnel_address(host, address), enabled);
         assert!(!tunnel_address(&format!("{host}.invalid"), address));
         assert!(!tunnel_address(host, "127.0.0.1".parse().unwrap()));
+    }
+}
+
+#[test]
+fn soundcloud_accepts_signed_mp3_only_for_playback() {
+    let url = "https://cf-media.sndcdn.com/Xhd5KcWT9AkX.128.mp3?sig=test";
+    assert_eq!(stream_url(url).is_ok(), cfg!(feature = "soundcloud"));
+    assert!(public_url(url).is_err());
+    let original = "https://cf-media.sndcdn.com/UK5Lje6LHm3i?sig=test";
+    assert_eq!(stream_url(original).is_ok(), cfg!(feature = "soundcloud"));
+    for invalid in [
+        "https://cf-media.sndcdn.com.invalid/Xhd5KcWT9AkX.128.mp3?sig=test",
+        "https://cf-media.sndcdn.com/a/Xhd5KcWT9AkX.128.mp3?sig=test",
+        "https://cf-media.sndcdn.com/Xhd5KcWT9AkX.128.mp3.exe?sig=test",
+        "https://i1.sndcdn.com/Xhd5KcWT9AkX.128.mp3?sig=test",
+    ] {
+        assert!(stream_url(invalid).is_err());
+    }
+}
+
+#[test]
+fn soundcloud_signed_playlists_are_not_persistent_media_links() {
+    let root = "https://playback.media-streaming.soundcloud.cloud";
+    let url = format!("{root}/track/aac_160k/source/playlist.m3u8?signature=test");
+    assert_eq!(stream_url(&url).is_ok(), cfg!(feature = "soundcloud"));
+    assert!(public_url(&url).is_err());
+    for path in ["init.mp4", "data000.m4s", "track.mp3", "x%2Fy.m3u8"] {
+        assert!(stream_url(&format!("{root}/track/{path}?signature=test")).is_err());
     }
 }
 

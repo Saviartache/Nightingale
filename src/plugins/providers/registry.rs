@@ -235,6 +235,7 @@ impl ProviderRegistry {
         let owner = match &source {
             PlaybackSource::Direct(id, _) | PlaybackSource::Preview(id, _) => *id,
             PlaybackSource::Segments(stream) => stream.0.provider(),
+            PlaybackSource::Fragments(stream) => stream.0.provider(),
             PlaybackSource::Local(_) => provider.id(),
         };
         if owner != provider.id() {

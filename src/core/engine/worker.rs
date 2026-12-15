@@ -68,6 +68,9 @@ pub(super) async fn successor(requests: &mut watch::Receiver<Request>, revision:
 }
 
 pub(super) fn duration_ms(source: &PlaybackSource, decoded: Option<Duration>) -> u64 {
+    if let PlaybackSource::Fragments(stream) = source {
+        return stream.0.duration_ms();
+    }
     if let Some(duration) = decoded.filter(|d| !d.is_zero()) {
         return duration.as_millis() as u64;
     }
@@ -135,7 +138,7 @@ impl Worker {
             interrupt.wait(async { tokio::time::sleep_until(deadline.into()).await })?;
         }
         let failed = Arc::new(AtomicBool::new(false));
-        let mut decoder = self.decode(source, &request.http, interrupt.clone(), failed.clone())?;
+        let mut decoder = self.decode(source, request, interrupt.clone(), failed.clone())?;
         let duration = duration_ms(source, decoder.total_duration());
         let timeline = match duration {
             0 => request.duration_hint,
@@ -146,7 +149,7 @@ impl Worker {
         } else {
             request.position
         };
-        if start > 0 {
+        if start > 0 && !matches!(source, PlaybackSource::Fragments(_)) {
             decoder
                 .try_seek(Duration::from_millis(start))
                 .map_err(|_| "Перемотка недоступна для этого источника")?;
@@ -190,11 +193,20 @@ impl Worker {
     fn decode(
         &self,
         source: &PlaybackSource,
-        session: &super::http::Session,
+        request: &Request,
         interrupt: Interrupt,
         failed: Arc<AtomicBool>,
     ) -> Result<Decoder<Box<dyn Input>>, String> {
         let (reader, len): (Box<dyn Input>, Option<u64>) = match source {
+            PlaybackSource::Fragments(stream) => {
+                return super::fragments::decode(
+                    &self.remote,
+                    interrupt,
+                    stream,
+                    request.position,
+                    failed,
+                );
+            }
             PlaybackSource::Local(path) => {
                 let file = self.media.open_audio(path)?;
                 let length = file.metadata().map_err(|e| e.to_string())?.len();
@@ -208,7 +220,7 @@ impl Worker {
             }
             PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => self
                 .remote
-                .open(interrupt, provider, url, session, failed)?,
+                .open(interrupt, provider, url, &request.http, failed)?,
         };
         let mut builder = Decoder::builder().with_data(reader);
         if let Some(bytes) = len {

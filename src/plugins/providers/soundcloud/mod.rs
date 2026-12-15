@@ -1,12 +1,16 @@
+mod api;
+mod feed;
+mod hls;
 mod links;
 mod page;
 mod sound;
+mod stream;
 
 #[cfg(test)]
 #[path = "../../../../tests/plugins/providers/soundcloud.rs"]
 mod tests;
 
-use super::{Call, MusicProvider, ProviderBadge, ProviderCapabilities, web};
+use super::{AudioSource, Call, MusicProvider, ProviderBadge, ProviderCapabilities, web};
 use crate::core::Track;
 use page::Page;
 use reqwest::{Client, Url};
@@ -16,13 +20,27 @@ const INCOMPLETE: &str = "SoundCloud вернул неполные данные"
 const UNAVAILABLE: &str = "Запись SoundCloud недоступна";
 const SEARCH_SIZE: usize = 10;
 
+fn track_id(track: &Track) -> Result<&str, String> {
+    if track.provider != "soundcloud"
+        || track.id.strip_prefix("soundcloud:") != Some(track.source_id.as_str())
+        || !links::track(&track.source_id)
+    {
+        return Err(INVALID.into());
+    }
+    Ok(&track.source_id)
+}
+
 pub struct SoundCloudProvider {
     client: Client,
+    api: api::Api,
 }
 
 impl SoundCloudProvider {
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            client,
+            api: api::Api::from_env(),
+        }
     }
 
     async fn page(&self, path: &str, query: Option<&str>) -> Result<Page, String> {
@@ -46,7 +64,11 @@ impl MusicProvider for SoundCloudProvider {
     }
 
     fn description(&self) -> &'static str {
-        "Поиск, тренды и сеты до 20 треков. Прослушивание на SoundCloud."
+        if self.api.configured() {
+            "Поиск, тренды и сеты. Воспроизведение AAC и MP3 в Nightingale."
+        } else {
+            "В плеере доступны MP3 из RSS авторов. Для остальных записей нужен доступ к API SoundCloud."
+        }
     }
 
     fn icon(&self) -> Option<char> {
@@ -64,6 +86,9 @@ impl MusicProvider for SoundCloudProvider {
             recommendations: true,
             metadata: true,
             playlists: true,
+            playback: true,
+            filtering: true,
+            temporary_urls: true,
             ..Default::default()
         }
     }
@@ -86,15 +111,18 @@ impl MusicProvider for SoundCloudProvider {
 
     fn open_original(&self, track: Track) -> Call<'_, ()> {
         Box::pin(async move {
-            if track.provider != self.id()
-                || track.id.strip_prefix("soundcloud:") != Some(track.source_id.as_str())
-                || !links::track(&track.source_id)
-            {
-                return Err(INVALID.into());
-            }
+            let id = track_id(&track)?;
             let mut url = Url::parse("https://soundcloud.com").expect("static URL");
-            url.set_path(&track.source_id);
+            url.set_path(id);
             web::open(url).await
+        })
+    }
+
+    fn sources(&self, track: Track) -> Call<'_, Vec<AudioSource>> {
+        Box::pin(async move {
+            let id = track_id(&track)?;
+            let media = self.page(id, None).await?.media(id)?;
+            Ok(vec![self.audio(&media, id).await?])
         })
     }
 

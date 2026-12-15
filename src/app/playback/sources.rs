@@ -88,6 +88,7 @@ impl Sources {
                 (*provider, url.as_str())
             }
             PlaybackSource::Segments(stream) => (stream.0.provider(), stream.0.url()),
+            PlaybackSource::Fragments(stream) => (stream.0.provider(), stream.0.url()),
             PlaybackSource::Local(_) => return false,
         };
         if provider != track.provider || url.len() > 8192 {

@@ -34,7 +34,7 @@ storage = ["dep:dirs", "dep:serde_json", "dep:tempfile"]
 catalog = ["storage", "dep:image", "dep:lofty", "dep:rusqlite", "dep:sha2"]
 archive = ["catalog", "dep:open"]
 audius = ["catalog", "dep:open"]
-soundcloud = ["catalog", "dep:open"]
+soundcloud = ["catalog", "dep:open", "dep:roxmltree"]
 spotify = ["catalog", "dep:open"]
 youtube = ["catalog", "dep:base64", "dep:open"]
 hitmo = ["catalog", "dep:open"]
@@ -62,6 +62,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] 
 tokio = { version = "1.54.2", features = ["rt", "sync", "time", "macros", "fs", "io-util", "net"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", optional = true }
+roxmltree = { version = "=0.21.3", optional = true, default-features = false, features = ["std"] }
 dirs = { version = "7.0.0", optional = true }
 rodio = { version = "0.23.0", default-features = false, features = ["playback", "mp3", "mp4", "flac", "wav", "vorbis", "symphonia-aiff", "symphonia-alac"] }
 adblock = { version = "0.13.7", optional = true, default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }

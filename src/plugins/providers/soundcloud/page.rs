@@ -1,4 +1,4 @@
-use super::{INCOMPLETE, SEARCH_SIZE, UNAVAILABLE, links, sound::Sound};
+use super::{INCOMPLETE, SEARCH_SIZE, UNAVAILABLE, feed::Media, links, sound::Sound};
 use crate::core::Track;
 use reqwest::Url;
 use serde::Deserialize;
@@ -122,6 +122,11 @@ impl Page {
             return Err("SoundCloud вернул другой трек".into());
         }
         Ok(track)
+    }
+
+    pub(super) fn media(&self, id: &str) -> Result<Media, String> {
+        let urn = self.track_urn.as_deref().ok_or(UNAVAILABLE)?;
+        lookup(&self.initial_store_state.entities.tracks, urn)?.media(urn, id)
     }
 
     pub(super) fn search(

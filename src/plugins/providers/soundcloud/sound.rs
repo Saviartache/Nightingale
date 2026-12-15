@@ -1,4 +1,4 @@
-use super::{INCOMPLETE, UNAVAILABLE, links};
+use super::{INCOMPLETE, UNAVAILABLE, feed::Media, links};
 use crate::core::Track;
 use reqwest::Url;
 use serde::Deserialize;
@@ -11,6 +11,9 @@ pub(super) struct Sound {
     urn: Option<String>,
     public: Option<bool>,
     sharing: Option<String>,
+    streamable: Option<bool>,
+    policy: Option<String>,
+    state: Option<String>,
     permalink_url: Option<String>,
     title: Option<String>,
     publisher_metadata: Option<Publisher>,
@@ -40,8 +43,16 @@ fn artwork(raw: &str) -> Option<String> {
     })
 }
 
+fn numeric_id(urn: &str, prefix: &str) -> Option<u64> {
+    let id = urn.strip_prefix(prefix)?;
+    if !matches!(id.as_bytes().first(), Some(b'1'..=b'9')) {
+        return None;
+    }
+    id.parse().ok()
+}
+
 impl Sound {
-    pub(super) fn track(&self, urn: &str, artist: &str) -> Result<Track, String> {
+    fn public_url(&self, urn: &str) -> Result<Url, String> {
         if self.kind.as_deref() != Some("track")
             || self.urn.as_deref() != Some(urn)
             || self.public != Some(true)
@@ -50,7 +61,35 @@ impl Sound {
             return Err(UNAVAILABLE.into());
         }
         let raw = self.permalink_url.as_deref().ok_or(INCOMPLETE)?;
-        let url = Url::parse(raw).map_err(|_| INCOMPLETE)?;
+        Url::parse(raw).map_err(|_| INCOMPLETE.into())
+    }
+
+    fn duration_ms(&self) -> u64 {
+        self.full_duration.or(self.duration).unwrap_or_default()
+    }
+
+    pub(super) fn media(&self, urn: &str, id: &str) -> Result<Media, String> {
+        let url = self.public_url(urn)?;
+        if !links::track(id)
+            || links::path(&url) != Some(id)
+            || url.query().is_some()
+            || url.fragment().is_some()
+            || self.streamable != Some(true)
+            || self.state.as_deref() != Some("finished")
+            || !matches!(self.policy.as_deref(), Some("ALLOW" | "MONETIZE"))
+        {
+            return Err(UNAVAILABLE.into());
+        }
+        let user = self.user.as_deref().ok_or(INCOMPLETE)?;
+        Ok(Media {
+            track: numeric_id(urn, "soundcloud:tracks:").ok_or(INCOMPLETE)?,
+            user: numeric_id(user, "soundcloud:users:").ok_or(INCOMPLETE)?,
+            duration_ms: self.duration_ms(),
+        })
+    }
+
+    pub(super) fn track(&self, urn: &str, artist: &str) -> Result<Track, String> {
+        let url = self.public_url(urn)?;
         let id = links::path(&url)
             .filter(|id| links::track(id))
             .ok_or(INCOMPLETE)?;
@@ -64,7 +103,7 @@ impl Sound {
         Ok(Track {
             artist: label(artist).ok_or(INCOMPLETE)?.into(),
             album: album.into(),
-            duration_ms: self.full_duration.or(self.duration).unwrap_or_default(),
+            duration_ms: self.duration_ms(),
             artwork: self.artwork_url.as_deref().and_then(artwork),
             ..links::bookmark(id, title.into())
         })

@@ -1,4 +1,5 @@
 mod equalizer;
+mod fragments;
 mod http;
 mod native;
 mod output;

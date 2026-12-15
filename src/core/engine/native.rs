@@ -179,6 +179,7 @@ impl NativePlaybackEngine {
     pub(crate) fn cached(&self, source: &PlaybackSource) -> bool {
         match source {
             PlaybackSource::Local(_) => true,
+            PlaybackSource::Fragments(_) => false,
             PlaybackSource::Segments(stream) => self.segments.cached(stream),
             PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
                 self.remote.cached(provider, url)
@@ -207,6 +208,9 @@ impl NativePlaybackEngine {
         async move {
             match source {
                 PlaybackSource::Local(_) => Ok(()),
+                PlaybackSource::Fragments(source) => {
+                    super::fragments::prefetch(&remote, &source).await
+                }
                 PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
                     if let Some(session) = repeat {
                         remote.validate(provider, &url)?;

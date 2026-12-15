@@ -2,9 +2,14 @@ use serde::{Deserialize, Serialize};
 
 pub mod engine;
 pub mod equalizer;
+#[cfg(test)]
+#[path = "../../tests/core/fmp4.rs"]
+pub(crate) mod fmp4;
+mod fragments;
 pub mod queue;
 mod segments;
 
+pub use fragments::{FragmentSource, Fragments};
 pub use segments::{Chunk, SegmentSource, Segments};
 
 pub fn supports_format(format: &str) -> bool {
@@ -57,6 +62,7 @@ pub enum PlaybackSource {
     Direct(&'static str, String),
     Preview(&'static str, String),
     Segments(Segments),
+    Fragments(Fragments),
 }
 
 impl std::fmt::Debug for PlaybackSource {
@@ -66,6 +72,7 @@ impl std::fmt::Debug for PlaybackSource {
             Self::Direct(provider, _) => f.debug_tuple("Direct").field(provider).finish(),
             Self::Preview(provider, _) => f.debug_tuple("Preview").field(provider).finish(),
             Self::Segments(source) => source.fmt(f),
+            Self::Fragments(source) => source.fmt(f),
         }
     }
 }
