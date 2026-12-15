@@ -1,10 +1,28 @@
 use super::{Size, Step, Task, window};
 use iced::window::raw_window_handle::RawWindowHandle;
-use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
+use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
 use std::time::Duration;
 
 const MOVES: u32 = 50;
+
+pub(super) fn check_surface(id: window::Id) -> Task<Step> {
+    use crate::platform::macos::{content_view, metal_layer};
+    window::run(id, |handle| {
+        let (_, view) = content_view(handle.window_handle().ok()?.as_raw())?;
+        let gravity = metal_layer(&view)?.contentsGravity();
+        // SAFETY: The QuartzCore gravity constant is an immutable string.
+        #[expect(unsafe_code, reason = "QuartzCore exports an extern static")]
+        let bottom = unsafe { objc2_quartz_core::kCAGravityBottomLeft };
+        Some(&*gravity == bottom)
+    })
+    .then(|pinned| {
+        if pinned == Some(true) {
+            Task::none()
+        } else {
+            Task::done(Step::PlacementFailed("unanchored Metal surface".into()))
+        }
+    })
+}
 
 pub(super) fn drag_corner(id: window::Id, start: Size, target: Size) -> Task<Step> {
     let drag = Task::stream(futures::stream::iter(0..=MOVES + 1)).then(move |step| {
@@ -34,16 +52,7 @@ pub(super) fn drag_corner(id: window::Id, start: Size, target: Size) -> Task<Ste
 }
 
 fn send_mouse(handle: RawWindowHandle, step: u32, size: Size) -> Option<()> {
-    let RawWindowHandle::AppKit(handle) = handle else {
-        return None;
-    };
-    let windows = NSApplication::sharedApplication(MainThreadMarker::new()?).windows();
-    let (window, view) = (0..windows.count()).find_map(|index| {
-        let window = windows.objectAtIndex(index);
-        let view = window.contentView()?;
-        std::ptr::eq(std::ptr::from_ref(&*view).cast(), handle.ns_view.as_ptr())
-            .then_some((window, view))
-    })?;
+    let (window, view) = crate::platform::macos::content_view(handle)?;
     let kind = match step {
         0 => NSEventType::LeftMouseDown,
         1..=MOVES => NSEventType::LeftMouseDragged,

@@ -36,6 +36,7 @@ struct Test {
     app: App,
     stage: u8,
     before_player: Option<Size>,
+    panel_heights: Vec<f32>,
     youtube: Option<std::sync::mpsc::Sender<Result<(), String>>>,
 }
 
@@ -101,6 +102,7 @@ impl Test {
             app,
             stage: 0,
             before_player: None,
+            panel_heights: Vec::new(),
             youtube,
         };
         (test, tasks)
@@ -128,6 +130,11 @@ impl Test {
                 settle()
             }
             Step::App(message) => {
+                if self.stage == 16
+                    && let Message::Window(chrome::Action::Resized(size)) = &message
+                {
+                    self.panel_heights.push(size.height);
+                }
                 let ready = matches!(message, Message::Loaded(_, Ok(_)));
                 let task = self.app.update(message).map(Step::App);
                 if ready && self.stage == 0 {
@@ -475,6 +482,20 @@ impl Test {
             return measure();
         }
         assert_eq!(size.width, original.width);
+        if !initial && panels.bands {
+            let start = if panels.queue {
+                header + MINI_EQ
+            } else {
+                header
+            };
+            let heights = &self.panel_heights;
+            assert!(
+                heights.iter().any(|&h| h > start && h < expected)
+                    && heights.windows(2).all(|pair| pair[0] <= pair[1]),
+                "expected progressive opening from {start} to {expected}, got {heights:?}"
+            );
+        }
+        self.panel_heights.clear();
         let corner = placement::check_corner(id, size);
         let Some(action) = action else {
             let model = self.app.model.as_mut().unwrap();
@@ -487,6 +508,8 @@ impl Test {
         }
         let toggle = self.app.update(Message::MiniAction(action)).map(Step::App);
         assert!(self.app.window.panels.animating());
+        #[cfg(target_os = "macos")]
+        let toggle = toggle.chain(resize::check_surface(id));
         corner.chain(toggle).chain(measure())
     }
 

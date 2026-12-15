@@ -81,6 +81,18 @@ impl Panels {
             .is_some_and(|f| f.visible != self.target())
     }
 
+    // Keep clipping the moving panels until the final native resize arrives.
+    pub(in crate::app) fn folding_panels(&self) -> (bool, bool) {
+        let Some(fold) = &self.fold else {
+            return (false, false);
+        };
+        let target = self.target();
+        (
+            fold.from.bands != target.bands,
+            fold.from.queue != target.queue,
+        )
+    }
+
     pub(super) fn cancel(&mut self) {
         self.fold = None;
     }
@@ -92,10 +104,6 @@ impl Panels {
     pub(super) fn minimum(&self) -> Size {
         if self.super_mini() {
             return SUPER_MINI_SIZE;
-        }
-        // Windows resizes the native window on every frame. Raise its minimum only at the end.
-        if cfg!(windows) && self.animating() {
-            return Size::new(MINI_MIN_SIZE.width, MINI_HEAD);
         }
         let header = MINI_HEAD + self.target().bands;
         let height = header + if self.queue { MIN_QUEUE } else { 0.0 };
@@ -154,15 +162,14 @@ impl Window {
         let current = self.chrome.sizes[&id];
         let anchored = self.area.is_some_and(|area| self.anchored(area, current));
         self.panels.toggle(queue, current.height, anchored);
-        let height = self.panels.target().outer();
-        let target = if !self.panels.animating() {
-            Size::new(current.width, height)
-        } else if cfg!(windows) {
-            current
-        } else {
-            Size::new(current.width, current.height.max(height))
-        };
-        self.apply_size(id, target, false)
+        if self.panels.animating() {
+            #[cfg(target_os = "macos")]
+            return crate::platform::macos::pin_surface(id, Some(anchored)).discard();
+            #[cfg(not(target_os = "macos"))]
+            return Task::none();
+        }
+        let size = Size::new(current.width, self.panels.target().outer());
+        self.apply_size(id, size, false)
     }
 
     pub(super) fn panel_frame(&mut self, id: window::Id, now: Instant) -> Task<Message> {
@@ -174,18 +181,35 @@ impl Window {
             return Task::none();
         }
         fold.advance(now, target);
-        if fold.visible != target && !cfg!(windows) {
-            // Transparent windows can animate the frame without resizing the OS surface.
-            return Task::none();
-        }
         let current = self.chrome.sizes[&id];
-        let height = fold.visible.outer();
+        let mut height = fold.visible.outer();
+        if fold.visible != target {
+            height = height.round();
+            // Grow only as new content is revealed. Transparent windows can reuse
+            // the existing surface throughout a collapse or a quick reversal.
+            if height == current.height || (!cfg!(windows) && height < current.height) {
+                return Task::none();
+            }
+        }
         let size = self.fit(Size::new(current.width, height));
-        // Hold the final frame until the native resize catches up.
-        if size == current && !self.panels.animating() {
+        let task = self.apply_size(id, size, false);
+        self.confirm_panel_size(id, current);
+        task
+    }
+
+    pub(super) fn confirm_panel_size(&mut self, id: window::Id, size: Size) {
+        let Some((height, _)) = self.folding_frame() else {
+            return;
+        };
+        if self.panels.animating() {
+            return;
+        }
+        // A width change is an external resize. For height-only events wait for
+        // the final frame, allowing for rounding to physical pixels.
+        let target = self.fit(Size::new(size.width, height).max(self.chrome.min_size));
+        if size.width != self.chrome.sizes[&id].width || (size.height - target.height).abs() < 1.0 {
             self.panels.cancel();
         }
-        self.apply_size(id, size, false)
     }
 
     pub(in crate::app) fn folding_frame(&self) -> Option<(f32, bool)> {

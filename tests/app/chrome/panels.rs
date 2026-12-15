@@ -27,6 +27,66 @@ pub(super) fn finish(window: &mut Window) {
 }
 
 #[test]
+fn opening_grows_the_window_with_the_panel_even_when_resize_events_lag() {
+    for queue in [true, false] {
+        let mut window = mini(MINI_SIZE);
+        let full = frame::outer(MINI_SIZE);
+        let bottom = window.position.unwrap().y + full.height;
+        let _ = window.toggle_panel(queue);
+        finish(&mut window);
+        let closed = bottom - window.position.unwrap().y;
+        let _ = window.update(Action::Resized(Size::new(full.width, closed)));
+
+        let _ = window.toggle_panel(queue);
+        assert_eq!(window.position.unwrap().y, bottom - closed);
+        assert!(window.chrome.min_size.height <= closed);
+        let start = Instant::now();
+        let mut previous = closed;
+        for ms in (0..=208).step_by(16) {
+            let _ = window.update(Action::PanelFrame(start + Duration::from_millis(ms)));
+            let height = bottom - window.position.unwrap().y;
+            let visible = window.panels.heights();
+            let drawn = MINI_HEAD + visible.bands + visible.queue + 2.0 * frame::INSET;
+            assert!(
+                (height - drawn).abs() <= 0.5,
+                "at {ms}ms: {height} vs {drawn}"
+            );
+            assert!((previous..=previous + (full.height - closed) * 0.14).contains(&height));
+            let _ = window.update(Action::Resized(Size::new(full.width, previous)));
+            previous = height;
+        }
+        assert_eq!(previous, full.height);
+        assert!(window.folding_frame().is_some());
+        let _ = window.update(Action::Resized(full));
+        assert!(window.folding_frame().is_none());
+        assert_eq!(window.chrome.min_size, frame::outer(MINI_MIN_SIZE));
+    }
+}
+
+#[test]
+fn opening_after_dragging_keeps_the_top_edge_fixed_through_a_reversal() {
+    let mut window = mini(MINI_SIZE);
+    let dragged = Point::new(240.0, 130.0);
+    let _ = window.update(Action::Moved(dragged));
+    let _ = window.toggle_panel(true);
+    finish(&mut window);
+    let _ = window.update(Action::Resized(window.chrome.min_size));
+    let _ = window.toggle_panel(true);
+    advance(&mut window, Duration::from_millis(100));
+    let (height, anchored) = window.folding_frame().unwrap();
+    assert!(!anchored);
+    let _ = window.update(Action::Resized(Size::new(
+        frame::outer(MINI_SIZE).width,
+        height,
+    )));
+    assert_eq!(window.position, Some(dragged));
+    let _ = window.toggle_panel(true);
+    assert_eq!(window.folding_frame(), Some((height, false)));
+    finish(&mut window);
+    assert_eq!(window.position, Some(dragged));
+}
+
+#[test]
 fn each_panel_opens_and_closes_symmetrically_without_resizing_the_other() {
     for queue in [true, false] {
         let mut window = mini(MINI_SIZE);

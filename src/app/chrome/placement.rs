@@ -12,6 +12,22 @@ fn mini_corner(area: Rectangle, size: Size) -> Point {
     )
 }
 
+fn resize_at(id: window::Id, current: Size, target: Size, origin: Option<Point>) -> Task<Message> {
+    // Shrink before moving towards an edge. Move before growing.
+    let smaller = current.min(target);
+    let mut task = Task::none();
+    if smaller != current {
+        task = window::resize(id, smaller);
+    }
+    if let Some(origin) = origin {
+        task = task.chain(window::move_to(id, origin));
+    }
+    if target != smaller {
+        task = task.chain(window::resize(id, target));
+    }
+    task
+}
+
 impl Window {
     pub(super) fn measure(&mut self, id: window::Id, after_move: bool) -> Task<Message> {
         self.revision = self.revision.wrapping_add(1);
@@ -48,14 +64,24 @@ impl Window {
     }
 
     pub(super) fn minimum(&self, mini: bool) -> Size {
-        self.fit(frame::outer(if mini {
+        let minimum = self.fit(frame::outer(if mini {
             self.panels.minimum()
         } else {
             MIN_SIZE
-        }))
+        }));
+        // Raising the native minimum too soon forces the window open in one step.
+        if mini && self.panels.animating() {
+            minimum.min(self.chrome.min_size)
+        } else {
+            minimum
+        }
     }
 
     pub(super) fn anchored(&self, area: Rectangle, size: Size) -> bool {
+        // Position updates can precede the corresponding resize event by a frame.
+        if let Some((_, anchored)) = self.folding_frame() {
+            return anchored;
+        }
         self.mini
             && self
                 .position
@@ -143,18 +169,22 @@ impl Window {
         if minimum.is_some_and(|min| current.min(min) == min) {
             task = window::set_min_size(id, raise.take());
         }
-        // Shrink before moving towards an edge. Move before growing or raising the minimum.
-        let smaller = current.min(target);
-        if smaller != current {
-            task = task.chain(window::resize(id, smaller));
-        }
-        if let Some(origin) = origin.filter(|p| Some(*p) != self.position) {
-            self.position = Some(origin);
-            task = task.chain(window::move_to(id, origin));
-        }
-        if target != smaller {
-            task = task.chain(window::resize(id, target));
-        }
+        let moved = origin.filter(|p| Some(*p) != self.position);
+        self.position = moved.or(self.position);
+        let resize = match moved {
+            #[cfg(target_os = "macos")]
+            Some(point) if self.folding_frame().is_some() => {
+                crate::platform::macos::set_frame(id, point, target).then(move |applied| {
+                    if applied.is_none() {
+                        resize_at(id, current, target, moved)
+                    } else {
+                        Task::none()
+                    }
+                })
+            }
+            _ => resize_at(id, current, target, moved),
+        };
+        task = task.chain(resize);
         if raise.is_some() {
             task = task.chain(window::set_min_size(id, raise));
         }
@@ -201,6 +231,9 @@ impl Window {
         #[cfg(target_os = "macos")]
         {
             self.chrome.start_resize(id, self.full_size);
+            if self.mini {
+                return crate::platform::macos::pin_surface(id, None).discard();
+            }
             Task::none()
         }
         #[cfg(not(target_os = "macos"))]

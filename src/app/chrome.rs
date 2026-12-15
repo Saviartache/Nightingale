@@ -187,6 +187,7 @@ impl Window {
             }
             Action::Resize if self.mini && self.panels.super_mini() => return Task::none(),
             Action::Resize if !self.maximized() && !self.switching => {
+                self.panels.cancel();
                 return self.resize_grip(id);
             }
             Action::Resized(size) => return self.resized(id, size),
@@ -204,10 +205,8 @@ impl Window {
         if size.width <= 0.0 || size.height <= 0.0 {
             return Task::none();
         }
+        self.confirm_panel_size(id, size);
         self.chrome.on_size(id, size);
-        if !self.panels.animating() {
-            self.panels.cancel();
-        }
         self.sync_layout(size);
         if self.switching {
             return Task::none();
@@ -286,6 +285,12 @@ impl Window {
         self.chrome.min_size = self.minimum(self.mini);
         self.sync_layout(self.chrome.sizes[&id]);
         self.switching = true;
+        #[cfg(target_os = "macos")]
+        if !self.mini {
+            return crate::platform::macos::pin_surface(id, None)
+                .discard()
+                .chain(self.measure(id, false));
+        }
         self.measure(id, false)
     }
 }

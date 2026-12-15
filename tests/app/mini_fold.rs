@@ -9,15 +9,14 @@ pub(super) fn advance(window: &mut chrome::Window, ms: u64) {
     }
 }
 
-fn capture(renderer: &mut Renderer, model: &Model, window: &chrome::Window) -> image::RgbaImage {
+fn capture(
+    renderer: &mut Renderer,
+    model: &Model,
+    window: &chrome::Window,
+    size: Size,
+) -> image::RgbaImage {
     let body = ui::frame(window, view(model, window), false);
-    render::snapshot(
-        renderer,
-        body,
-        frame::outer(MINI_SIZE),
-        &iced::Theme::Light,
-        1,
-    )
+    render::snapshot(renderer, body, frame::outer(size), &iced::Theme::Light, 1)
 }
 
 #[tokio::test]
@@ -35,24 +34,29 @@ async fn anchored_panels_reveal_the_same_bottom_half_when_opening_and_closing() 
             area.height - MINI_SIZE.height - frame::INSET - 8.0,
         );
         let _ = window.update(chrome::Action::Measured(1, Some(pos), Some(area)));
-        let before = capture(&mut renderer, &model, &window);
+        let before = capture(&mut renderer, &model, &window, MINI_SIZE);
         let _ = window.toggle_panel(queue);
         advance(&mut window, 100);
-        let half = capture(&mut renderer, &model, &window);
+        let half = capture(&mut renderer, &model, &window, MINI_SIZE);
         let x = (frame::INSET + 50.0) as u32;
         let y = frame::INSET as u32 + hidden;
         assert_eq!(before[(x, y - 10)].0[3], 255);
         assert!(half[(x, y - 10)].0[3] < 128);
         assert_eq!(half[(x, y + 10)].0[3], 255);
+        let _ = window.toggle_panel(queue);
+        let reversed = capture(&mut renderer, &model, &window, MINI_SIZE);
+        assert!(reversed[(x, y - 10)].0[3] < 128);
+        assert_eq!(reversed[(x, y + 10)].0[3], 255);
+        let _ = window.toggle_panel(queue);
         advance(&mut window, 300);
         let closed = Size::new(MINI_SIZE.width, MINI_SIZE.height - height);
         let _ = window.update(chrome::Action::Resized(frame::outer(closed)));
         let _ = window.toggle_panel(queue);
-        let _ = window.update(chrome::Action::Resized(frame::outer(MINI_SIZE)));
         advance(&mut window, 100);
-        let opening = capture(&mut renderer, &model, &window);
-        assert!(opening[(x, y - 10)].0[3] < 128);
-        assert_eq!(opening[(x, y + 10)].0[3], 255);
+        let middle = Size::new(MINI_SIZE.width, MINI_SIZE.height - height / 2.0);
+        let _ = window.update(chrome::Action::Resized(frame::outer(middle)));
+        let opening = capture(&mut renderer, &model, &window, middle);
+        assert_eq!(opening[(x, y - hidden + 10)].0[3], 255);
         let top = frame::INSET + MINI_HEAD + if queue { MINI_EQ } else { 0.0 };
         let bottom = top + height;
         let rows = top as u32 + hidden + 1..bottom as u32 - 1;
@@ -64,7 +68,32 @@ async fn anchored_panels_reveal_the_same_bottom_half_when_opening_and_closing() 
                     half[(col, row)],
                     "queue={queue} x={col} y={row}"
                 );
-                assert_eq!(opening[(col, row)], half[(col, row)]);
+                assert_eq!(reversed[(col, row)], half[(col, row)]);
+                assert_eq!(opening[(col, row - hidden)], half[(col, row)]);
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn opening_equalizer_keeps_queue_still_until_the_window_grows() {
+    let mut renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.player.queue.tracks = vec![remote_track(); 10];
+    let (mut window, _) = opened(MINI_SIZE);
+    let _ = window.toggle_panel(false);
+    advance(&mut window, 200);
+    let closed = Size::new(MINI_SIZE.width, MINI_SIZE.height - MINI_EQ);
+    let _ = window.update(chrome::Action::Resized(frame::outer(closed)));
+    let before = capture(&mut renderer, &model, &window, closed);
+    let _ = window.toggle_panel(false);
+    let top = (frame::INSET + MINI_HEAD) as u32;
+    for ms in [50, 200] {
+        advance(&mut window, ms);
+        let waiting = capture(&mut renderer, &model, &window, closed);
+        for y in top..top + 140 {
+            for x in 20..300 {
+                assert_eq!(waiting[(x, y)], before[(x, y)], "{ms}ms x={x} y={y}");
             }
         }
     }

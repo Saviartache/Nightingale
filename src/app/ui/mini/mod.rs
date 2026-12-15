@@ -53,13 +53,14 @@ pub(super) fn view<'a>(model: &'a Model, window: &Window) -> View<'a> {
         iced::border::Radius::new(frame::RADIUS)
     };
     let player = Grain::new(player).background(surface).radius(corners);
-    let eq = fold::panel(panels.bands, heights.bands, MINI_EQ, || {
+    let (fold_bands, fold_queue) = panels.folding_panels();
+    let eq = fold::panel(fold_bands, heights.bands, MINI_EQ, heights.queue, || {
         column![divider(), bands::view(model)]
             .height(MINI_EQ)
             .width(Fill)
             .into()
     });
-    let queue = fold::panel(panels.queue, heights.queue, panels.queue_height, || {
+    let queue = fold::panel(fold_queue, heights.queue, panels.queue_height, 0.0, || {
         queue::view(model)
     });
     // Keep the queue's tree slot and scroll position when the equalizer is hidden.

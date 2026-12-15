@@ -5,21 +5,24 @@ use iced::widget::Space;
 use iced::{Element, Event, Fill, Length, Point, Rectangle, Renderer, Size, Theme, window};
 
 pub(super) fn panel<'a>(
-    open: bool,
+    folding: bool,
     visible: f32,
     full: f32,
+    reserve_below: f32,
     content: impl FnOnce() -> View<'a>,
 ) -> View<'a> {
-    if !open && visible <= 0.0 {
-        return Space::new().height(0).into();
-    }
-    if open && visible >= full {
-        return content();
+    if !folding {
+        return if visible > 0.0 {
+            content()
+        } else {
+            Space::new().height(0).into()
+        };
     }
     Element::new(Folding {
         content: content(),
         full,
         visible,
+        reserve_below,
     })
 }
 
@@ -28,6 +31,7 @@ struct Folding<'a> {
     content: View<'a>,
     full: f32,
     visible: f32,
+    reserve_below: f32,
 }
 
 impl Widget<Msg, Theme, Renderer> for Folding<'_> {
@@ -57,6 +61,9 @@ impl Widget<Msg, Theme, Renderer> for Folding<'_> {
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        // A redraw can arrive before the OS gives the equalizer more room.
+        // Keep the queue at its existing height until the window catches up.
+        let limits = limits.shrink(Size::new(0.0, self.reserve_below));
         let size = limits.resolve(Fill, self.size().height, Size::ZERO);
         let full = Size::new(size.width, self.full);
         let child = self

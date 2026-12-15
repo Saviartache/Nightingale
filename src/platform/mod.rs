@@ -1,5 +1,7 @@
 pub(crate) mod autostart;
 pub(crate) mod desktop;
+#[cfg(target_os = "macos")]
+pub(crate) mod macos;
 #[cfg(windows)]
 pub(crate) mod taskbar;
 pub(crate) mod work_area;
