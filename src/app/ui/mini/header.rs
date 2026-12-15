@@ -7,13 +7,7 @@ const COVER: f32 = 68.0;
 pub(super) fn view(model: &Model) -> View<'_> {
     let player = &model.player;
     let track = player.queue.current();
-    let art = Button::new(cover(model, track, COVER))
-        .width(COVER.into())
-        .height(COVER)
-        .padding(0)
-        .on_press_maybe(track.map(|_| Msg::Fullscreen))
-        .build()
-        .style(uikit::button::tab(false));
+    let art = cover(model, track, COVER);
     let metadata = if let Some((true, reason)) = &model.notice {
         row![
             art,

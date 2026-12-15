@@ -176,7 +176,7 @@ impl Test {
         assert_eq!(self.app.window.mini, mini, "stage {}", self.stage);
         assert_eq!(self.app.window.mini_layout, mini, "stage {}", self.stage);
         let model = self.app.model.as_ref().unwrap();
-        let expanded = matches!(self.stage, 7..=9 | 12 | 14..=15);
+        let expanded = matches!(self.stage, 7..=9);
         assert_eq!(model.fullscreen.open(), expanded, "stage {}", self.stage);
         let eq = matches!(self.stage, 7 | 25 | 26 | 28 | 29 | 32 | 33);
         assert_eq!(model.equalizer_focus.is_some(), eq, "stage {}", self.stage);

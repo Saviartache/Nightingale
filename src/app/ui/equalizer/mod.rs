@@ -8,7 +8,6 @@ mod tests;
 use super::*;
 use crate::app::equalizer::Action;
 use crate::core::equalizer::{Equalizer, Preset};
-use crate::platform::desktop::MINI_SIZE;
 use iced::widget::{Stack, column, mouse_area, opaque};
 use uikit::widgets::Toggle;
 
@@ -22,7 +21,7 @@ pub(super) fn overlay<'a>(model: &Model, content: impl Into<View<'a>>, max_width
     let Some(focus) = model.equalizer_focus else {
         return layers.into();
     };
-    let panel = container(controls(model, focus, false))
+    let panel = container(controls(model, focus))
         .width(WIDTH)
         .height(HEIGHT)
         .padding(gap::MD)
@@ -53,36 +52,23 @@ pub(super) fn backdrop<'a>(model: &Model, content: View<'a>) -> View<'a> {
     layers.into()
 }
 
-pub(super) fn mini(model: &Model, focus: usize) -> View<'static> {
-    let panel = container(controls(model, focus, true))
-        .max_width(MINI_SIZE.width)
-        .max_height(HEIGHT)
-        .padding([gap::XS, gap::MD]);
-    container(panel).center(Fill).into()
-}
-
-fn controls(model: &Model, focus: usize, mini: bool) -> View<'static> {
+fn controls(model: &Model, focus: usize) -> View<'static> {
     let eq = model.config.equalizer;
     column![
-        toolbar(eq, mini),
+        toolbar(eq),
         bands::view(eq, focus, model.native.sample_rate()),
     ]
-    .spacing(if mini { gap::XS } else { gap::SM })
+    .spacing(gap::SM)
     .height(Fill)
     .into()
 }
 
-fn toolbar(eq: Equalizer, mini: bool) -> View<'static> {
+fn toolbar(eq: Equalizer) -> View<'static> {
     let power = Toggle::new(eq.enabled)
-        .label(if mini { "EQ" } else { "Эквалайзер" })
+        .label("Эквалайзер")
         .on_toggle(|_| Msg::Equalizer(Action::Bypass));
-    let label = if mini {
-        "Авто"
-    } else {
-        "Автоуровень"
-    };
     let auto = Toggle::new(eq.automatic())
-        .label(label)
+        .label("Автоуровень")
         .on_toggle(|auto| Msg::Equalizer(Action::Auto(auto)));
     row![
         power,

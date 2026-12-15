@@ -120,12 +120,7 @@ impl Model {
         match msg {
             Message::Library(Library::Pick) => self.mini_import(None),
             Message::Library(Library::Import(paths)) => self.mini_import(Some(paths)),
-            _ if self.fullscreen.open() => self.update(msg),
             Message::MiniAction(action) => self.mini_action(window, action),
-            Message::Fullscreen => {
-                self.equalizer_focus = None;
-                self.toggle_fullscreen()
-            }
             Message::Escape if self.mini.search.is_some() => {
                 self.mini_action(window, Action::Search)
             }

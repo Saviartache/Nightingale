@@ -61,15 +61,10 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
             .into();
     }
     if window.mini_layout {
-        if !model.fullscreen.open() {
-            return mini::view(model, &window.panels);
-        }
-        if let Some(focus) = model.equalizer_focus {
-            return equalizer::mini(model, focus);
-        }
+        return mini::view(model, &window.panels);
     }
     if model.fullscreen.open() {
-        return fullscreen::view(model, frame::corner(window), window.in_mini_mode());
+        return fullscreen::view(model, frame::corner(window));
     }
     if let Some(dialog) = &model.dialog {
         return dialog::show(model, dialog, frame::corner(window));

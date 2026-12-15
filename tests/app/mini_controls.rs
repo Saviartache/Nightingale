@@ -48,6 +48,23 @@ async fn empty_queue_accepts_the_file_picker_and_disables_playback() {
 }
 
 #[tokio::test]
+async fn cover_ignores_clicks_while_expand_returns_to_the_main_window() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.player.queue.push(remote_track());
+    for size in [MINI_SIZE, MINI_MIN_SIZE] {
+        let (window, area) = opened(size);
+        let cover = Target("cover", Some(Point::new(34.0, 34.0)));
+        let (_, captured, messages) =
+            interact(&renderer, view(&model, &window), cover, Button::Left, area);
+        assert!(!captured && messages.is_empty());
+        let symbol = icons::ARROW_EXPAND.to_string();
+        let (_, expand) = press(&renderer, &model, &window, area, Target(&symbol, None));
+        assert!(matches!(expand, Msg::Mini));
+    }
+}
+
+#[tokio::test]
 async fn transport_and_waveform_dispatch_media_commands_with_both_panels_open() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();

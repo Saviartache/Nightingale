@@ -136,25 +136,31 @@ async fn clearing_the_open_queue_returns_to_the_catalog() {
 }
 
 #[tokio::test]
-async fn mini_player_rejects_the_queue_during_resize_and_after_track_changes() {
+async fn mini_player_rejects_fullscreen_and_its_queue_even_during_resize() {
     let (_temp, mut app) = player();
+    let assert_blocked = |app: &mut App| {
+        assert!(app.window.in_mini_mode());
+        assert_eq!(app.update(Message::Fullscreen).units(), 0);
+        assert_eq!(app.update(Message::Screen(Action::ToggleQueue)).units(), 0);
+        let screen = &app.model.as_ref().unwrap().fullscreen;
+        assert!(!screen.open() && !screen.queue_open);
+    };
     let _ = app.update(Message::Mini);
     assert_eq!(app.update(Message::Navigate(Page::Queue)).units(), 0);
     assert!(app.model.as_ref().unwrap().catalog.page == Page::Home);
-    let _ = app.update(Message::Fullscreen);
-    let _ = app.update(Message::Screen(Action::ToggleQueue));
-    assert!(!app.model.as_ref().unwrap().fullscreen.queue_open);
+    assert_blocked(&mut app);
 
     let resize = |size| Message::Window(chrome::Action::Resized(size));
     let _ = app.update(resize(crate::platform::desktop::MINI_SIZE));
     assert!(app.window.mini_layout);
-    let _ = app.update(Message::Screen(Action::ToggleQueue));
+    let _ = app.update(Message::Equalizer(equalizer::Action::Toggle));
+    assert_blocked(&mut app);
+    assert!(app.model.as_ref().unwrap().equalizer_focus.is_some());
+    let _ = app.update(Message::Escape);
     let _ = app.update(Message::Player(Player::SelectQueued(1)));
     let _ = app.update(resize(crate::platform::desktop::DEFAULT_SIZE));
-    let _ = app.update(Message::Screen(Action::ToggleQueue));
+    assert_blocked(&mut app);
     let model = app.model.as_ref().unwrap();
-    assert!(model.fullscreen.open());
-    assert!(!model.fullscreen.queue_open);
     assert_eq!(
         model.fullscreen.visible_tracks(&model.player.queue).len(),
         0
@@ -162,7 +168,11 @@ async fn mini_player_rejects_the_queue_during_resize_and_after_track_changes() {
     assert_eq!(model.player.queue.index, 1);
     let _ = app.update(Message::Escape);
     assert!(app.window.mini);
+    let _ = app.update(resize(crate::platform::desktop::MINI_SIZE));
     let _ = app.update(Message::Mini);
+    assert_blocked(&mut app);
+    let _ = app.update(resize(crate::platform::desktop::DEFAULT_SIZE));
+    assert!(!app.window.in_mini_mode());
     let _ = app.update(Message::Fullscreen);
     let _ = app.update(Message::Screen(Action::ToggleQueue));
     assert!(app.model.as_ref().unwrap().fullscreen.queue_open);

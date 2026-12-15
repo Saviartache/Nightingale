@@ -16,7 +16,7 @@ const MAX_COVER: f32 = 720.0;
 const TITLE_SIZE: f32 = 22.0;
 const ARTIST_SIZE: f32 = 16.0;
 
-pub(super) fn view(model: &Model, corner: f32, mini: bool) -> View<'_> {
+pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
     let Some(track) = model.player.queue.current() else {
         return container(heading("Нет трека")).center(Fill).into();
     };
@@ -45,7 +45,7 @@ pub(super) fn view(model: &Model, corner: f32, mini: bool) -> View<'_> {
                 .notice
                 .as_ref()
                 .map(|(failed, message)| notice(*failed, message)),
-            footer(model, track, mini),
+            footer(model, track),
         ]
         .spacing(spacing)
         .width(Fill)
@@ -192,19 +192,17 @@ fn labels<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     .into()
 }
 
-fn footer<'a>(model: &'a Model, track: &'a Track, mini: bool) -> View<'a> {
+fn footer<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     let left = if model.fullscreen.queue_open {
         labels(model, track)
     } else {
         Space::new().width(Fill).height(labels_height()).into()
     };
-    let toggle = (!mini).then(|| {
-        control(
-            icons::PLAYLIST_PLAY,
-            Msg::Screen(Action::ToggleQueue),
-            model.fullscreen.queue_open,
-        )
-    });
+    let toggle = control(
+        icons::PLAYLIST_PLAY,
+        Msg::Screen(Action::ToggleQueue),
+        model.fullscreen.queue_open,
+    );
     let right = row![player::volume(model), toggle]
         .align_y(Center)
         .spacing(gap::MD);

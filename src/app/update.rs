@@ -55,7 +55,7 @@ impl App {
             && self
                 .model
                 .as_ref()
-                .is_some_and(|model| !model.fullscreen.open() && !model.saving.closing)
+                .is_some_and(|model| !model.saving.closing)
     }
 
     fn dispatch(&mut self, message: Message) -> Task<Message> {
@@ -124,7 +124,9 @@ impl App {
                 }
                 self.window.toggle_mini()
             }
-            Message::Screen(_) | Message::Navigate(Page::Queue) if self.window.in_mini_mode() => {
+            Message::Fullscreen | Message::Screen(_) | Message::Navigate(Page::Queue)
+                if self.window.in_mini_mode() =>
+            {
                 Task::none()
             }
             Message::NextTheme => self.appearance.next(),

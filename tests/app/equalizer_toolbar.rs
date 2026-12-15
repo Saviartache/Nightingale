@@ -1,20 +1,21 @@
-use super::{CONTROL, Equalizer, MINI_SIZE, WIDTH, gap, toolbar};
+use super::{CONTROL, Equalizer, WIDTH, gap, toolbar};
+use crate::platform::desktop::MINI_SIZE;
 use iced::advanced::{
     Layout, Renderer as _, graphics, layout::Limits, renderer::Headless, widget::Tree,
 };
 use iced::{Color, Size, Theme, mouse::Cursor};
 
 #[tokio::test]
-async fn toolbar_controls_share_a_vertical_center_in_both_players() {
+async fn toolbar_controls_share_a_vertical_center_at_normal_and_narrow_widths() {
     let mut renderer = super::super::buttons::renderer().await;
     graphics::text::font_system()
         .write()
         .unwrap()
         .load_font(uikit::font::NERD_FONT_BYTES.into());
 
-    for (mini, width) in [(false, WIDTH), (true, MINI_SIZE.width)] {
+    for width in [WIDTH, MINI_SIZE.width] {
         let size = Size::new(width - 2.0 * gap::MD, CONTROL);
-        let mut view = toolbar(Equalizer::default(), mini);
+        let mut view = toolbar(Equalizer::default());
         let mut tree = Tree::new(view.as_widget());
         let widget = view.as_widget_mut();
         let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, size));

@@ -79,7 +79,7 @@ async fn compact_cover_and_controls_have_matching_outer_margins() {
     for area in [Size::new(470.0, 144.0), COMPACT, Size::new(700.0, 154.0)] {
         let AlbumLayout {
             cover, duration, ..
-        } = measure(&renderer, fullscreen::view(&model, 0.0, true), area);
+        } = measure(&renderer, fullscreen::view(&model, 0.0), area);
         let right = area.width - (duration.x + duration.width);
         assert!(
             (cover.x - right).abs() < 0.01,
@@ -90,7 +90,7 @@ async fn compact_cover_and_controls_have_matching_outer_margins() {
 }
 
 fn render_compact(renderer: &mut Renderer, model: &Model, scale: u32) -> image::RgbaImage {
-    let mut view = fullscreen::view(model, uikit::tokens::radius::SURFACE, true);
+    let mut view = fullscreen::view(model, uikit::tokens::radius::SURFACE);
     let mut tree = Tree::new(view.as_widget());
     let widget = view.as_widget_mut();
     let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, COMPACT));
