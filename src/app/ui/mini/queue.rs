@@ -6,8 +6,12 @@ use uikit::widgets::DropZone;
 pub(super) fn view(model: &Model) -> View<'_> {
     let queue = &model.player.queue;
     let len = model.mini.len(queue);
+    let error = match &model.notice {
+        Some((true, reason)) => Some(error_row(reason)),
+        _ => None,
+    };
     let content = if queue.tracks.is_empty() {
-        empty(model.importing > 0)
+        empty(model.importing > 0, error.is_some())
     } else if len == 0 {
         container(muted("Ничего не найдено")).center(Fill).into()
     } else {
@@ -18,12 +22,41 @@ pub(super) fn view(model: &Model) -> View<'_> {
         toolbar(model),
         divider(),
         content,
+        error,
         divider(),
         footer(model)
     ]
     .height(Fill)
     .width(Fill)
     .into()
+}
+
+fn error_row(reason: &str) -> View<'_> {
+    let message = text(reason)
+        .size(size::BODY)
+        .wrapping(text::Wrapping::WordOrGlyph);
+    let message = container(message).padding(iced::padding::right(scrollbar::SAFE_PADDING));
+    let detail = scrollable(message)
+        .width(Fill)
+        .direction(scrollbar::vertical())
+        .style(scrollbar::style());
+    let content = row![
+        icons::mark(glyph::WARNING, icons::COMPACT)
+            .width(CONTROL)
+            .style(text::danger),
+        detail,
+        button(glyph::CLOSE, Msg::Dismiss, false),
+    ]
+    .align_y(Center)
+    .spacing(gap::SM)
+    .padding([0.0, gap::SM])
+    .height(ROW);
+    container(content)
+        .style(|theme: &iced::Theme| {
+            let tint = uikit::color::with_alpha(theme.palette().danger, surface::L3);
+            container::Style::default().background(tint)
+        })
+        .into()
 }
 
 fn add(model: &Model) -> View<'static> {
@@ -80,7 +113,7 @@ fn toolbar(model: &Model) -> View<'_> {
     .into()
 }
 
-fn empty(busy: bool) -> View<'static> {
+fn empty(busy: bool, compact: bool) -> View<'static> {
     let (symbol, caption) = if busy {
         (glyph::SPINNER, "Импортируем музыку…")
     } else {
@@ -96,7 +129,11 @@ fn empty(busy: bool) -> View<'static> {
     } else {
         zone.on_press(Msg::Library(Library::Pick))
     };
-    container(zone).padding(gap::LG).center(Fill).into()
+    let padding = if compact { gap::XS } else { gap::LG };
+    container(zone)
+        .padding([padding, gap::LG])
+        .center(Fill)
+        .into()
 }
 
 fn tracks(model: &Model, len: usize) -> View<'_> {

@@ -23,16 +23,12 @@ pub(super) fn view(model: &Model, alt_pressed: bool) -> View<'_> {
         lights::view(minimize)
     ]
     .clip(true);
-    let metadata = if let Some((true, reason)) = &model.notice {
-        row![container(notice(true, reason)).width(Fill)]
-    } else {
-        row![labels(model, track, false), clock(model, track)]
-    }
-    .height(COVER)
-    .width(Fill)
-    .spacing(gap::XS)
-    .align_y(Center)
-    .padding(iced::padding::right(gap::SM));
+    let metadata = row![labels(model, track, false), clock(model, track)]
+        .height(COVER)
+        .width(Fill)
+        .spacing(gap::XS)
+        .align_y(Center)
+        .padding(iced::padding::right(gap::SM));
     let metadata = row![art, draggable(metadata.into(), COVER)].spacing(gap::SM);
     let duration = player.duration;
     let position = player.position.min(duration) as f32 / duration.max(1) as f32;

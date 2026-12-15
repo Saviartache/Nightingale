@@ -92,6 +92,64 @@ async fn focused_band_has_inset_rail_and_keeps_its_label_outside() {
 }
 
 #[tokio::test]
+async fn errors_stay_in_one_queue_row_above_the_footer_without_hiding_track_details() {
+    let renderer = renderer().await;
+    for size in [MINI_SIZE, MINI_MIN_SIZE] {
+        let (_temp, mut model) = model();
+        model.player.queue.tracks = vec![remote_track(); 20];
+        model.player.duration = 123_000;
+        let (mut window, area) = opened(size);
+        let bounds =
+            |model: &Model, label: &str| measure(&renderer, view(model, &window), area, label).0;
+        let clock = bounds(&model, "2:03");
+        let trash = glyph::TRASH.to_string();
+        let footer = bounds(&model, &trash);
+        let caption = bounds(&model, "Очередь");
+        let reason = "Соединение прервано";
+        model.notice = Some((true, reason.into()));
+        let error = bounds(&model, reason);
+        assert!(error.y > caption.y && error.y + error.height <= footer.y);
+        assert_eq!(error.height, caption.height);
+        assert_eq!(bounds(&model, "2:03"), clock);
+
+        model.notice = Some((true, reason.repeat(20)));
+        let symbol = glyph::CLOSE.to_string();
+        let (close, boxes) = measure(&renderer, view(&model, &window), area, &symbol);
+        let row = boxes
+            .iter()
+            .find(|r| r.width == area.width && r.height == ROW && r.contains(close.center()))
+            .expect("error row");
+        assert!(error.is_within(row) && row.y + row.height <= footer.y);
+        assert_eq!(bounds(&model, &trash), footer);
+        let target = Target("dismiss", Some(close.center()));
+        let (_, dismiss) = press(&renderer, &model, &window, area, target);
+        assert!(matches!(dismiss, Msg::Dismiss));
+        let _ = model.mini_update(&mut window, dismiss);
+        assert!(model.notice.is_none());
+    }
+}
+
+#[tokio::test]
+async fn empty_queue_keeps_the_file_picker_visible_above_an_error() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let (window, area) = opened(MINI_MIN_SIZE);
+    let caption = "Перетащите файлы сюда";
+    let bounds =
+        |model: &Model, label: &str| measure(&renderer, view(model, &window), area, label).0;
+    let original = bounds(&model, caption);
+    model.notice = Some((false, "Готово".into()));
+    assert_eq!(bounds(&model, caption), original);
+    let reason = "Не удалось открыть файл";
+    model.notice = Some((true, reason.into()));
+    let picker = bounds(&model, caption);
+    assert_eq!(picker.height, original.height);
+    assert!(picker.y + picker.height <= bounds(&model, reason).y);
+    let (_, pick) = press(&renderer, &model, &window, area, Target(caption, None));
+    assert!(matches!(pick, Msg::Library(Library::Pick)));
+}
+
+#[tokio::test]
 async fn queue_time_has_padding_and_the_gap_before_remove_is_inert() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
