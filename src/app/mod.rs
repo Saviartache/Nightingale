@@ -66,7 +66,7 @@ struct Catalog {
     show_loading: bool,
     tracks: Vec<Track>,
     playlists: Vec<(i64, String)>,
-    remote_offset: Option<usize>,
+    remote_page: Option<RemotePage>,
     query: String,
     generation: u64,
     request: Option<iced::task::Handle>,

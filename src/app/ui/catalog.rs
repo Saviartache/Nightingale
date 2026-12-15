@@ -1,17 +1,21 @@
+mod loading;
 mod tracks;
 
 use super::*;
 use iced::widget::column;
+
+const COVER: f32 = 40.0;
+const DURATION_WIDTH: f32 = 48.0;
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let mut body = column![header(model)].spacing(gap::MD);
     let catalog = &model.catalog;
     if catalog.page == Page::Library && !catalog.playlists.is_empty() {
         body = body.push(playlists(model));
-    } else if !model.rows().is_empty() || catalog.more {
+    } else if !model.rows().is_empty() || catalog.more || catalog.remote_page.is_some() {
         body = body.push(tracks::list(model));
     } else if catalog.show_loading {
-        body = body.push(muted("Загружаем музыку…"));
+        body = body.push(loading::rows(6));
     } else {
         body = body.push(empty(model));
     }
@@ -56,6 +60,13 @@ fn header(model: &Model) -> View<'_> {
         Page::Service(_) | Page::PublicPlaylist(..) | Page::Search(_)
     ) {
         header = header.push(tool(glyph::REFRESH, Msg::Navigate(page.clone())));
+    }
+    if model.catalog.more && model.catalog.remote_page.is_some() {
+        header = header.push(
+            Button::neutral("Ещё из медиатеки")
+                .hug()
+                .on_press_maybe(model.catalog.request.is_none().then_some(Msg::More)),
+        );
     }
     if page == &Page::Queue && !model.rows().is_empty() {
         let queue = &model.player.queue;

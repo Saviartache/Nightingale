@@ -104,6 +104,15 @@ impl Test {
             Step::App(message) if self.youtube.is_some() => {
                 self.probe_youtube(message).map(Step::App)
             }
+            Step::App(message @ Message::MoreRemote(..)) => {
+                assert_eq!(self.stage, 37, "unexpected page request");
+                let model = self.app.model.as_mut().unwrap();
+                assert!(model.catalog.request.is_none());
+                // Hold the response until the loading rows have been captured.
+                let _ = model.update(message);
+                assert!(model.catalog.show_loading);
+                settle()
+            }
             Step::App(message) => {
                 let ready = matches!(message, Message::Loaded(_, Ok(_)));
                 let task = self.app.update(message).map(Step::App);
@@ -138,14 +147,7 @@ impl Test {
 
     fn fixtures(&mut self) {
         let model = self.app.model.as_mut().unwrap();
-        for i in 0..250 {
-            let url = format!("https://example.org/song-{i}.flac");
-            let mut track = Download::direct(&url).unwrap().track;
-            track.title = format!("Запись №{}", i + 1);
-            track.artist = "Тестовый исполнитель".into();
-            track.duration_ms = 185_000;
-            model.catalog.tracks.push(track);
-        }
+        model.catalog.tracks = (0..250).map(recording).collect();
         assert!(model.range().len() < 40);
         model.catalog.tracks[0].title =
             "Очень длинное название трека для проверки ширины панели и кнопок управления (Live)"
@@ -341,9 +343,33 @@ impl Test {
             30 | 34 => Message::Mini,
             33 => Message::Escape,
             35 => {
-                let model = self.app.model.as_ref().unwrap();
+                let model = self.app.model.as_mut().unwrap();
                 assert_eq!(model.config.equalizer.output().gains[4], -6);
                 assert!(matches!(model.catalog.page, Page::Queue));
+                model.catalog.query = "Запись".into();
+                model.catalog.page = Page::Search(model.catalog.query.clone());
+                model.catalog.first = 0;
+                let first = (0..10).map(recording).collect();
+                Message::Remote(model.catalog.generation, 0, Ok(first))
+            }
+            36 => {
+                use iced::widget::operation::{AbsoluteOffset, scroll_to};
+                self.stage += 1;
+                let offset = AbsoluteOffset { x: 0.0, y: 360.0 };
+                return scroll_to("songs", offset);
+            }
+            37 => {
+                let model = self.app.model.as_ref().unwrap();
+                assert_eq!(model.rows().len(), 10);
+                assert!(model.catalog.first > 0);
+                let next = (10..20).map(recording).collect();
+                Message::Remote(model.catalog.generation, 10, Ok(next))
+            }
+            38 => {
+                let model = self.app.model.as_ref().unwrap();
+                assert_eq!(model.rows().len(), 20);
+                assert!(!model.catalog.show_loading);
+                assert_eq!(model.rows()[10].title, "Запись №11");
                 // Rapid switches followed by close must persist the last selection.
                 return Task::batch([
                     self.app.update(Message::NextTheme),
@@ -394,6 +420,15 @@ impl Test {
         }
         Task::batch([task, settle()])
     }
+}
+
+fn recording(index: usize) -> Track {
+    let url = format!("https://example.org/song-{index}.flac");
+    let mut track = Download::direct(&url).unwrap().track;
+    track.title = format!("Запись №{}", index + 1);
+    track.artist = "Тестовый исполнитель".into();
+    track.duration_ms = 185_000;
+    track
 }
 
 fn settle() -> Task<Step> {

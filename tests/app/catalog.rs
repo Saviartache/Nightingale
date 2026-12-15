@@ -1,3 +1,5 @@
+#[path = "catalog/pagination.rs"]
+mod pagination;
 #[path = "catalog/queue.rs"]
 mod queue;
 

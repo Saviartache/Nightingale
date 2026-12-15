@@ -24,6 +24,12 @@ pub enum Page {
     PublicPlaylist(&'static str, String),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemotePage {
+    Next(usize),
+    Retry(usize),
+}
+
 #[derive(Clone)]
 pub enum Dialog {
     Playlist,
@@ -112,7 +118,7 @@ pub enum Message {
     ThemeSaved(uikit::ThemeType, bool),
     Navigate(Page),
     More,
-    MoreRemote,
+    MoreRemote(u64, RemotePage),
     Find,
     Scroll(usize, usize),
     Loaded(u64, Result<Results, String>),

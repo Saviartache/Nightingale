@@ -168,11 +168,7 @@ impl Model {
             M::More if self.catalog.more && self.catalog.request.is_none() => {
                 return self.load(true);
             }
-            M::MoreRemote if self.catalog.request.is_none() => {
-                if let Some(offset) = self.catalog.remote_offset {
-                    return self.search_remote(offset);
-                }
-            }
+            M::MoreRemote(ticket, page) => return self.more_remote(ticket, page),
             M::Scroll(first, visible) => {
                 let visible = visible.clamp(1, 96);
                 if (first, visible) != (self.catalog.first, self.catalog.visible) {

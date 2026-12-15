@@ -100,7 +100,7 @@ impl Model {
             self.catalog.tracks.append(&mut data.tracks);
         } else {
             self.catalog.tracks = data.tracks;
-            self.catalog.remote_offset = None;
+            self.catalog.remote_page = None;
         }
         self.catalog.playlists = data.playlists;
         self.catalog.local_count = data.local_count;
@@ -111,7 +111,24 @@ impl Model {
         Task::batch([scroll, self.load_art()])
     }
 
-    pub(super) fn search_remote(&mut self, offset: usize) -> Task<Message> {
+    pub(super) fn more_remote(&mut self, ticket: u64, page: RemotePage) -> Task<Message> {
+        if self.catalog.request.is_some()
+            || ticket != self.catalog.generation
+            || Some(page) != self.catalog.remote_page
+        {
+            return Task::none();
+        }
+        let offset = match page {
+            RemotePage::Next(offset) => offset,
+            RemotePage::Retry(offset) => {
+                self.notice = None;
+                offset
+            }
+        };
+        self.search_remote(offset)
+    }
+
+    fn search_remote(&mut self, offset: usize) -> Task<Message> {
         let Page::Search(query) = &self.catalog.page else {
             return Task::none();
         };
@@ -152,12 +169,12 @@ impl Model {
         match result {
             Ok(found) => {
                 let next = offset + query::REMOTE_SIZE;
-                self.catalog.remote_offset =
-                    (found.len() >= query::REMOTE_SIZE && next < 200).then_some(next);
+                self.catalog.remote_page = (found.len() >= query::REMOTE_SIZE && next < 200)
+                    .then_some(RemotePage::Next(next));
                 self.merge_tracks(found);
             }
             Err(error) => {
-                self.catalog.remote_offset = Some(offset);
+                self.catalog.remote_page = Some(RemotePage::Retry(offset));
                 self.notify(Err(error));
             }
         }

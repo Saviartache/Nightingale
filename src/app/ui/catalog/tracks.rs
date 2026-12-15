@@ -1,6 +1,9 @@
 use super::*;
+use crate::app::RemotePage;
 use crate::platform::MediaKey;
-use iced::widget::{column, tooltip};
+use iced::widget::{column, sensor, tooltip};
+
+const LOADING_ROWS: usize = 3;
 
 pub(super) fn list(model: &Model) -> View<'_> {
     let rows = model.rows();
@@ -13,23 +16,33 @@ pub(super) fn list(model: &Model) -> View<'_> {
     list = list.push(Space::new().height((rows.len() - range.end) as f32 * TRACK_ROW));
     let catalog = &model.catalog;
     if catalog.show_loading {
-        list = list.push(muted("Загружаем музыку…"));
-    } else if catalog.more || catalog.remote_offset.is_some() {
-        let local = catalog
-            .more
-            .then(|| Button::neutral("Показать ещё").hug().on_press(Msg::More));
-        let online = catalog.remote_offset.map(|_| {
-            Button::secondary("Ещё из сервисов")
-                .hug()
-                .on_press(Msg::MoreRemote)
-        });
-        list = list.push(row![local, online].spacing(gap::MD));
+        list = list.push(loading::rows(LOADING_ROWS));
+    } else if catalog.request.is_none() {
+        if let Some(page) = catalog.remote_page {
+            list = list.push(remote_footer(catalog.generation, page));
+        } else if catalog.more {
+            list = list.push(Button::neutral("Показать ещё").hug().on_press(Msg::More));
+        }
     }
     scrollable(list.padding(scrollbar::safe(0)))
         .style(scrollbar::style())
         .id("songs")
         .height(Fill)
         .into()
+}
+
+fn remote_footer(ticket: u64, page: RemotePage) -> View<'static> {
+    match page {
+        RemotePage::Next(_) => sensor(loading::rows(LOADING_ROWS))
+            .key((ticket, page))
+            .anticipate(TRACK_ROW)
+            .on_show(move |_| Msg::MoreRemote(ticket, page))
+            .into(),
+        RemotePage::Retry(_) => Button::secondary("Повторить")
+            .hug()
+            .on_press(Msg::MoreRemote(ticket, page))
+            .into(),
+    }
 }
 
 fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
@@ -60,12 +73,12 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         Button::icon(symbol)
             .variant(selected(current))
             .on_press(Msg::Player(play)),
-        cover(model, Some(track), 40.0),
+        cover(model, Some(track), COVER),
         title(model, track, index, current),
         text(duration)
             .font(font::MONO)
             .size(size::LEAD)
-            .width(48)
+            .width(DURATION_WIDTH)
             .align_x(Center),
         Button::icon(icons::STAR)
             .variant(selected(track.favorite))
