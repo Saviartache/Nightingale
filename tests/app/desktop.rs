@@ -408,10 +408,15 @@ impl Test {
                 assert_eq!(model.config.equalizer.output().gains[4], -6);
                 assert!(matches!(model.catalog.page, Page::Queue));
                 model.catalog.query = "Запись".into();
-                model.catalog.page = Page::Search(model.catalog.query.clone());
+                model.catalog.page = Page::Search(model.catalog.query.as_str().into());
                 model.catalog.first = 0;
                 let first = (0..10).map(recording).collect();
-                Message::Remote(model.catalog.generation, 0, Ok(first))
+                Message::Remote(
+                    model.catalog.generation,
+                    0,
+                    "direct",
+                    Ok(catalog::Matches::Tracks(first)),
+                )
             }
             36 => {
                 use iced::widget::operation::{AbsoluteOffset, scroll_to};
@@ -424,7 +429,12 @@ impl Test {
                 assert_eq!(model.rows().len(), 10);
                 assert!(model.catalog.first > 0);
                 let next = (10..20).map(recording).collect();
-                Message::Remote(model.catalog.generation, 10, Ok(next))
+                Message::Remote(
+                    model.catalog.generation,
+                    10,
+                    "direct",
+                    Ok(catalog::Matches::Tracks(next)),
+                )
             }
             38 => {
                 let model = self.app.model.as_ref().unwrap();

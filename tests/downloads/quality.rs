@@ -81,6 +81,29 @@ async fn temporary_single_preserves_selected_variant_and_discards_url() {
     assert!(!serde_json::to_string(&batch).unwrap().contains("https://"));
 }
 
+#[cfg(feature = "hitmo")]
+#[tokio::test]
+async fn hitmo_album_preserves_catalog_artwork_and_queues_only_stable_ids() {
+    let mut providers = ProviderRegistry::default();
+    providers
+        .register(crate::plugins::providers::HitmoProvider::new(
+            reqwest::Client::new(),
+        ))
+        .unwrap();
+    let tracks = [52, 18].map(|id| {
+        let link = format!("https://music.hitmo.net/track/{id}");
+        let mut track = providers.track_link(&link).unwrap();
+        track.artwork = Some("https://s1.hitmo.net/cover.jpg".into());
+        assert_eq!(providers.bookmark(&track).artwork, track.artwork);
+        track
+    });
+    let selection = Selection::resolve(providers, tracks.into()).await.unwrap();
+    let batch = selection.batch(None).unwrap();
+    assert_eq!(batch[0].track.id, "hitmo:52");
+    assert_eq!(batch[1].track.id, "hitmo:18");
+    assert!(!serde_json::to_string(&batch).unwrap().contains("https://"));
+}
+
 fn source(format: &str, quality: &str) -> Download {
     let url = format!("https://example.org/song-{quality}.{format}");
     let track = Track {

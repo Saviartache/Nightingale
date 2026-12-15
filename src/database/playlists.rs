@@ -1,6 +1,6 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Transaction, params};
 
-use super::{Database, DbResult, catalog::store_unknown, query::select};
+use super::{Database, DbResult, catalog::store_playlist_tracks, query::select};
 use crate::core::Track;
 
 pub(super) fn create(db: &Connection, name: &str) -> DbResult<i64> {
@@ -19,22 +19,35 @@ pub(super) fn create(db: &Connection, name: &str) -> DbResult<i64> {
         .insert([name])?)
 }
 
-fn append(db: &Connection, playlist: i64, id: &str) -> DbResult<bool> {
-    if db
+fn append<'a>(
+    tx: &Transaction<'_>,
+    playlist: i64,
+    ids: impl IntoIterator<Item = &'a str>,
+) -> DbResult<usize> {
+    if tx
         .prepare_cached("SELECT 1 FROM smart_playlists WHERE playlist_id=?")?
         .exists([playlist])?
     {
         return Err("Состав смарт-плейлиста определяется его условиями".into());
     }
-    let written = db
+    let mut last: i64 = tx
         .prepare_cached(
-            "INSERT INTO playlist_tracks(playlist_id, track_id, position)
-             SELECT ?1, ?2, coalesce(max(position)+1, 0)
-             FROM playlist_tracks WHERE playlist_id=?1
-             ON CONFLICT(playlist_id, track_id) DO NOTHING",
+            "SELECT coalesce(max(position), -1) FROM playlist_tracks WHERE playlist_id=?",
         )?
-        .execute(params![playlist, id])?;
-    Ok(written != 0)
+        .query_row([playlist], |row| row.get(0))?;
+    let mut insert = tx.prepare_cached(
+        "INSERT INTO playlist_tracks(playlist_id, track_id, position)
+         VALUES (?1, ?2, ?3) ON CONFLICT(playlist_id, track_id) DO NOTHING",
+    )?;
+    let mut added = 0;
+    for id in ids {
+        let next = last.checked_add(1).ok_or("Плейлист переполнен")?;
+        if insert.execute(params![playlist, id, next])? > 0 {
+            last = next;
+            added += 1;
+        }
+    }
+    Ok(added)
 }
 
 impl Database {
@@ -59,16 +72,8 @@ impl Database {
         self.run(move |db, storage| {
             let tx = db.transaction()?;
             let id = create(&tx, &name)?;
-            store_unknown(&tx, storage, &tracks)?;
-            {
-                let mut insert = tx.prepare_cached(
-                    "INSERT INTO playlist_tracks(playlist_id, track_id, position)
-                     VALUES (?1, ?2, ?3) ON CONFLICT(playlist_id, track_id) DO NOTHING",
-                )?;
-                for (index, track) in tracks.iter().enumerate() {
-                    insert.execute(params![id, track.id, i64::try_from(index)?])?;
-                }
-            }
+            store_playlist_tracks(&tx, storage, &tracks)?;
+            append(&tx, id, tracks.iter().map(|t| t.id.as_str()))?;
             tx.commit()?;
             Ok(id)
         })
@@ -90,15 +95,27 @@ impl Database {
     }
 
     pub async fn add_to_playlist(&self, playlist: i64, id: String) -> Result<(), String> {
-        self.run(move |db, _| append(db, playlist, &id).map(|_| ()))
-            .await
+        self.run(move |db, _| {
+            let tx = db.transaction()?;
+            append(&tx, playlist, [id.as_str()])?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await
     }
 
     pub async fn add_track(&self, playlist: i64, track: Track) -> Result<bool, String> {
+        Ok(self.add_tracks(playlist, vec![track]).await? != 0)
+    }
+
+    pub async fn add_tracks(&self, playlist: i64, tracks: Vec<Track>) -> Result<usize, String> {
+        if tracks.is_empty() {
+            return Err("Нет треков для добавления".into());
+        }
         self.run(move |db, storage| {
             let tx = db.transaction()?;
-            store_unknown(&tx, storage, std::slice::from_ref(&track))?;
-            let added = append(&tx, playlist, &track.id)?;
+            store_playlist_tracks(&tx, storage, &tracks)?;
+            let added = append(&tx, playlist, tracks.iter().map(|t| t.id.as_str()))?;
             tx.commit()?;
             Ok(added)
         })

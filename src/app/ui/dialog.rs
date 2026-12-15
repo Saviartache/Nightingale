@@ -15,7 +15,10 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
         Dialog::SmartPlaylist => playlist(model, "Новый смарт-плейлист", Library::CreateSmart),
         Dialog::Artists => super::catalog::artists(model),
         Dialog::CopyPlaylist => playlist(model, "Сохранить плейлист", Library::CopyPlaylist),
-        Dialog::Add(_) => form(model, playlists(model)).title("Добавить в плейлист"),
+        Dialog::Add(_) | Dialog::AddAlbum => {
+            form(model, playlists(model)).title("Добавить в плейлист")
+        }
+        Dialog::BaseUrl(id, value) => base_url(model, id, value),
         Dialog::Link => link(model),
         Dialog::Quality(options, choice) => quality(model, options, *choice),
         Dialog::Details(track) => details(model, track),
@@ -112,23 +115,50 @@ fn form<'a>(model: &'a Model, content: impl Into<View<'a>>) -> Modal<'a, Msg> {
     Modal::new(body)
 }
 
+fn base_url<'a>(model: &'a Model, id: &str, value: &'a str) -> Modal<'a, Msg> {
+    let provider = model.providers.registered_remote().find(|p| p.id() == id);
+    let name = provider.map_or("Сервис", |p| p.name());
+    let default = provider
+        .and_then(|p| p.default_base_url())
+        .unwrap_or_default();
+    let apply = Msg::Preference(crate::app::preferences::Action::ApplyBaseUrl);
+    let address = TextInput::new("https://", value)
+        .id("provider-url")
+        .width(Fill)
+        .on_input(|s| Msg::Input(Field::BaseUrl, s))
+        .on_submit(apply.clone());
+    let reset = Button::secondary("По умолчанию")
+        .hug()
+        .on_press(Msg::Input(Field::BaseUrl, default.into()));
+    let save = icons::button(glyph::SAVE).on_press(apply.clone());
+    let content = column![
+        muted("Укажите доверенный HTTPS-адрес сервиса без пути и параметров."),
+        row![address, reset, save].spacing(gap::SM),
+    ]
+    .spacing(gap::SM);
+    form(model, content)
+        .title(format!("Базовый адрес · {name}"))
+        .on_enter(apply)
+}
+
 fn link(model: &Model) -> Modal<'_, Msg> {
     let add = Msg::Library(Library::Link(false));
-    let playlist = model.providers.playlist_link(model.link.trim()).is_some();
+    let page = Page::from_link(&model.providers, model.link.trim());
     let input = row![
         TextInput::new("https://", &model.link)
             .id("track-link")
             .on_input(|s| Msg::Input(Field::Link, s))
             .on_submit(add.clone())
             .width(Fill),
-        (!playlist)
+        page.is_none()
             .then(|| icons::button(glyph::DOWNLOAD).on_press(Msg::Library(Library::Link(true)))),
     ]
     .spacing(gap::SM);
-    let title = if playlist {
-        "Открыть плейлист"
-    } else {
-        "Добавить в плейлист по ссылке"
+    let title = match page {
+        Some(page) if page.is_album() => "Открыть альбом",
+        Some(Page::Browse(..)) => "Открыть исполнителя",
+        Some(_) => "Открыть плейлист",
+        None => "Добавить в плейлист по ссылке",
     };
     form(model, input).title(title).on_enter(add)
 }
@@ -176,7 +206,13 @@ fn details<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
     ]
     .spacing(gap::SM)
     .align_y(Center);
-    let panel = column![header, track_actions(model, track), editor(track)].spacing(gap::SM);
+    let panel = column![
+        header,
+        track_actions(model, track),
+        catalog::related(model, track),
+        editor(track)
+    ]
+    .spacing(gap::SM);
     form(model, List::Dialog(360.0).view(panel))
         .title("О треке")
         .max_width(690.0)
@@ -193,7 +229,10 @@ fn track_actions(model: &Model, track: &Track) -> View<'static> {
     }
     if !track.album.is_empty() {
         actions = actions.push(
-            icons::button(icons::ALBUM).on_press(Msg::Navigate(Page::Album(track.album.clone()))),
+            icons::button(icons::ALBUM).on_press(Msg::Navigate(Page::Album(
+                track.album.clone(),
+                track.artist.clone(),
+            ))),
         );
     }
     actions = actions.push(Space::new().width(Fill)).push(

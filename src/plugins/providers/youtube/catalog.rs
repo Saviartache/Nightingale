@@ -12,7 +12,7 @@ pub(super) async fn recommendations(client: &Client) -> Result<Vec<Track>, Strin
     Ok(page.tracks)
 }
 
-fn text(field: &Value) -> Option<String> {
+pub(super) fn text(field: &Value) -> Option<String> {
     let value = match field["simpleText"].as_str().or_else(|| field.as_str()) {
         Some(value) => value.to_owned(),
         None => field["runs"]
@@ -24,7 +24,7 @@ fn text(field: &Value) -> Option<String> {
     (!value.trim().is_empty() && value.len() <= 4096).then_some(value)
 }
 
-fn duration(label: &str) -> Option<u64> {
+pub(super) fn duration(label: &str) -> Option<u64> {
     let mut fields = label.split(':');
     let mut seconds = fields.next()?.parse::<u64>().ok()?;
     let mut count = 1;

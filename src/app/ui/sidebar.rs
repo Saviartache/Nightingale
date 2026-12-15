@@ -127,6 +127,10 @@ fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> Vie
         || matches!(
             (&page, &model.catalog.page),
             (Page::Service(service), Page::PublicPlaylist(provider, _)) if service == provider
+        )
+        || matches!(
+            (&page, &model.catalog.page),
+            (Page::Service(service), Page::Browse(provider, _)) if service == provider
         );
     let count = match page {
         Page::Queue => model.player.queue.tracks.len(),

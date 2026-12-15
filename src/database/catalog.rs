@@ -1,4 +1,4 @@
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::{Database, DbResult};
 use crate::core::Track;
@@ -88,6 +88,52 @@ pub(super) fn store_unknown(
             store(tx, storage, track)?;
         }
     }
+    Ok(())
+}
+
+pub(super) fn store_playlist_tracks(
+    tx: &Transaction<'_>,
+    storage: &Storage,
+    tracks: &[Track],
+) -> DbResult<()> {
+    let mut known = tx.prepare_cached(
+        "SELECT s.provider=?2 AND s.source_id=?3,
+                CASE WHEN t.edited=0 AND a.title='' THEN a.artist_id END
+         FROM tracks t JOIN albums a ON a.id=t.album_id
+         JOIN track_sources s ON s.track_id=t.id AND s.preferred=1 WHERE t.id=?1",
+    )?;
+    for track in tracks {
+        let fields = [&track.id, &track.provider, &track.source_id];
+        let saved = known
+            .query_row(fields, |row| {
+                Ok((row.get::<_, bool>(0)?, row.get::<_, Option<i64>>(1)?))
+            })
+            .optional()?;
+        match saved {
+            None => store(tx, storage, track)?,
+            Some((false, _)) => return Err("Источник трека не совпадает с сохранённым".into()),
+            Some((true, Some(artist))) => fill_album(tx, artist, track)?,
+            Some((true, None)) => {}
+        }
+    }
+    Ok(())
+}
+
+fn fill_album(tx: &Transaction<'_>, artist: i64, track: &Track) -> DbResult<()> {
+    let album = track.album.trim();
+    if album.is_empty() {
+        return Ok(());
+    }
+    validate(track)?;
+    tx.prepare_cached(
+        "INSERT INTO albums(artist_id, title) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
+    )?
+    .execute(params![artist, album])?;
+    tx.prepare_cached(
+        "UPDATE tracks SET album_id=(SELECT id FROM albums WHERE artist_id=?2 AND title=?3)
+         WHERE id=?1",
+    )?
+    .execute(params![track.id, artist, album])?;
     Ok(())
 }
 

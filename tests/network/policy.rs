@@ -23,9 +23,24 @@ fn rejects_private_and_mapped_addresses() {
 fn tunnel_addresses_are_restricted_to_media_services() {
     let address = "198.18.0.19".parse().unwrap();
     assert!(!routable(address));
-    for host in ["www.youtube.com", "i.ytimg.com", "rr1.googlevideo.com"] {
+    for host in [
+        "www.youtube.com",
+        "music.youtube.com",
+        "i.ytimg.com",
+        "rr1.googlevideo.com",
+    ] {
         assert_eq!(tunnel_address(host, address), cfg!(feature = "youtube"));
         assert!(!tunnel_address(&format!("{host}.invalid"), address));
+    }
+    for host in [
+        "music.hitmo.net",
+        "s1.hitmo.net",
+        "p1.hitmo.net",
+        "d1.hitmo.net",
+    ] {
+        assert_eq!(tunnel_address(host, address), cfg!(feature = "hitmo"));
+        assert!(!tunnel_address(&format!("{host}.invalid"), address));
+        assert!(!tunnel_address(host, "127.0.0.1".parse().unwrap()));
     }
     for host in [
         "ffmpeg.org",

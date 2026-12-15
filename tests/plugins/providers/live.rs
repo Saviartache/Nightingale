@@ -11,6 +11,9 @@ use nightingale::storage::Storage;
 use std::{error::Error, time::Duration};
 use tokio::time::timeout;
 
+#[cfg(feature = "hitmo")]
+mod discovery;
+
 // Big Buck Bunny, Blender Foundation, CC BY 3.0. No user library or credentials.
 const TRACK: &str = "aqz-KE-bpKQ";
 // Openly licensed recording: https://commons.wikimedia.org/wiki/File:Example.ogg
@@ -48,6 +51,12 @@ async fn run() -> Result<(), Box<dyn Error>> {
         registry: ProviderRegistry::default(),
     };
     let mode = std::env::args().nth(1);
+    if mode.as_deref() == Some("--discovery") {
+        #[cfg(feature = "hitmo")]
+        return timeout(Duration::from_secs(120), discovery::check(probe)).await?;
+        #[cfg(not(feature = "hitmo"))]
+        return Err("Enable the hitmo feature for --discovery".into());
+    }
     if mode.as_deref() == Some("--direct") {
         probe.registry.register(DirectProvider)?;
         let job = Download::direct(DIRECT)?;

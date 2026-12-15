@@ -3,6 +3,7 @@ use crate::core::engine::PlaybackEvent;
 use crate::core::{PlaybackSource, Track};
 use crate::downloads::DownloadEvent;
 use crate::platform::MediaKey;
+use crate::plugins::providers::{CatalogItem, CatalogKind};
 use std::{path::PathBuf, sync::Arc};
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -17,12 +18,34 @@ pub enum Page {
     Service(&'static str),
     Settings,
     History,
-    Search(String),
+    Search(SearchQuery),
+    Browse(&'static str, CatalogItem),
     Artist(String),
-    Album(String),
+    Album(String, String),
     Playlist(i64, String),
     Smart(i64, String),
     PublicPlaylist(&'static str, String),
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Scope {
+    pub kind: Option<CatalogKind>,
+    pub provider: Option<&'static str>,
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct SearchQuery {
+    pub text: String,
+    pub scope: Scope,
+}
+
+impl From<&str> for SearchQuery {
+    fn from(text: &str) -> Self {
+        Self {
+            text: text.into(),
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +60,8 @@ pub enum Dialog {
     Playlist,
     SmartPlaylist,
     Add(Box<Track>),
+    AddAlbum,
+    BaseUrl(&'static str, String),
     CopyPlaylist,
     Details(Box<Track>),
     Remove(Box<Track>),
@@ -55,6 +80,7 @@ pub enum Field {
     Album,
     Playlist,
     Link,
+    BaseUrl,
 }
 
 #[derive(Clone)]
@@ -85,6 +111,7 @@ pub enum Player {
     Play(usize),
     SelectQueued(usize),
     Append(usize),
+    AppendAlbum,
     Next(usize),
     Clear,
     Remove(usize),
@@ -129,9 +156,16 @@ pub enum Message {
     MoreRemote(u64, RemotePage),
     Filter(super::catalog::Filter),
     Find,
+    SearchScope(Scope),
+    ShowTracks(bool),
     Scroll(usize, usize),
     Loaded(u64, Result<Results, String>),
-    Remote(u64, usize, Result<Vec<Track>, String>),
+    Remote(
+        u64,
+        usize,
+        &'static str,
+        Result<super::catalog::Matches, String>,
+    ),
     HistoryChanged(Result<(), String>),
     Preference(super::preferences::Action),
     Art(super::artwork::Event),

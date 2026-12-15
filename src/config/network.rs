@@ -11,7 +11,17 @@ pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     #[cfg(feature = "youtube")]
     "www.youtube.com",
     #[cfg(feature = "youtube")]
+    "music.youtube.com",
+    #[cfg(feature = "youtube")]
     "i.ytimg.com",
+    #[cfg(feature = "hitmo")]
+    "music.hitmo.net",
+    #[cfg(feature = "hitmo")]
+    "s1.hitmo.net",
+    #[cfg(feature = "hitmo")]
+    "p1.hitmo.net",
+    #[cfg(feature = "hitmo")]
+    "d1.hitmo.net",
 ];
 
 pub(crate) const TUNNEL_SUFFIXES: &[&str] = &[

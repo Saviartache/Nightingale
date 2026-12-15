@@ -1,5 +1,7 @@
 mod contract;
 mod direct;
+#[cfg(feature = "hitmo")]
+mod hitmo;
 mod local;
 mod registry;
 #[cfg(feature = "youtube")]
@@ -12,11 +14,14 @@ mod tests;
 pub use crate::config::LOCAL_LIBRARY;
 use crate::database::Database;
 pub use contract::{
-    AudioSource, Call, MusicProvider, ProviderBadge, ProviderCapabilities, ProviderEvent,
+    AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderBadge,
+    ProviderCapabilities, ProviderEvent,
 };
 pub use direct::DirectProvider;
+#[cfg(feature = "hitmo")]
+pub use hitmo::HitmoProvider;
 pub use local::LocalLibraryProvider;
-pub use registry::ProviderRegistry;
+pub use registry::{ProviderRegistry, validate_base_url};
 #[cfg(feature = "youtube")]
 pub use youtube::YouTubeMusicProvider;
 
@@ -24,6 +29,8 @@ pub fn builtins(db: Database, client: reqwest::Client) -> Result<ProviderRegistr
     let mut providers = ProviderRegistry::default();
     providers.register(LocalLibraryProvider::new(db))?;
     providers.register(DirectProvider)?;
+    #[cfg(feature = "hitmo")]
+    providers.register(HitmoProvider::new(client.clone()))?;
     #[cfg(feature = "youtube")]
     providers.register(YouTubeMusicProvider::new(client))?;
     #[cfg(not(feature = "youtube"))]

@@ -179,12 +179,27 @@ impl Model {
             M::Navigate(page) => return self.select_page(page),
             M::Filter(action) => return self.filter_playlist(action),
             M::ShowLoading(ticket) => return self.show_loading(ticket),
-            M::Find => {
+            M::Find | M::SearchScope(_) => {
+                if let M::SearchScope(scope) = message {
+                    self.catalog.scope = scope;
+                    if !matches!(&self.catalog.page, Page::Search(q) if q.text == self.catalog.query.trim())
+                    {
+                        return iced::widget::operation::focus("global-search");
+                    }
+                }
                 let query = self.catalog.query.trim();
                 if query.is_empty() {
                     return self.select_page(Page::Home);
                 }
-                return self.select_page(Page::Search(query.to_owned()));
+                return self.select_page(Page::Search(SearchQuery {
+                    text: query.to_owned(),
+                    scope: self.catalog.scope,
+                }));
+            }
+            M::ShowTracks(show) => {
+                self.catalog.show_tracks = show;
+                self.catalog.first = 0;
+                return Task::batch([self.scroll_catalog(), self.load_art()]);
             }
             M::More if self.catalog.more && self.catalog.request.is_none() => {
                 return self.load(true);
@@ -199,7 +214,9 @@ impl Model {
                 }
             }
             M::Loaded(ticket, result) => return self.loaded(ticket, result),
-            M::Remote(ticket, offset, result) => return self.remote_loaded(ticket, offset, result),
+            M::Remote(ticket, offset, id, result) => {
+                return self.remote_loaded(ticket, offset, id, result);
+            }
             M::HistoryChanged(Ok(())) if self.catalog.page == Page::History => {
                 return self.load(false);
             }
@@ -292,6 +309,11 @@ impl Model {
             Field::Search => self.catalog.query = text,
             Field::Playlist => self.playlist_name = text,
             Field::Link => self.link = text,
+            Field::BaseUrl => {
+                if let Some(Dialog::BaseUrl(_, url)) = &mut self.dialog {
+                    *url = text;
+                }
+            }
             _ => {
                 if let Some(Dialog::Details(track)) = &mut self.dialog {
                     match field {

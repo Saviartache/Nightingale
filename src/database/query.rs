@@ -173,12 +173,12 @@ impl Database {
         .await
     }
 
-    pub async fn album(&self, album: String) -> Result<Vec<Track>, String> {
+    pub async fn album(&self, album: String, artist: String) -> Result<Vec<Track>, String> {
         self.run(move |db, _| {
             select(
                 db,
-                "SELECT * FROM catalog WHERE album=? ORDER BY rid",
-                [album],
+                "SELECT * FROM catalog WHERE album=?1 AND artist=?2 ORDER BY rid",
+                [album, artist],
             )
         })
         .await
@@ -208,7 +208,10 @@ fn merge(item: &mut Track, row: &Row<'_>) -> DbResult<()> {
         item.artist = row.get("artist")?;
     }
     if local || edited || item.album.is_empty() {
-        item.album = row.get("album")?;
+        let album: String = row.get("album")?;
+        if edited || !album.is_empty() {
+            item.album = album;
+        }
     }
     let duration = u64::try_from(row.get::<_, i64>("duration_ms")?)?;
     if duration > 0 && (local || item.duration_ms == 0) {

@@ -79,6 +79,7 @@ impl Model {
             Player::Play(i) if self.catalog.page != Page::Queue => self.play_catalog_track(i),
             Player::Play(i) | Player::SelectQueued(i) => self.play_queued(i),
             Player::Append(i) => self.enqueue_track(i, false),
+            Player::AppendAlbum => self.enqueue_album(),
             Player::Next(i) => self.enqueue_track(i, true),
             Player::Clear => self.clear_queue(),
             Player::Remove(i) => self.remove_queued(i),

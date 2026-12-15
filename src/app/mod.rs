@@ -29,7 +29,7 @@ use crate::database::Database;
 use crate::downloads::{DownloadManager, Progress};
 use crate::network::Filters;
 use crate::platform::MediaSession;
-use crate::plugins::providers::ProviderRegistry;
+use crate::plugins::providers::{CatalogItem, CatalogKind, ProviderRegistry};
 use crate::storage::{Config, Storage};
 use iced::{Element, Subscription, Task, keyboard, window};
 use std::collections::BTreeMap;
@@ -68,10 +68,15 @@ struct Catalog {
     pending_page: Option<Page>,
     show_loading: bool,
     tracks: Vec<Track>,
+    items: Vec<(&'static str, CatalogItem)>,
+    show_tracks: bool,
+    parents: Vec<Page>,
     playlists: Vec<(i64, String)>,
     smart: BTreeMap<i64, Option<i64>>,
     quick_access: Vec<usize>,
     remote_page: Option<RemotePage>,
+    search: catalog::Search,
+    scope: Scope,
     query: String,
     generation: u64,
     request: Option<iced::task::Handle>,

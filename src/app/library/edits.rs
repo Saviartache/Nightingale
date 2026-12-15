@@ -68,11 +68,9 @@ impl Model {
         }
         let playlist = match (&self.dialog, action) {
             (Some(Dialog::Playlist), Library::Create) => Playlist::Empty,
-            (Some(Dialog::CopyPlaylist), Library::CopyPlaylist) => Playlist::Copy(
-                self.ordered_rows()
-                    .map(|track| self.providers.bookmark(track))
-                    .collect(),
-            ),
+            (Some(Dialog::CopyPlaylist), Library::CopyPlaylist) => {
+                Playlist::Copy(self.playlist_tracks())
+            }
             (Some(Dialog::SmartPlaylist), Library::CreateSmart) => {
                 let source = match self.catalog.page {
                     Page::Playlist(id, _) => Some(id),
@@ -114,19 +112,30 @@ impl Model {
         )
     }
 
+    fn playlist_tracks(&self) -> Vec<Track> {
+        self.ordered_rows()
+            .map(|track| self.providers.bookmark(track))
+            .collect()
+    }
+
     pub(super) fn add_to_playlist(&mut self, id: i64) -> Task<Message> {
-        let Some(Dialog::Add(track)) = self.dialog.take() else {
-            return Task::none();
+        let tracks = match &self.dialog {
+            Some(Dialog::Add(track)) => vec![self.providers.bookmark(track)],
+            Some(Dialog::AddAlbum) if self.catalog.page.is_album() => self.playlist_tracks(),
+            _ => return Task::none(),
         };
+        self.dialog = None;
         let db = self.db.clone();
-        let track = self.providers.bookmark(&track);
         Task::perform(
             async move {
-                if db.add_track(id, track).await? {
-                    Ok("Добавлено в плейлист".into())
-                } else {
-                    Ok("Трек уже есть в этом плейлисте".into())
-                }
+                let total = tracks.len();
+                let added = db.add_tracks(id, tracks).await?;
+                Ok(match (total, added) {
+                    (1, 0) => "Трек уже есть в этом плейлисте".into(),
+                    (1, _) => "Добавлено в плейлист".into(),
+                    (_, 0) => "Все треки уже есть в этом плейлисте".into(),
+                    _ => format!("Добавлено в плейлист {added} из {total}"),
+                })
             },
             move |result| Message::PlaylistAdded(id, result),
         )

@@ -2,12 +2,14 @@ mod filters;
 mod navigation;
 mod query;
 mod rule;
+mod search;
 
 use super::*;
 pub(super) use filters::{Filter, PlaylistFilters};
+use query::fetch;
 pub(super) use query::lookup;
-use query::{fetch, remote};
 pub(super) use rule::{Rule, Sort};
+pub(super) use search::{Matches, Search};
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -18,6 +20,7 @@ mod tests;
 #[derive(Clone)]
 pub struct Results {
     tracks: Vec<Track>,
+    detail: Option<crate::plugins::providers::CatalogPage>,
     keys: Vec<rule::Key>,
     playlists: Vec<(i64, String)>,
     smart: BTreeMap<i64, Option<i64>>,
@@ -84,7 +87,7 @@ impl Model {
             offset,
         );
         let seconds = match page {
-            Page::PublicPlaylist(..) => 120,
+            Page::PublicPlaylist(..) | Page::Browse(..) => 120,
             _ => 18,
         };
         let load = Task::perform(bounded(future, seconds), move |r| {
@@ -122,6 +125,21 @@ impl Model {
         } else {
             self.catalog.tracks = data.tracks;
             self.catalog.remote_page = None;
+            self.catalog.items.clear();
+            if let (Page::Browse(provider, item), Some(detail)) =
+                (&mut self.catalog.page, data.detail)
+            {
+                if !detail.title.is_empty() {
+                    item.title = detail.title;
+                }
+                if !detail.subtitle.is_empty() {
+                    item.subtitle = detail.subtitle;
+                }
+                self.catalog
+                    .items
+                    .extend(detail.items.into_iter().map(|entry| (*provider, entry)));
+                self.catalog.show_tracks &= !self.catalog.tracks.is_empty();
+            }
             if self.catalog.page.filterable() {
                 let picking = matches!(self.dialog, Some(Dialog::Artists));
                 self.catalog
@@ -136,46 +154,9 @@ impl Model {
         self.catalog.local_count = data.local_count;
         self.catalog.more = data.more;
         if !data.append && matches!(self.catalog.page, Page::Search(_)) {
-            return Task::batch([scroll, self.search_remote(0), self.load_art()]);
+            return Task::batch([scroll, self.start_search(), self.load_art()]);
         }
         Task::batch([scroll, self.load_art()])
-    }
-
-    pub(super) fn more_remote(&mut self, ticket: u64, page: RemotePage) -> Task<Message> {
-        if self.catalog.request.is_some()
-            || ticket != self.catalog.generation
-            || Some(page) != self.catalog.remote_page
-        {
-            return Task::none();
-        }
-        let offset = match page {
-            RemotePage::Next(offset) => offset,
-            RemotePage::Retry(offset) => {
-                self.notice = None;
-                offset
-            }
-        };
-        self.search_remote(offset)
-    }
-
-    fn search_remote(&mut self, offset: usize) -> Task<Message> {
-        let Page::Search(query) = &self.catalog.page else {
-            return Task::none();
-        };
-        let ticket = self.catalog.generation;
-        let search = remote(
-            self.db.clone(),
-            self.providers.clone(),
-            query.clone(),
-            offset,
-        );
-        let (task, handle) = Task::perform(bounded(search, 20), move |result| {
-            Message::Remote(ticket, offset, result)
-        })
-        .abortable();
-        self.catalog.show_loading = true;
-        self.catalog.request = Some(handle.abort_on_drop());
-        task
     }
 
     fn merge_tracks(&mut self, mut found: Vec<Track>) {
@@ -183,32 +164,6 @@ impl Model {
         let mut seen = HashSet::with_capacity(found.len());
         found.retain(|t| !known.contains(t.id.as_str()) && seen.insert(t.id.clone()));
         self.catalog.tracks.extend(found);
-    }
-
-    pub(super) fn remote_loaded(
-        &mut self,
-        ticket: u64,
-        offset: usize,
-        result: Result<Vec<Track>, String>,
-    ) -> Task<Message> {
-        if ticket != self.catalog.generation {
-            return Task::none();
-        }
-        self.catalog.request = None;
-        self.catalog.show_loading = false;
-        match result {
-            Ok(found) => {
-                let next = offset + query::REMOTE_SIZE;
-                self.catalog.remote_page = (found.len() >= query::REMOTE_SIZE && next < 200)
-                    .then_some(RemotePage::Next(next));
-                self.merge_tracks(found);
-            }
-            Err(error) => {
-                self.catalog.remote_page = Some(RemotePage::Retry(offset));
-                self.notify(Err(error));
-            }
-        }
-        self.load_art()
     }
 }
 

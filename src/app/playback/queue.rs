@@ -11,6 +11,20 @@ pub(super) fn upcoming<'a>(queue: &'a Queue, providers: &ProviderRegistry) -> Op
     queue.upcoming_where(true, available(providers))
 }
 
+impl Playback {
+    pub(in crate::app) fn append(&mut self, tracks: impl Iterator<Item = Track>) -> usize {
+        let previous = self.queue.tracks.len();
+        self.queue.tracks.reserve(tracks.size_hint().0);
+        for track in tracks {
+            self.queue.push(track);
+        }
+        if previous == 0 && !self.queue.tracks.is_empty() {
+            self.reset_position();
+        }
+        self.queue.tracks.len() - previous
+    }
+}
+
 impl Model {
     fn neighbor(&self, forward: bool) -> Option<usize> {
         let queue = &self.player.queue;
@@ -115,6 +129,15 @@ impl Model {
             self.save_appended(1)
         };
         Task::batch([save, self.load_art(), self.prefetch()])
+    }
+
+    pub(super) fn enqueue_album(&mut self) -> Task<Message> {
+        if !self.catalog.page.is_album() || self.catalog.tracks.is_empty() {
+            return Task::none();
+        }
+        let count = self.player.append(self.catalog.tracks.iter().cloned());
+        self.notify(Ok(format!("Добавлено в очередь · {count}")));
+        Task::batch([self.save_appended(count), self.load_art(), self.prefetch()])
     }
 
     pub(super) fn clear_queue(&mut self) -> Task<Message> {

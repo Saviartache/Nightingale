@@ -27,6 +27,7 @@ pub enum Action {
     SmartQueue(bool),
     SearchArtists(bool),
     AskQuality(bool),
+    ApplyBaseUrl,
     CopyPath,
 }
 
@@ -97,11 +98,41 @@ impl Model {
                 return self.refresh_suggestions();
             }
             Action::AskQuality(on) => self.config.ask_quality = on,
+            Action::ApplyBaseUrl => return self.apply_base_url(),
             Action::CopyPath => {
                 return iced::clipboard::write(self.storage.root.display().to_string());
             }
         }
         Task::none()
+    }
+
+    fn apply_base_url(&mut self) -> Task<Message> {
+        let Some(Dialog::BaseUrl(id, raw)) = &self.dialog else {
+            return Task::none();
+        };
+        let Some(provider) = self.providers.registered_remote().find(|p| p.id() == *id) else {
+            return Task::none();
+        };
+        let Some(default) = provider.default_base_url() else {
+            return Task::none();
+        };
+        let url = match crate::plugins::providers::validate_base_url(raw) {
+            Ok(url) => url,
+            Err(error) => return self.error(error),
+        };
+        let address = url.origin().ascii_serialization();
+        if let Err(error) = provider.set_base_url(url) {
+            return self.error(error);
+        }
+        if address == default.trim_end_matches('/') {
+            self.config.provider_urls.remove(*id);
+        } else {
+            self.config.provider_urls.insert((*id).into(), address);
+        }
+        self.dialog = None;
+        self.notice = None;
+        self.clear_audio_cache();
+        self.refresh_suggestions()
     }
 
     pub(super) fn set_sidebar(&mut self, id: &'static str, visible: bool) {
@@ -133,6 +164,18 @@ impl Model {
         self.providers
             .configure_filters(&self.filters, self.config.block_ads);
         if !enabled {
+            let scope = &mut self.catalog.scope;
+            if scope.provider == Some(id) {
+                scope.provider = None;
+            }
+            if let Some(kind) = scope.kind
+                && !self
+                    .providers
+                    .remote()
+                    .any(|p| p.capabilities().supports(kind))
+            {
+                scope.kind = None;
+            }
             let current = self.player.queue.current();
             if current.is_some_and(|t| t.provider == id)
                 && (self.player.starting() || self.player.active && self.player.streaming)
@@ -142,7 +185,9 @@ impl Model {
             self.clear_audio_cache();
         }
         let refresh = match self.catalog.page {
-            Page::Service(provider) | Page::PublicPlaylist(provider, _)
+            Page::Service(provider)
+            | Page::PublicPlaylist(provider, _)
+            | Page::Browse(provider, _)
                 if provider == id && !enabled =>
             {
                 self.navigate(self.start_page())

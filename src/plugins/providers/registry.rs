@@ -1,4 +1,4 @@
-use super::{LOCAL_LIBRARY, MusicProvider, ProviderBadge, local};
+use super::{CatalogItem, LOCAL_LIBRARY, MusicProvider, ProviderBadge, local};
 use crate::core::{PlaybackSource, Track};
 use reqwest::Url;
 use std::collections::{BTreeMap, BTreeSet};
@@ -140,6 +140,15 @@ impl ProviderRegistry {
             .find_map(|p| p.playlist_link(&url).map(|id| (p.id(), id)))
     }
 
+    pub fn catalog_link(&self, raw: &str) -> Option<(&'static str, CatalogItem)> {
+        let url = parse_url(raw)?;
+        self.remote().find_map(|provider| {
+            let item = provider.catalog_link(&url)?;
+            (provider.capabilities().supports(item.kind) && !item.id.is_empty())
+                .then(|| (provider.id(), item))
+        })
+    }
+
     pub fn artwork_url(&self, provider: &str, raw: &str) -> Option<Url> {
         let url = parse_url(raw)?;
         self.find(provider)?.allows_artwork(&url).then_some(url)
@@ -171,6 +180,31 @@ impl ProviderRegistry {
         }
         Ok(source)
     }
+}
+
+pub fn validate_base_url(raw: &str) -> Result<Url, String> {
+    let invalid = "Укажите публичный HTTPS-адрес без пути, параметров и учётных данных";
+    let raw = raw.trim();
+    let url = crate::network::public_url(raw).map_err(|_| invalid)?;
+    let host = url.domain().ok_or(invalid)?;
+    if url.path() != "/"
+        || host.len() > 253
+        || host.split('.').any(|label| {
+            label.is_empty()
+                || label.len() > 63
+                || label.starts_with('-')
+                || label.ends_with('-')
+                || !label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+        || !raw
+            .trim_end_matches('/')
+            .eq_ignore_ascii_case(url.as_str().trim_end_matches('/'))
+    {
+        return Err(invalid.into());
+    }
+    Ok(url)
 }
 
 pub(super) fn parse_url(link: &str) -> Option<Url> {

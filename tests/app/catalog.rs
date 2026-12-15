@@ -1,3 +1,5 @@
+#[path = "catalog/discovery.rs"]
+mod discovery;
 #[path = "catalog/filters.rs"]
 mod filters;
 #[path = "catalog/pagination.rs"]
@@ -10,13 +12,31 @@ mod quick_access;
 mod smart;
 
 use super::{
-    Bootstrap, Database, Message, Model, Page, ProviderRegistry, Storage, Track, fetch, lookup,
-    remote,
+    Bootstrap, Database, Matches, Message, Model, Page, ProviderRegistry, SearchQuery, Storage,
+    Track, fetch, lookup, search,
 };
 use crate::plugins::providers::{Call, MusicProvider, ProviderCapabilities};
 use std::sync::Arc;
 
 struct Service(&'static str);
+
+async fn remote(
+    db: Database,
+    providers: ProviderRegistry,
+    query: SearchQuery,
+    offset: usize,
+) -> Result<Vec<Track>, String> {
+    let mut tracks = Vec::new();
+    for id in query.services(&providers) {
+        let results =
+            search::remote(db.clone(), providers.clone(), query.clone(), id, offset).await?;
+        let Matches::Tracks(found) = results else {
+            panic!("expected songs")
+        };
+        tracks.extend(found);
+    }
+    Ok(tracks)
+}
 
 impl Service {
     fn track(&self, id: &str) -> Track {

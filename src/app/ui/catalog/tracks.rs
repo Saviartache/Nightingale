@@ -14,6 +14,10 @@ pub(super) fn list(model: &Model) -> View<'_> {
         list = list.push(track_row(model, index, &rows[index]));
     }
     list = list.push(Space::new().height((model.row_count() - range.end) as f32 * TRACK_ROW));
+    finish(model, list)
+}
+
+pub(super) fn finish<'a>(model: &'a Model, mut list: Column<'a, Msg>) -> View<'a> {
     let catalog = &model.catalog;
     if catalog.show_loading {
         list = list.push(loading::rows(LOADING_ROWS));

@@ -5,6 +5,29 @@ use tokio::sync::broadcast;
 
 pub type Call<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum CatalogKind {
+    Artist,
+    Album,
+}
+
+/// IDs are opaque and scoped to one provider and kind. Links may lack display text.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CatalogItem {
+    pub kind: CatalogKind,
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CatalogPage {
+    pub title: String,
+    pub subtitle: String,
+    pub items: Vec<CatalogItem>,
+    pub tracks: Vec<Track>,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ProviderBadge<'a> {
     pub name: &'a str,
@@ -21,6 +44,8 @@ pub struct ProviderCapabilities {
     pub file_links: bool,
     pub temporary_urls: bool,
     pub search: bool,
+    pub artists: bool,
+    pub albums: bool,
     pub recommendations: bool,
     pub metadata: bool,
     pub library: bool,
@@ -30,6 +55,15 @@ pub struct ProviderCapabilities {
     pub download: bool,
     pub events: bool,
     pub filtering: bool,
+}
+
+impl ProviderCapabilities {
+    pub fn supports(self, kind: CatalogKind) -> bool {
+        match kind {
+            CatalogKind::Artist => self.artists,
+            CatalogKind::Album => self.albums,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -82,6 +116,18 @@ pub trait MusicProvider: Send + Sync {
     fn playlist_link(&self, _url: &Url) -> Option<String> {
         None
     }
+    fn catalog_link(&self, _url: &Url) -> Option<CatalogItem> {
+        None
+    }
+    fn default_base_url(&self) -> Option<&'static str> {
+        None
+    }
+    fn base_url(&self) -> Option<Url> {
+        None
+    }
+    fn set_base_url(&self, _url: Url) -> Result<(), String> {
+        Err("Провайдер не поддерживает смену адреса".into())
+    }
     fn allows_artwork(&self, _url: &Url) -> bool {
         false
     }
@@ -92,6 +138,19 @@ pub trait MusicProvider: Send + Sync {
         unsupported()
     }
     fn search(&self, _query: String, _offset: usize, _limit: usize) -> Call<'_, Vec<Track>> {
+        unsupported()
+    }
+    fn search_catalog(
+        &self,
+        _kind: CatalogKind,
+        _query: String,
+        _offset: usize,
+        _limit: usize,
+    ) -> Call<'_, Vec<CatalogItem>> {
+        unsupported()
+    }
+    /// Return the complete discography or album in service order, or fail explicitly.
+    fn browse(&self, _item: CatalogItem) -> Call<'_, CatalogPage> {
         unsupported()
     }
     fn recommendations(&self) -> Call<'_, Vec<Track>> {

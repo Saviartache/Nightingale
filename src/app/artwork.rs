@@ -113,7 +113,11 @@ impl Artwork {
         let queue = &model.player.queue;
         let mut visible = HashSet::new();
         let expanded = model.fullscreen.open();
-        let rows = if expanded { 0..0 } else { model.range() };
+        let rows = if expanded || (!model.catalog.items.is_empty() && !model.catalog.show_tracks) {
+            0..0
+        } else {
+            model.range()
+        };
         let tracks: Vec<_> = queue
             .current()
             .into_iter()

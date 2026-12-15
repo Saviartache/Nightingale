@@ -47,6 +47,14 @@ impl Selection {
                 return Err("Провайдер не разрешает скачивание".into());
             }
             let mut bookmark = provider.bookmark(&track);
+            if caps.temporary_urls
+                && bookmark
+                    .artwork
+                    .as_ref()
+                    .is_some_and(|s| s.starts_with("https://"))
+            {
+                bookmark.artwork = None;
+            }
             if group && caps.temporary_urls {
                 bookmark.format.clear();
                 bookmark.quality.clear();

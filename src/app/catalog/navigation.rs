@@ -9,6 +9,20 @@ pub(super) fn loading_delay(ticket: u64) -> Task<Message> {
 }
 
 impl Page {
+    pub(in crate::app) fn is_album(&self) -> bool {
+        matches!(self, Self::Album(..))
+            || matches!(self, Self::Browse(_, item) if item.kind == CatalogKind::Album)
+    }
+
+    pub(in crate::app) fn from_link(providers: &ProviderRegistry, raw: &str) -> Option<Self> {
+        if let Some((id, item)) = providers.catalog_link(raw) {
+            return Some(Self::Browse(id, item));
+        }
+        providers
+            .playlist_link(raw)
+            .map(|(id, list)| Self::PublicPlaylist(id, list))
+    }
+
     fn needs_catalog(&self) -> bool {
         !matches!(self, Self::Queue | Self::Settings | Self::Downloads)
     }
@@ -59,9 +73,9 @@ impl Catalog {
 impl Model {
     pub(in crate::app) fn select_page(&mut self, page: Page) -> Task<Message> {
         let page = if let Page::Search(query) = &page
-            && let Some((provider, id)) = self.providers.playlist_link(query)
+            && let Some(link) = Page::from_link(&self.providers, &query.text)
         {
-            Page::PublicPlaylist(provider, id)
+            link
         } else {
             page
         };
@@ -97,6 +111,30 @@ impl Model {
     }
 
     fn show_page(&mut self, page: Page) -> Task<Message> {
+        let catalog = &mut self.catalog;
+        if catalog.parents.last() == Some(&page) {
+            catalog.parents.pop();
+        } else if let Page::Browse(_, target) = &page
+            && page != catalog.page
+        {
+            if matches!(catalog.page, Page::Search(_) | Page::Service(_))
+                || target.kind == CatalogKind::Album
+                    && matches!(&catalog.page, Page::Browse(_, i) if i.kind == CatalogKind::Artist)
+            {
+                catalog.parents.push(catalog.page.clone());
+            } else {
+                catalog.parents.clear();
+            }
+        } else if page != catalog.page {
+            catalog.parents.clear();
+        }
+        if let Page::Search(query) = &page {
+            catalog.query.clone_from(&query.text);
+            catalog.scope = query.scope;
+        }
+        catalog.items.clear();
+        catalog.show_tracks = false;
+        catalog.search = Search::default();
         self.catalog.first = if page == Page::Queue {
             self.player.queue.rank().saturating_sub(2)
         } else {

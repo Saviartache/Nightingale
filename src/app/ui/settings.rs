@@ -80,6 +80,14 @@ fn providers(model: &Model) -> View<'_> {
             column![text(service.name()).size(size::TITLE), muted(hint)]
                 .width(Fill)
                 .spacing(gap::XS),
+            service.base_url().map(|url| {
+                Button::secondary("Адрес")
+                    .hug()
+                    .on_press(Msg::Dialog(Some(Dialog::BaseUrl(
+                        id,
+                        url.origin().ascii_serialization(),
+                    ))))
+            }),
             Toggle::new(state).on_toggle(move |on| Msg::Provider(id, on)),
         ]
         .align_y(Center)

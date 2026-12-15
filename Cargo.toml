@@ -21,10 +21,11 @@ path = "tests/plugins/providers/live.rs"
 required-features = ["youtube"]
 
 [features]
-default = ["desktop", "youtube", "adblock"]
+default = ["desktop", "youtube", "hitmo", "adblock"]
 storage = ["dep:dirs", "dep:serde_json", "dep:tempfile"]
 catalog = ["storage", "dep:image", "dep:lofty", "dep:rusqlite", "dep:sha2"]
 youtube = ["catalog", "dep:base64", "dep:open"]
+hitmo = ["catalog", "dep:open"]
 adblock = ["storage", "dep:adblock"]
 desktop = [
     "catalog", "dep:iced", "dep:uikit", "dep:rfd", "dep:souvlaki", "dep:nightingale-icons",

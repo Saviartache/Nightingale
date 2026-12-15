@@ -2,6 +2,7 @@ mod abr;
 mod catalog;
 mod continuation;
 mod guest;
+mod music;
 mod page;
 mod playlist;
 mod ranges;
@@ -9,8 +10,13 @@ mod sabr;
 mod stream;
 mod ump;
 
+#[cfg(test)]
+#[path = "../../../../tests/plugins/providers/youtube/catalog.rs"]
+mod catalog_tests;
+
 use super::{
-    AudioSource, Call, MusicProvider, ProviderBadge, ProviderCapabilities, registry::parse_url,
+    AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderBadge,
+    ProviderCapabilities, registry::parse_url,
 };
 use crate::core::Track;
 use reqwest::{Client, Url};
@@ -80,6 +86,7 @@ fn from_url(url: &Url) -> Option<Track> {
 pub struct YouTubeMusicProvider {
     client: Client,
     search: catalog::Search,
+    music: music::Search,
 }
 
 impl YouTubeMusicProvider {
@@ -87,6 +94,7 @@ impl YouTubeMusicProvider {
         Self {
             client,
             search: catalog::Search::default(),
+            music: music::Search::default(),
         }
     }
 
@@ -135,6 +143,10 @@ impl MusicProvider for YouTubeMusicProvider {
         playlist::from_url(url)
     }
 
+    fn catalog_link(&self, url: &Url) -> Option<CatalogItem> {
+        music::from_url(url)
+    }
+
     fn allows_artwork(&self, url: &Url) -> bool {
         url.domain() == Some("i.ytimg.com") && url.as_str().len() <= 4096
     }
@@ -148,6 +160,8 @@ impl MusicProvider for YouTubeMusicProvider {
         ProviderCapabilities {
             external_link: true,
             search: true,
+            artists: true,
+            albums: true,
             recommendations: true,
             metadata: true,
             playlists: true,
@@ -165,6 +179,25 @@ impl MusicProvider for YouTubeMusicProvider {
                 .await
                 .map_err(|_| "Истекло время поиска на YouTube")?
         })
+    }
+
+    fn search_catalog(
+        &self,
+        kind: CatalogKind,
+        query: String,
+        offset: usize,
+        limit: usize,
+    ) -> Call<'_, Vec<CatalogItem>> {
+        Box::pin(async move {
+            let search = self.music.find(&self.client, kind, query, offset, limit);
+            timeout(Duration::from_secs(19), search)
+                .await
+                .map_err(|_| TIMEOUT)?
+        })
+    }
+
+    fn browse(&self, item: CatalogItem) -> Call<'_, CatalogPage> {
+        Box::pin(music::browse(&self.client, item))
     }
 
     fn recommendations(&self) -> Call<'_, Vec<Track>> {

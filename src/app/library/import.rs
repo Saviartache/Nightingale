@@ -87,21 +87,13 @@ impl Model {
     }
 
     fn append_imported(&mut self, tracks: Vec<Track>) -> Task<Message> {
-        let queue = &mut self.player.queue;
-        let empty = queue.tracks.is_empty();
         let count = tracks.len();
-        queue.tracks.reserve(count);
-        for track in tracks {
-            queue.push(track);
-        }
-        if empty {
-            self.player.reset_position();
-        }
+        self.player.append(tracks.into_iter());
         if self.saving.closing {
             return self.finish();
         }
         let reload = match self.catalog.page {
-            Page::Home | Page::Favorites | Page::Smart(..) | Page::Album(_) | Page::Artist(_)
+            Page::Home | Page::Favorites | Page::Smart(..) | Page::Album(..) | Page::Artist(_)
                 if self.catalog.pending_page.is_none() =>
             {
                 self.load(false)
@@ -118,9 +110,9 @@ impl Model {
 
     pub(super) fn open_link(&mut self, download: bool) -> Task<Message> {
         let raw = self.link.trim();
-        if let Some((provider, id)) = self.providers.playlist_link(raw) {
+        if let Some(page) = Page::from_link(&self.providers, raw) {
             self.link.clear();
-            return self.navigate(Page::PublicPlaylist(provider, id));
+            return self.navigate(page);
         }
         let track = match self.providers.track_link(raw) {
             Ok(track) => track,

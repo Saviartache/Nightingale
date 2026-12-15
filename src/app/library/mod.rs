@@ -10,8 +10,17 @@ impl Model {
         let focus = match &dialog {
             Some(Dialog::Playlist | Dialog::CopyPlaylist | Dialog::SmartPlaylist) => {
                 self.playlist_name.clear();
+                if matches!(dialog, Some(Dialog::CopyPlaylist)) && self.catalog.page.is_album() {
+                    let name = match &self.catalog.page {
+                        Page::Browse(_, item) => &item.title,
+                        Page::Album(title, _) => title,
+                        _ => unreachable!(),
+                    };
+                    self.playlist_name.extend(name.chars().take(256));
+                }
                 Some("playlist-name")
             }
+            Some(Dialog::BaseUrl(..)) => Some("provider-url"),
             Some(Dialog::Artists) => Some("playlist-artist"),
             Some(Dialog::Link) => Some("track-link"),
             _ => None,
@@ -123,7 +132,7 @@ impl Model {
         self.publish();
         let task = if matches!(
             self.catalog.page,
-            Page::Favorites | Page::Smart(..) | Page::Artist(_) | Page::Album(_)
+            Page::Favorites | Page::Smart(..) | Page::Artist(_) | Page::Album(..)
         ) {
             self.load(false)
         } else {

@@ -10,6 +10,46 @@ fn isolated() -> (tempfile::TempDir, Model, Task<Message>) {
     (temp, model, startup)
 }
 
+#[cfg(feature = "hitmo")]
+#[tokio::test]
+async fn provider_address_is_validated_applied_to_workers_and_restored_after_restart() {
+    let (_temp, mut model, _startup) = isolated();
+    let workers = model.providers.clone();
+    let url = "https://mirror.example.org";
+    let link = format!("{url}/track/123");
+    let _ = model.update(Message::Dialog(Some(Dialog::BaseUrl("hitmo", url.into()))));
+    for bad in [
+        "http://host.example",
+        "https://name@host.example",
+        "https://host.example/a",
+        "https://host.example?key=private",
+        "https://127.0.0.1",
+        "https://service.local",
+        "https://host.example:8080",
+        "https://host.example#token",
+        "https://user:pw@host.example",
+    ] {
+        let _ = model.update(Message::Input(Field::BaseUrl, bad.into()));
+        let _ = model.update(Message::Preference(Action::ApplyBaseUrl));
+        assert!(model.dialog.is_some());
+        assert!(model.config.provider_urls.is_empty());
+        assert!(workers.track_link(&link).is_err());
+    }
+    let _ = model.update(Message::Input(Field::BaseUrl, format!("{url}/")));
+    let _ = model.update(Message::Preference(Action::ApplyBaseUrl));
+    assert_eq!(workers.track_link(&link).unwrap().id, "hitmo:123");
+    assert_eq!(model.config.provider_urls["hitmo"], url);
+    model.storage.save_config(&model.config).unwrap();
+    let boot = Bootstrap::isolated(model.storage.clone()).unwrap();
+    let (mut restored, _) = Arc::new(boot).start().unwrap();
+    assert!(restored.providers.track_link(&link).is_ok());
+    let reset = Dialog::BaseUrl("hitmo", "https://music.hitmo.net".into());
+    let _ = restored.update(Message::Dialog(Some(reset)));
+    let _ = restored.update(Message::Preference(Action::ApplyBaseUrl));
+    assert!(restored.config.provider_urls.is_empty());
+    assert!(restored.providers.track_link(&link).is_err());
+}
+
 #[tokio::test]
 async fn login_registration_is_only_changed_by_one_explicit_request_at_a_time() {
     let (_temp, mut model, _startup) = isolated();

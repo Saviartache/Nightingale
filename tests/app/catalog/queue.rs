@@ -1,4 +1,4 @@
-use super::{Message, Page, Service, opened_catalog};
+use super::{Matches, Message, Page, Service, opened_catalog};
 use crate::app::Player;
 use crate::core::queue::Repeat;
 
@@ -14,7 +14,12 @@ async fn playing_a_search_result_only_queues_the_selected_track() {
 
     let _ = model.update(Message::Player(Player::Play(1)));
     let ticket = model.catalog.generation;
-    let _ = model.update(Message::Remote(ticket, 0, Ok(vec![last.clone()])));
+    let _ = model.update(Message::Remote(
+        ticket,
+        0,
+        "test",
+        Ok(Matches::Tracks(vec![last.clone()])),
+    ));
     assert_eq!(model.rows().len(), 3);
     assert_eq!(model.player.queue.current(), Some(&selected));
     assert_eq!(model.player.queue.tracks.len(), 1);
@@ -39,7 +44,12 @@ async fn search_play_preserves_the_queue_and_reuses_tracks_already_in_it() {
     model.catalog.page = Page::Search("song".into());
     let ticket = model.catalog.generation;
     let results = vec![found.clone(), service.track("other")];
-    let _ = model.update(Message::Remote(ticket, 0, Ok(results)));
+    let _ = model.update(Message::Remote(
+        ticket,
+        0,
+        "test",
+        Ok(Matches::Tracks(results)),
+    ));
     assert_eq!(model.player.queue.tracks.len(), 2);
 
     let _ = model.update(Message::Player(Player::Play(0)));

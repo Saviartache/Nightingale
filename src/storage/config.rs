@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Read;
 
@@ -29,6 +29,8 @@ pub struct Config {
     pub download_limit: usize,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub disabled_providers: BTreeSet<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub provider_urls: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden_sidebar: BTreeSet<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -55,6 +57,7 @@ impl Default for Config {
             block_ads: true,
             download_limit: 3,
             disabled_providers: BTreeSet::new(),
+            provider_urls: BTreeMap::new(),
             hidden_sidebar: BTreeSet::new(),
             recent_playlists: Vec::new(),
         }

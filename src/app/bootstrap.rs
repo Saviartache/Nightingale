@@ -69,6 +69,15 @@ impl Bootstrap {
             queue: (mut queue, position),
         } = Arc::try_unwrap(self).map_err(|_| "Повторная инициализация")?;
         let providers = plugins::providers::builtins(db.clone(), client.clone())?;
+        let mut warning = None;
+        for service in providers.registered_remote() {
+            if let Some(raw) = config.provider_urls.get(service.id())
+                && let Err(error) = plugins::providers::validate_base_url(raw)
+                    .and_then(|url| service.set_base_url(url))
+            {
+                warning = Some(format!("{} · {error}", service.name()));
+            }
+        }
         providers.apply_disabled(&config.disabled_providers);
         let filters = plugins::filters(&storage, &client);
         providers.configure_filters(&filters, config.block_ads);
@@ -113,6 +122,9 @@ impl Bootstrap {
             link: String::new(),
             importing: 0,
         };
+        if let Some(warning) = warning {
+            model.notify(Err(warning));
+        }
         let tasks = Task::batch([
             model.navigate(model.start_page()),
             preferences::check_autostart(),
