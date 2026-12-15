@@ -1,25 +1,14 @@
 use super::*;
 use iced::widget::{button, button::Status};
 
-pub(super) fn tab(
-    symbol: char,
-    title: &'static str,
-    active: bool,
-    action: Action,
-    compact: bool,
-) -> View<'static> {
-    if compact {
-        return button(container(text(title).size(size::LEAD)).center_y(30))
-            .padding([0.0, gap::SM])
-            .style(move |_, status| surface(status, active, true))
-            .on_press(Msg::Screen(action))
-            .into();
-    }
-    let label = row![icon(symbol).size(22), text(title).size(size::TITLE)]
-        .align_y(Center)
-        .spacing(gap::SM);
-    button(container(label).center_y(40))
-        .padding([0.0, gap::LG])
+fn icon_button(symbol: char, side: u32, size: u32) -> button::Button<'static, Msg> {
+    let glyph = icon(symbol).size(size).line_height(1.0);
+    button(container(glyph).center(side)).padding(0)
+}
+
+pub(super) fn tab(symbol: char, active: bool, action: Action, compact: bool) -> View<'static> {
+    let (side, size) = if compact { (30, 24) } else { (40, 30) };
+    icon_button(symbol, side, size)
         .style(move |_, status| surface(status, active, true))
         .on_press(Msg::Screen(action))
         .into()
@@ -38,9 +27,7 @@ pub(in crate::app::ui) fn control(
     } else {
         (46, 40)
     };
-    let icon = icon(symbol).size(size).line_height(1.0);
-    button(container(icon).center(side))
-        .padding(0)
+    icon_button(symbol, side, size)
         .style(move |_, status| surface(status, active.unwrap_or_default(), play))
         .on_press(message)
         .into()

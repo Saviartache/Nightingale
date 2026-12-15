@@ -86,10 +86,9 @@ fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
 }
 
 fn tabs(model: &Model, compact: bool) -> View<'static> {
-    let panel = |symbol, name, choice| {
+    let panel = |symbol, choice| {
         controls::tab(
             symbol,
-            name,
             model.fullscreen.panel == choice,
             Action::Panel(choice),
             compact,
@@ -99,15 +98,14 @@ fn tabs(model: &Model, compact: bool) -> View<'static> {
     #[cfg(feature = "youtube")]
     let tabs = tabs.push(model.video_available().then(|| {
         controls::tab(
-            '\u{f03d}',
-            "Видео",
+            icons::VIDEO_CAMERA,
             model.fullscreen.video.enabled(),
             Action::Video,
             compact,
         )
     }));
-    tabs.push(panel('\u{f130}', "Текст", Panel::Lyrics))
-        .push(panel(icons::PLAYLIST_PLAY, "Очередь", Panel::Queue))
+    tabs.push(panel(icons::MICROPHONE, Panel::Lyrics))
+        .push(panel(icons::PLAYLIST_PLAY, Panel::Queue))
         .spacing(if compact { gap::XS } else { gap::SM })
         .align_y(Center)
         .into()

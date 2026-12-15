@@ -1,4 +1,8 @@
-// Material Design glyphs from the UI kit's ZedMono Nerd Font Mono.
+// Glyphs from the UI kit's ZedMono Nerd Font Mono.
+#[cfg(feature = "youtube")]
+pub(super) const VIDEO_CAMERA: char = '\u{f03d}';
+pub(super) const MICROPHONE: char = '\u{f130}';
+
 pub(super) const HOME: char = '\u{f02dc}';
 pub(super) const MUSIC_BOX_MULTIPLE: char = '\u{f0333}';
 pub(super) const STAR: char = '\u{f04ce}';

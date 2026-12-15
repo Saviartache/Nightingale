@@ -156,7 +156,7 @@ fn navigation(symbol: char, label: &str, page: Page, active: bool, count: usize)
                 .line_height(text::LineHeight::Relative(1.0))
                 .width(gap::XL)
                 .align_x(Center),
-            ellipsis::label(label, size::TITLE, tone),
+            (page != Page::Queue).then(|| ellipsis::label(label, size::TITLE, tone)),
             (count > 0).then(|| Badge::accent(count.to_string())),
         ]
         .align_y(Center)
