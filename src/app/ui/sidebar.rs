@@ -66,25 +66,28 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
     {
         return None;
     }
-    let mut list = Column::new().spacing(gap::XS);
-    if let Some(items) = group(model, COLLECTION) {
-        list = list.push(items);
-    }
+    let items = |entries: &'static [Entry]| {
+        entries
+            .iter()
+            .filter(|(id, ..)| visible(id))
+            .map(|(_, symbol, name, page)| navigation(model, *symbol, page.clone(), name))
+    };
+    let mut list = Column::with_children(items(COLLECTION)).spacing(gap::XS);
     if services {
         list = list.push(section("Сервисы"));
         for service in model.providers.services() {
-            let symbol = service.icon();
             list = list.push(navigation(
                 model,
-                symbol.unwrap_or(icons::MUSIC_NOTE),
+                service.icon().unwrap_or(icons::MUSIC_NOTE),
                 Page::Service(service.id()),
-                symbol.is_none().then(|| service.name()),
+                service.name(),
             ));
         }
     }
-    for (title, items) in [("Плеер", PLAYBACK), ("На устройстве", FILES)] {
-        if let Some(items) = group(model, items) {
-            list = list.push(section(title)).push(items);
+    for (title, entries) in [("Плеер", PLAYBACK), ("На устройстве", FILES)] {
+        let mut group = items(entries).peekable();
+        if group.peek().is_some() {
+            list = list.push(section(title)).extend(group);
         }
     }
     if visible("playlists") {
@@ -92,15 +95,18 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
         for &index in &catalog.quick_access {
             let (id, name) = &catalog.playlists[index];
             let page = Page::Playlist(*id, name.clone());
-            list = list.push(navigation(model, icons::PLAYLIST_MUSIC, page, Some(name)));
+            list = list.push(navigation(model, icons::PLAYLIST_MUSIC, page, name));
         }
         list = list.push(
-            Button::icon(icons::PLAYLIST_PLUS)
-                .variant(ButtonVariant::Neutral)
+            Button::neutral("+ Новый плейлист")
+                .width(Fill)
                 .on_press(Msg::Dialog(Some(Dialog::Playlist))),
         );
     }
-    let footer = visible("settings").then(|| navigation(model, icons::COG, Page::Settings, None));
+    let footer = visible("settings").then(|| {
+        container(navigation(model, icons::COG, Page::Settings, "Настройки"))
+            .padding(scrollbar::safe(0))
+    });
     let menu = column![
         scrollable(list.padding(scrollbar::safe(0)))
             .direction(scrollbar::vertical())
@@ -113,21 +119,13 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
     Some(menu.into())
 }
 
-fn group(model: &Model, entries: &[Entry]) -> Option<View<'static>> {
-    let mut items = entries
-        .iter()
-        .filter(|(id, ..)| model.config.sidebar_visible(id))
-        .map(|(_, symbol, _, page)| navigation(model, *symbol, page.clone(), None));
-    Some(row![items.next()?].extend(items).spacing(gap::SM).into())
-}
-
 fn section(title: &'static str) -> View<'static> {
     container(muted(title).size(size::BODY))
-        .padding(iced::Padding::new(gap::XS).top(gap::SM))
+        .padding(iced::Padding::new(gap::XS).top(gap::SM).left(gap::MD))
         .into()
 }
 
-fn navigation<'a>(model: &Model, symbol: char, page: Page, name: Option<&'a str>) -> View<'a> {
+fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> View<'a> {
     let active = model.catalog.page == page
         || matches!(
             (&page, &model.catalog.page),
@@ -152,15 +150,16 @@ fn navigation<'a>(model: &Model, symbol: char, page: Page, name: Option<&'a str>
         icon(symbol)
             .size(font::ICON_SIZE)
             .line_height(1.0)
-            .width(uikit::control::CONTROL_HEIGHT)
+            .width(gap::XL)
             .align_x(Center),
-        name.map(|name| label(name, size::TITLE, tone)),
+        label(name, size::TITLE, tone),
         (count > 0).then(|| Badge::accent(count.to_string())),
     ]
-    .align_y(Center);
+    .align_y(Center)
+    .spacing(gap::SM);
     Button::new(entry)
-        .padding(0)
-        .width(if name.is_some() { Fill } else { iced::Shrink })
+        .height(34)
+        .width(Fill)
         .on_press(Msg::Navigate(page))
         .build()
         .style(uikit::button::tab(active))

@@ -97,6 +97,32 @@ fn remote_track() -> Track {
 }
 
 #[tokio::test]
+async fn sidebar_labels_navigate_in_vertical_order() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.player.queue.push(remote_track());
+    let mut previous_y = 0.0;
+    let mut check = |label: &str, page: Page| {
+        let sidebar = super::sidebar::view(&model).unwrap();
+        let (point, messages) = click(&renderer, sidebar, label, Button::Left);
+        assert!(point.y > previous_y, "expected a separate row for {label}");
+        assert!(matches!(messages.as_slice(), [Msg::Navigate(target)] if *target == page));
+        previous_y = point.y;
+    };
+    check("Главная", Page::Home);
+    check("Медиатека", Page::Library);
+    check("Избранное", Page::Favorites);
+    for service in model.providers.services() {
+        check(service.name(), Page::Service(service.id()));
+    }
+    check("История", Page::History);
+    check("Очередь", Page::Queue);
+    check("Загрузки", Page::Downloads);
+    check("Скачано", Page::Downloaded);
+    check("Настройки", Page::Settings);
+}
+
+#[tokio::test]
 async fn toolbar_icons_dispatch_actions_and_keep_busy_import_disabled() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
