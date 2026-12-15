@@ -37,14 +37,12 @@ fn pages() -> impl Iterator<Item = &'static Entry> {
     COLLECTION.iter().chain(PLAYBACK).chain(FILES)
 }
 
-pub(super) fn choices() -> impl Iterator<Item = (&'static str, char, &'static str)> {
-    pages()
-        .map(|&(id, symbol, label, _)| (id, symbol, label))
-        .chain([
-            ("services", icons::MUSIC_NOTE, "Сервисы"),
-            ("playlists", icons::PLAYLIST_MUSIC, "Быстрый доступ"),
-            ("settings", icons::COG, "Настройки"),
-        ])
+pub(super) fn choices() -> impl Iterator<Item = (&'static str, &'static str)> {
+    pages().map(|&(id, _, label, _)| (id, label)).chain([
+        ("services", "Сервисы"),
+        ("playlists", "Быстрый доступ"),
+        ("settings", "Настройки"),
+    ])
 }
 
 impl Model {

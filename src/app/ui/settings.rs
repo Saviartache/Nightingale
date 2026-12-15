@@ -35,25 +35,15 @@ pub(super) fn view(model: &Model) -> View<'_> {
         .into()
 }
 
-fn section(symbol: char, title: &'static str) -> View<'static> {
-    row![
-        icon(symbol)
-            .size(font::ICON_SIZE)
-            .line_height(text::LineHeight::Relative(1.0))
-            .style(text::primary),
-        text(title).size(size::TITLE),
-    ]
-    .width(Fill)
-    .align_y(Center)
-    .spacing(gap::SM)
-    .into()
+fn section(title: &str) -> iced::widget::Text<'_> {
+    text(title).size(size::TITLE).width(Fill)
 }
 
 fn providers(model: &Model) -> View<'_> {
     let active = model.providers.remote().count();
     let total = model.providers.registered_remote().count();
     let header = row![
-        section(glyph::LINK, "Провайдеры"),
+        section("Провайдеры"),
         Badge::accent(format!("Включено · {active} из {total}")),
     ]
     .align_y(Center);
@@ -65,9 +55,7 @@ fn providers(model: &Model) -> View<'_> {
         } else {
             "Поиск, подборки и плейлисты"
         };
-        let symbol = service.icon().unwrap_or(glyph::LINK);
         row![
-            icon(symbol).size(font::ICON_SIZE),
             column![text(service.name()).size(size::TITLE), muted(hint)]
                 .width(Fill)
                 .spacing(gap::XS),
@@ -87,25 +75,16 @@ fn providers(model: &Model) -> View<'_> {
 
 fn menu(model: &Model) -> View<'_> {
     let header = row![
-        section(glyph::BARS, "Боковое меню"),
+        section("Боковое меню"),
         Button::icon(glyph::EYE)
             .variant(ButtonVariant::Neutral)
             .on_press_maybe((!model.config.hidden_sidebar.is_empty()).then_some(Msg::ResetSidebar)),
     ]
     .align_y(Center);
-    let choices = sidebar::choices().map(|(id, symbol, label)| {
-        row![
-            icon(symbol)
-                .size(gap::XL)
-                .line_height(text::LineHeight::Relative(1.0))
-                .width(gap::XL)
-                .align_x(Center),
-            Toggle::new(model.config.sidebar_visible(id))
-                .label(label)
-                .on_toggle(move |visible| Msg::Sidebar(id, visible)),
-        ]
-        .align_y(Center)
-        .spacing(gap::SM)
+    let choices = sidebar::choices().map(|(id, label)| {
+        Toggle::new(model.config.sidebar_visible(id))
+            .label(label)
+            .on_toggle(move |visible| Msg::Sidebar(id, visible))
     });
     let grid = Grid::new(3).gap(gap::SM).extend(choices);
     column![
@@ -120,7 +99,7 @@ fn menu(model: &Model) -> View<'_> {
 fn storage(model: &Model) -> View<'_> {
     column![
         row![
-            section(glyph::FOLDER, "Хранилище"),
+            section("Хранилище"),
             Button::icon(glyph::COPY)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Preference(Action::CopyPath)),

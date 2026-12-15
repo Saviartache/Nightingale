@@ -246,3 +246,30 @@ async fn dialog_icons_keep_playlist_and_file_actions_separate() {
         [Msg::Dialog(Some(Dialog::Remove(item)))] if item.id == track.id
     ));
 }
+
+#[tokio::test]
+async fn settings_keep_button_icons_without_decorative_glyphs() {
+    let renderer = renderer().await;
+    let (_temp, model) = model();
+    let mut panel = super::settings::view(&model);
+    let mut tree = Tree::new(panel.as_widget());
+    let widget = panel.as_widget_mut();
+    let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, AREA));
+    let providers = model
+        .providers
+        .registered_remote()
+        .map(|service| service.icon().unwrap_or(glyph::LINK));
+    for symbol in [glyph::BOLT, icons::PLAYLIST_PLAY, icons::HOME]
+        .into_iter()
+        .chain(providers)
+    {
+        let label = symbol.to_string();
+        let mut target = Target(&label, None);
+        widget.operate(&mut tree, Layout::new(&node), &renderer, &mut target);
+        assert!(target.1.is_none(), "unexpected settings icon {symbol:?}");
+    }
+
+    let theme = icons::THEME_LIGHT_DARK.to_string();
+    let (_, messages) = click(&renderer, panel, &theme, Button::Left);
+    assert!(matches!(messages.as_slice(), [Msg::NextTheme]));
+}

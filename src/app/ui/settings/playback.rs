@@ -33,7 +33,7 @@ fn autostart(state: &State) -> View<'_> {
 pub(super) fn startup(model: &Model) -> View<'_> {
     let config = &model.config;
     column![
-        section(glyph::BOLT, "Запуск и интерфейс"),
+        section("Запуск и интерфейс"),
         autostart(&model.preferences),
         toggle(
             "Начинать с мини-плеера",
@@ -63,7 +63,7 @@ pub(super) fn queue(model: &Model) -> View<'static> {
         preload = preload.on_toggle(|on| Msg::Preference(Action::PreloadNext(on)));
     }
     column![
-        section(icons::PLAYLIST_PLAY, "Воспроизведение"),
+        section("Воспроизведение"),
         toggle(
             "Автопереход к следующему треку",
             config.auto_advance,
@@ -123,7 +123,7 @@ pub(super) fn network(model: &Model) -> View<'static> {
         Action::AutoFfmpeg,
     ));
     column![
-        section(glyph::CLOUD_DOWNLOAD, "Сеть и загрузки"),
+        section("Сеть и загрузки"),
         row![limits, downloads].spacing(gap::XL),
     ]
     .spacing(gap::SM)
