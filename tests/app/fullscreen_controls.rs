@@ -1,6 +1,11 @@
+use super::super::fullscreen;
 use super::*;
 use crate::app::fullscreen::Action;
 use crate::platform::MediaKey;
+use iced::advanced::Renderer as _;
+use iced::{Color, Theme};
+
+const COMPACT: Size = Size::new(540.0, 154.0);
 
 fn expanded() -> (tempfile::TempDir, Model) {
     let (temp, mut model) = model();
@@ -21,6 +26,7 @@ struct AlbumLayout {
     cover: Rectangle,
     title: Rectangle,
     artist: Rectangle,
+    duration: Rectangle,
     queue: Option<(Rectangle, Rectangle)>,
 }
 
@@ -39,6 +45,7 @@ impl Operation for AlbumLayout {
         match text {
             "Первая" if bounds.height > self.title.height => self.title = bounds,
             "Исполнитель" if bounds.height > self.artist.height => self.artist = bounds,
+            "2:44" => self.duration = bounds,
             _ => {}
         }
     }
@@ -52,6 +59,77 @@ impl Operation for AlbumLayout {
         _: &mut dyn iced::advanced::widget::operation::Scrollable,
     ) {
         self.queue = Some((bounds, content));
+    }
+}
+
+fn measure(renderer: &Renderer, mut view: View<'_>, area: Size) -> AlbumLayout {
+    let mut tree = Tree::new(view.as_widget());
+    let widget = view.as_widget_mut();
+    let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, area));
+    let mut layout = AlbumLayout::default();
+    widget.operate(&mut tree, Layout::new(&node), renderer, &mut layout);
+    layout
+}
+
+#[tokio::test]
+async fn compact_cover_and_controls_have_matching_outer_margins() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = expanded();
+    model.player.duration = 164_000;
+    for area in [Size::new(470.0, 144.0), COMPACT, Size::new(700.0, 154.0)] {
+        let AlbumLayout {
+            cover, duration, ..
+        } = measure(&renderer, fullscreen::view(&model, 0.0, true), area);
+        let right = area.width - (duration.x + duration.width);
+        assert!(
+            (cover.x - right).abs() < 0.01,
+            "{area:?}: {cover:?} {right}"
+        );
+        assert_eq!(cover.center_y(), area.height / 2.0);
+    }
+}
+
+fn render_compact(renderer: &mut Renderer, model: &Model, scale: u32) -> image::RgbaImage {
+    let mut view = fullscreen::view(model, uikit::tokens::radius::SURFACE, true);
+    let mut tree = Tree::new(view.as_widget());
+    let widget = view.as_widget_mut();
+    let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, COMPACT));
+    renderer.reset(node.bounds());
+    widget.draw(
+        &tree,
+        renderer,
+        &Theme::Dracula,
+        &Default::default(),
+        Layout::new(&node),
+        Cursor::Unavailable,
+        &node.bounds(),
+    );
+    let size = Size::new(COMPACT.width as u32 * scale, COMPACT.height as u32 * scale);
+    let rgba = Headless::screenshot(renderer, size, scale as f32, Color::TRANSPARENT);
+    image::RgbaImage::from_raw(size.width, size.height, rgba).unwrap()
+}
+
+#[tokio::test]
+async fn compact_background_and_cover_shadow_respect_the_window_corners() {
+    let mut renderer = renderer().await;
+    let (_temp, mut model) = expanded();
+    for scale in [1, 2] {
+        let plain = render_compact(&mut renderer, &model, scale);
+        model
+            .artwork
+            .set_test_preview(model.player.queue.current().unwrap());
+        let preview = render_compact(&mut renderer, &model, scale);
+        model.artwork.clear();
+        assert!(
+            preview[(0, 0)][3] > plain[(0, 0)][3],
+            "preview reaches header"
+        );
+        for frame in [plain, preview] {
+            let bottom = frame.height() - 1;
+            assert!(frame[(frame.width() / 2, bottom)][3] > 0);
+            assert_eq!(frame[(0, bottom)][3], 0);
+            assert_eq!(frame[(frame.width() - 1, bottom)][3], 0);
+        }
     }
 }
 
@@ -70,18 +148,13 @@ async fn artwork_and_labels_share_a_left_edge_and_the_queue_fits_eleven_tracks()
     ] {
         for open in [true, false] {
             let _ = model.update(Msg::Screen(Action::ToggleQueue));
-            let mut view = view(&model, &window);
-            let mut tree = Tree::new(view.as_widget());
-            let widget = view.as_widget_mut();
-            let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, area));
-            let mut layout = AlbumLayout::default();
-            widget.operate(&mut tree, Layout::new(&node), &renderer, &mut layout);
             let AlbumLayout {
                 cover,
                 title,
                 artist,
                 queue,
-            } = layout;
+                ..
+            } = measure(&renderer, view(&model, &window), area);
             assert!(cover.width > 200.0 && cover.y + cover.height <= title.y);
             assert!(title.y < artist.y);
             assert!((cover.x - title.x).abs() < 1.0 && (cover.x - artist.x).abs() < 1.0);

@@ -2,6 +2,13 @@ use super::{Artwork, Bootstrap, Event, Handle, ResultKind, Source, Storage, Trac
 use image::{ImageEncoder, Rgba, RgbaImage, codecs::png::PngEncoder};
 use std::sync::Arc;
 
+#[cfg(feature = "desktop-test")]
+impl Artwork {
+    pub(in crate::app) fn set_test_preview(&mut self, track: &Track) {
+        self.previews(vec![(key(track).to_owned(), Some(vec![255; 256]))]);
+    }
+}
+
 fn png(image: &RgbaImage) -> Vec<u8> {
     let mut data = Vec::new();
     PngEncoder::new(&mut data)

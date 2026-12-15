@@ -20,13 +20,13 @@ pub(super) fn view(model: &Model, corner: f32, mini: bool) -> View<'_> {
     let Some(track) = model.player.queue.current() else {
         return container(heading("Нет трека")).center(Fill).into();
     };
-    let corners = iced::border::bottom(corner);
     let backdrop = model.artwork.preview(track).map(|preview| {
         image(preview)
             .width(Fill)
             .height(Fill)
             .content_fit(ContentFit::Cover)
-            .border_radius(corners)
+            // iced_wgpu 0.14 maps image corners opposite to those of quads.
+            .border_radius(iced::border::top(corner))
             .opacity(0.65_f32)
     });
     let body = responsive(move |area| {
@@ -67,7 +67,7 @@ pub(super) fn view(model: &Model, corner: f32, mini: bool) -> View<'_> {
             container::Style::default()
                 .background(Background::Gradient(shade.into()))
                 .border(iced::Border {
-                    radius: corners,
+                    radius: iced::border::bottom(corner),
                     ..Default::default()
                 })
         })
@@ -93,7 +93,7 @@ fn stage<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         if model.fullscreen.queue_open {
             let available = area.width - gap::XL - (area.width * 0.4).max(300.0);
             let side = available.min(area.height).clamp(0.0, MAX_COVER);
-            let pair = row![artwork(model, track, side), queue::view(model)]
+            let pair = row![artwork(model, track, side, false), queue::view(model)]
                 .spacing(gap::XL)
                 .height(side)
                 .width(Fill);
@@ -101,7 +101,7 @@ fn stage<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         }
         let height = area.height - labels_height() - gap::MD;
         let side = area.width.min(height).clamp(0.0, MAX_COVER);
-        let album = column![artwork(model, track, side), labels(model, track)]
+        let album = column![artwork(model, track, side, false), labels(model, track)]
             .width(side)
             .spacing(gap::MD);
         container(album).center(Fill).into()
@@ -109,7 +109,7 @@ fn stage<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     .into()
 }
 
-fn artwork(model: &Model, track: &Track, side: f32) -> View<'static> {
+fn artwork(model: &Model, track: &Track, side: f32, compact: bool) -> View<'static> {
     if side < 1.0 {
         return Space::new().into();
     }
@@ -123,11 +123,15 @@ fn artwork(model: &Model, track: &Track, side: f32) -> View<'static> {
         None => record(side),
     };
     container(artwork)
-        .style(|_| container::Style {
-            shadow: Shadow {
-                color: with_alpha(Color::BLACK, 0.4),
-                offset: Vector::new(0.0, 14.0),
-                blur_radius: 32.0,
+        .style(move |theme| container::Style {
+            shadow: if compact {
+                uikit::tokens::elevation::resting(&theme.palette())
+            } else {
+                Shadow {
+                    color: with_alpha(Color::BLACK, 0.4),
+                    offset: Vector::new(0.0, 14.0),
+                    blur_radius: 32.0,
+                }
             },
             border: iced::border::rounded(radius::SURFACE),
             background: Some(NIGHT.into()),

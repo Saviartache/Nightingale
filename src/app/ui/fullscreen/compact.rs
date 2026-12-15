@@ -7,9 +7,7 @@ pub(super) fn view<'a>(model: &'a Model, track: &'a Track, area: iced::Size) -> 
     let cover = model.notice.is_none().then(|| {
         let width = (area.width - CONTROLS_WIDTH - 3.0 * gap::MD).clamp(0.0, 320.0);
         let side = width.min(area.height - 2.0 * gap::SM);
-        container(artwork(model, track, side))
-            .center_x(width)
-            .center_y(Fill)
+        artwork(model, track, side, true)
     });
     let labels = column![
         label(&track.title, size::TITLE, LabelTone::Normal),
@@ -29,6 +27,7 @@ pub(super) fn view<'a>(model: &'a Model, track: &'a Track, area: iced::Size) -> 
         .spacing(gap::SM)
         .width(Fill);
     row![cover, body]
+        .align_y(Center)
         .padding([gap::SM, gap::MD])
         .spacing(gap::MD)
         .height(Fill)
