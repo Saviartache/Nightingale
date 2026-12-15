@@ -16,7 +16,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
     } else {
         list(model)
     };
-    column![header, rows].height(Fill).spacing(gap::LG).into()
+    column![header, rows].height(Fill).spacing(gap::SM).into()
 }
 
 fn list(model: &Model) -> View<'_> {
@@ -25,7 +25,7 @@ fn list(model: &Model) -> View<'_> {
     let mut rows = viewport::rows(model, &range, DOWNLOAD_ROW);
     for progress in model.downloads.values().skip(range.start).take(range.len()) {
         let disabled = model.providers.is_disabled(&progress.provider);
-        rows = rows.push(container(item(progress, disabled)).center_y(DOWNLOAD_ROW));
+        rows = rows.push(container(item(progress, disabled)).height(DOWNLOAD_ROW));
     }
     rows = rows.push(Space::new().height((count - range.end) as f32 * DOWNLOAD_ROW));
     scrollable(rows.padding(scrollbar::safe(0)))

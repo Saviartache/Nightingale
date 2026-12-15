@@ -1,4 +1,4 @@
-use super::{COVER, DURATION_WIDTH, Msg, TRACK_ROW, View, gap, radius};
+use super::{COVER, DURATION_WIDTH, Msg, TRACK_CONTENT_HEIGHT, TRACK_ROW, View, gap, radius};
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Layout, Renderer as _, Shell, Widget, layout, mouse, renderer};
 use iced::time::{Duration, Instant};
@@ -80,7 +80,7 @@ impl Widget<Msg, Theme, Renderer> for Placeholders {
             let tone = color::with_alpha(tint, base.a * (1.65 + 0.45 * phase.sin()));
             let row = Rectangle {
                 y,
-                height: TRACK_ROW,
+                height: TRACK_CONTENT_HEIGHT,
                 ..bounds
             };
             draw_row(renderer, row, WIDTHS[i % WIDTHS.len()], tone);

@@ -184,6 +184,34 @@ async fn toolbar_icons_dispatch_actions_and_keep_busy_import_disabled() {
 }
 
 #[tokio::test]
+async fn playlist_and_track_rows_start_one_button_gap_below_the_header() {
+    use uikit::control::CONTROL_HEIGHT;
+    use uikit::layout::gap;
+
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.catalog.playlists = vec![(1, "Mix".into()), (2, "Live".into())];
+    model.catalog.tracks = vec![remote_track(); 2];
+    for (name, page) in [("playlists", Page::Library), ("tracks", Page::History)] {
+        model.catalog.page = page;
+        for index in 0..2 {
+            let top = CONTROL_HEIGHT + gap::SM + index as f32 * super::TRACK_ROW;
+            for offset in [-1.0, 0.0] {
+                let point = Point::new(CONTROL_HEIGHT / 2.0, top + offset);
+                let (_, captured, _) = interact(
+                    &renderer,
+                    catalog::view(&model),
+                    Target("row edge", Some(point)),
+                    Button::Left,
+                    AREA,
+                );
+                assert_eq!(captured, offset == 0.0, "{name} at {point:?}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
 async fn playlist_and_queue_icons_act_on_the_track_or_whole_list() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();

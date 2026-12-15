@@ -95,7 +95,7 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         queue_tools(queue, index),
     ];
     container(line.align_y(Center).spacing(gap::SM))
-        .center_y(TRACK_ROW)
+        .height(TRACK_ROW)
         .into()
 }
 
@@ -151,7 +151,7 @@ fn title<'a>(model: &Model, track: &'a Track, index: usize, current: bool) -> Vi
     ]
     .spacing(gap::XS);
     Button::new(container(title).clip(true).width(Fill))
-        .height(50)
+        .height(TRACK_CONTENT_HEIGHT)
         .padding([0.0, gap::XS])
         .width(Fill)
         .on_press(Msg::Details(index))

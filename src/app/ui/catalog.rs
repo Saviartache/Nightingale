@@ -3,23 +3,29 @@ mod tracks;
 
 use super::*;
 use iced::widget::column;
+use uikit::control::CONTROL_HEIGHT;
 
 const COVER: f32 = 40.0;
 const DURATION_WIDTH: f32 = 48.0;
+const TRACK_CONTENT_HEIGHT: f32 = 50.0;
+// Track controls are centered beside a taller, two-line title.
+const TRACK_GAP: f32 = gap::SM - (TRACK_CONTENT_HEIGHT - CONTROL_HEIGHT) / 2.0;
 
 pub(super) fn view(model: &Model) -> View<'_> {
-    let mut body = column![header(model)].spacing(gap::MD);
     let catalog = &model.catalog;
-    if catalog.page == Page::Library && !catalog.playlists.is_empty() {
-        body = body.push(playlists(model));
+    let (content, spacing) = if catalog.page == Page::Library && !catalog.playlists.is_empty() {
+        (playlists(model), gap::SM)
     } else if !model.rows().is_empty() || catalog.more || catalog.remote_page.is_some() {
-        body = body.push(tracks::list(model));
+        (tracks::list(model), TRACK_GAP)
     } else if catalog.show_loading {
-        body = body.push(loading::rows(6));
+        (loading::rows(6), TRACK_GAP)
     } else {
-        body = body.push(empty(model));
-    }
-    body.height(Fill).into()
+        (empty(model), gap::SM)
+    };
+    column![header(model), content]
+        .spacing(spacing)
+        .height(Fill)
+        .into()
 }
 
 fn header(model: &Model) -> View<'_> {
@@ -39,7 +45,7 @@ fn header(model: &Model) -> View<'_> {
         Page::Settings | Page::Downloads => unreachable!(),
     };
     let mut header = row![ellipsis::label(label, size::DISPLAY, LabelTone::Normal)]
-        .height(uikit::control::CONTROL_HEIGHT)
+        .height(CONTROL_HEIGHT)
         .spacing(gap::SM)
         .align_y(Center);
     if page == &Page::Library {
@@ -123,7 +129,7 @@ fn playlists(model: &Model) -> View<'_> {
             .width(Fill)
             .height(TRACK_ROW - gap::SM)
             .on_press(Msg::Navigate(Page::Playlist(*id, name.clone())));
-        list = list.push(container(open).center_y(TRACK_ROW));
+        list = list.push(container(open).height(TRACK_ROW));
     }
     list = list.push(Space::new().height((entries.len() - range.end) as f32 * TRACK_ROW));
     scrollable(list.padding(scrollbar::safe(0)))
