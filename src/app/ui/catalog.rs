@@ -19,7 +19,7 @@ const TRACK_GAP: f32 = gap::SM - (TRACK_CONTENT_HEIGHT - CONTROL_HEIGHT) / 2.0;
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let catalog = &model.catalog;
-    let (content, spacing) = if catalog.page == Page::Library && !catalog.playlists.is_empty() {
+    let (content, content_gap) = if catalog.page == Page::Library && !catalog.playlists.is_empty() {
         (playlists(model), gap::SM)
     } else if model.row_count() > 0 || catalog.more || catalog.remote_page.is_some() {
         (tracks::list(model), TRACK_GAP)
@@ -28,11 +28,16 @@ pub(super) fn view(model: &Model) -> View<'_> {
     } else {
         (empty(model), gap::SM)
     };
-    let mut body = column![header(model)];
-    if catalog.page.filterable() {
-        body = body.push(filters::bar(model));
-    }
-    body.push(content).spacing(spacing).height(Fill).into()
+    let header = header(model);
+    let toolbar = if catalog.page.filterable() {
+        column![header, filters::bar(model)].spacing(gap::SM).into()
+    } else {
+        header
+    };
+    column![toolbar, content]
+        .spacing(content_gap)
+        .height(Fill)
+        .into()
 }
 
 fn title(model: &Model) -> &str {

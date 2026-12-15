@@ -52,6 +52,21 @@ fn measure(renderer: &Renderer, mut view: View<'_>, height: f32) -> Measurements
 }
 
 #[tokio::test]
+async fn favorites_toolbar_has_equal_gaps_above_and_below_play() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let window = chrome::Window::default();
+    model.catalog.page = Page::Favorites;
+    model.catalog.tracks.push(remote_track());
+
+    let [folder, play, sort] = [glyph::FOLDER_OPEN, icons::PLAY, glyph::ARROW_UP].map(|symbol| {
+        let panel = view(&model, &window);
+        click(&renderer, panel, &symbol.to_string(), Button::Left).0
+    });
+    assert_eq!(sort.y - play.y, play.y - folder.y);
+}
+
+#[tokio::test]
 async fn playlist_rows_reach_both_edges_of_the_catalog() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
