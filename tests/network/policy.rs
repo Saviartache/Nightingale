@@ -62,6 +62,17 @@ fn tunnel_addresses_are_restricted_to_media_services() {
     assert!(!tunnel_address("upload.wikimedia.org.invalid", address));
     assert!(!tunnel_address("example.org", address));
     assert!(!tunnel_address("badgooglevideo.com", address));
+    for host in ["zaycev.cdn.zerocdn.com", "zaycev.maroon.zerocdn.com"] {
+        assert_eq!(tunnel_address(host, address), cfg!(feature = "zaycev"));
+        assert!(!tunnel_address(host, "127.0.0.1".parse().unwrap()));
+    }
+    for host in [
+        "other.cdn.zerocdn.com",
+        "zaycev.invalid.cdn.zerocdn.com",
+        "zaycev.cdn.zerocdn.com.example.org",
+    ] {
+        assert!(!tunnel_address(host, address));
+    }
     assert!(!tunnel_address(
         "www.youtube.com",
         "127.0.0.1".parse().unwrap()

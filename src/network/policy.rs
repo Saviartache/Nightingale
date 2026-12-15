@@ -63,9 +63,14 @@ fn tunnel_address(host: &str, ip: IpAddr) -> bool {
     let IpAddr::V4(addr) = ip.to_canonical() else {
         return false;
     };
-    matches!(addr.octets(), [198, 18..=19, _, _])
-        && (TUNNEL_HOSTS.contains(&host)
-            || TUNNEL_SUFFIXES.iter().any(|&suffix| host.ends_with(suffix)))
+    if !matches!(addr.octets(), [198, 18..=19, _, _]) {
+        return false;
+    }
+    #[cfg(feature = "zaycev")]
+    if crate::config::network::zaycev_cdn(host) {
+        return true;
+    }
+    TUNNEL_HOSTS.contains(&host) || TUNNEL_SUFFIXES.iter().any(|&suffix| host.ends_with(suffix))
 }
 
 fn routable(ip: IpAddr) -> bool {

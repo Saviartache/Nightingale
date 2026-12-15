@@ -11,6 +11,10 @@ use nightingale::storage::Storage;
 use std::{error::Error, time::Duration};
 use tokio::time::timeout;
 
+#[cfg(feature = "zaycev")]
+#[path = "zaycev/live.rs"]
+mod zaycev;
+
 #[cfg(feature = "hitmo")]
 mod discovery;
 
@@ -51,6 +55,12 @@ async fn run() -> Result<(), Box<dyn Error>> {
         registry: ProviderRegistry::default(),
     };
     let mode = std::env::args().nth(1);
+    if mode.as_deref() == Some("--zaycev") {
+        #[cfg(feature = "zaycev")]
+        return timeout(Duration::from_secs(90), zaycev::check(probe)).await?;
+        #[cfg(not(feature = "zaycev"))]
+        return Err("Enable the zaycev feature for --zaycev".into());
+    }
     if mode.as_deref() == Some("--discovery") {
         #[cfg(feature = "hitmo")]
         return timeout(Duration::from_secs(120), discovery::check(probe)).await?;

@@ -4,8 +4,12 @@ mod direct;
 mod hitmo;
 mod local;
 mod registry;
+#[cfg(feature = "zaycev")]
+mod web;
 #[cfg(feature = "youtube")]
 mod youtube;
+#[cfg(feature = "zaycev")]
+mod zaycev;
 
 #[cfg(test)]
 #[path = "../../../tests/plugins/providers/mod.rs"]
@@ -24,6 +28,8 @@ pub use local::LocalLibraryProvider;
 pub use registry::{ProviderRegistry, validate_base_url};
 #[cfg(feature = "youtube")]
 pub use youtube::YouTubeMusicProvider;
+#[cfg(feature = "zaycev")]
+pub use zaycev::ZaycevProvider;
 
 pub fn builtins(db: Database, client: reqwest::Client) -> Result<ProviderRegistry, String> {
     let mut providers = ProviderRegistry::default();
@@ -31,6 +37,8 @@ pub fn builtins(db: Database, client: reqwest::Client) -> Result<ProviderRegistr
     providers.register(DirectProvider)?;
     #[cfg(feature = "hitmo")]
     providers.register(HitmoProvider::new(client.clone()))?;
+    #[cfg(feature = "zaycev")]
+    providers.register(ZaycevProvider::new(client.clone()))?;
     #[cfg(feature = "youtube")]
     providers.register(YouTubeMusicProvider::new(client))?;
     #[cfg(not(feature = "youtube"))]

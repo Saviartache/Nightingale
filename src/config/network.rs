@@ -1,6 +1,15 @@
 #[cfg(feature = "youtube")]
 const YOUTUBE_CDN: &str = ".googlevideo.com";
 
+#[cfg(feature = "zaycev")]
+pub(crate) fn zaycev_cdn(host: &str) -> bool {
+    host.strip_prefix("zaycev.")
+        .and_then(|s| s.strip_suffix(".zerocdn.com"))
+        .is_some_and(|node| {
+            (1..=63).contains(&node.len()) && node.bytes().all(|c| c.is_ascii_alphanumeric())
+        })
+}
+
 /// Exact public hosts eligible for the system tunnel's RFC 2544 address range.
 pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     "upload.wikimedia.org",
@@ -22,6 +31,12 @@ pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     "p1.hitmo.net",
     #[cfg(feature = "hitmo")]
     "d1.hitmo.net",
+    #[cfg(feature = "zaycev")]
+    "zaycev.net",
+    #[cfg(feature = "zaycev")]
+    "cdnimg.zaycev.net",
+    #[cfg(feature = "zaycev")]
+    "dl.zaycev.net",
 ];
 
 pub(crate) const TUNNEL_SUFFIXES: &[&str] = &[

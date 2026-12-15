@@ -120,6 +120,7 @@ impl Model {
             Ok(url) => url,
             Err(error) => return self.error(error),
         };
+        let changed = provider.base_url().as_ref() != Some(&url);
         let address = url.origin().ascii_serialization();
         if let Err(error) = provider.set_base_url(url) {
             return self.error(error);
@@ -129,10 +130,13 @@ impl Model {
         } else {
             self.config.provider_urls.insert((*id).into(), address);
         }
+        let id = *id;
         self.dialog = None;
         self.notice = None;
-        self.clear_audio_cache();
-        self.refresh_suggestions()
+        if !changed {
+            return Task::none();
+        }
+        Task::batch([self.refresh_audio_origin(id), self.refresh_suggestions()])
     }
 
     pub(super) fn set_sidebar(&mut self, id: &'static str, visible: bool) {

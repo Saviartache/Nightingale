@@ -98,6 +98,13 @@ pub trait MusicProvider: Send + Sync {
     fn id(&self) -> &'static str;
     fn name(&self) -> &'static str;
     fn capabilities(&self) -> ProviderCapabilities;
+    fn description(&self) -> &'static str {
+        if self.capabilities().file_links {
+            "Аудиофайлы по ссылкам HTTPS"
+        } else {
+            "Поиск, подборки и плейлисты"
+        }
+    }
     fn icon(&self) -> Option<char> {
         None
     }

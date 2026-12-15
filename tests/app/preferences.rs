@@ -150,3 +150,38 @@ async fn disabling_a_service_stops_a_stream_and_preserves_playing_local_copies()
     let _ = model.update(Message::Provider("local", false));
     assert!(model.providers.local().is_ok());
 }
+
+#[cfg(feature = "zaycev")]
+#[tokio::test]
+async fn zaycev_address_survives_restart_while_disabled_and_resets_independently() {
+    let (_temp, mut model, _startup) = isolated();
+    let address = "https://music.example.org";
+    let link = format!("{address}/pages/67170/6717082.shtml");
+    let old = "https://zaycev.net/pages/67170/6717082.shtml";
+    let track = model.providers.track_link(old).unwrap();
+    model
+        .config
+        .provider_urls
+        .insert("other".into(), "https://other.example.org".into());
+    let _ = model.update(Message::Provider("zaycev", false));
+    let edit = Dialog::BaseUrl("zaycev", address.into());
+    let _ = model.update(Message::Dialog(Some(edit)));
+    let _ = model.update(Message::Preference(Action::ApplyBaseUrl));
+    assert_eq!(model.config.provider_urls["zaycev"], address);
+    model.storage.save_config(&model.config).unwrap();
+    let boot = Bootstrap::isolated(model.storage.clone()).unwrap();
+    let (mut restored, _tasks) = Arc::new(boot).start().unwrap();
+    assert!(restored.providers.track_link(&link).is_err());
+    let _ = restored.update(Message::Provider("zaycev", true));
+    assert_eq!(restored.providers.track_link(&link).unwrap(), track);
+    let reset = Dialog::BaseUrl("zaycev", "https://zaycev.net".into());
+    let _ = restored.update(Message::Dialog(Some(reset)));
+    let _ = restored.update(Message::Preference(Action::ApplyBaseUrl));
+    assert!(!restored.config.provider_urls.contains_key("zaycev"));
+    assert_eq!(
+        restored.config.provider_urls["other"],
+        "https://other.example.org"
+    );
+    assert!(restored.providers.track_link(&link).is_err());
+    assert_eq!(restored.providers.track_link(old).unwrap(), track);
+}

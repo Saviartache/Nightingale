@@ -71,11 +71,7 @@ fn providers(model: &Model) -> View<'_> {
     let services = model.providers.registered_remote().map(|service| {
         let id = service.id();
         let state = model.providers.find(id).is_some();
-        let hint = if service.capabilities().file_links {
-            "Аудиофайлы по ссылкам HTTPS"
-        } else {
-            "Поиск, подборки и плейлисты"
-        };
+        let hint = service.description();
         row![
             column![text(service.name()).size(size::TITLE), muted(hint)]
                 .width(Fill)

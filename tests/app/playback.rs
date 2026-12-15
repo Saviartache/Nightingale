@@ -158,6 +158,32 @@ async fn selecting_youtube_waits_for_the_provider_and_reports_resolution_errors(
     assert_eq!(model.notice, Some((true, "no direct stream".into())));
 }
 
+#[cfg(feature = "zaycev")]
+#[tokio::test]
+async fn changing_site_restarts_only_the_pending_stream_and_discards_old_replies() {
+    let (_temp, mut model, _) = playing();
+    let track = model
+        .providers
+        .track_link("https://zaycev.net/pages/67170/6717082.shtml")
+        .unwrap();
+    model.player = Playback::restore(Queue::restore(vec![track.clone()], 0), 250);
+    let _start = model.start(250, true, false);
+    let before = model.player.revision;
+    let change = |model: &mut Model, url: &str| {
+        model.dialog = Some(Dialog::BaseUrl("zaycev", url.into()));
+        model.preference(preferences::Action::ApplyBaseUrl)
+    };
+    let _same = change(&mut model, "https://zaycev.net/");
+    assert_eq!(model.player.revision, before);
+    let _replacement = change(&mut model, "https://music.example.org");
+    assert_ne!(model.player.revision, before);
+    let stale = PlaybackSource::Direct("zaycev", "fixture:old".into());
+    let _ignored = model.resolved(before, Ok(stale));
+    assert!(model.player.starting() && !model.player.active);
+    assert!(model.player.sources.get(&track).is_none());
+    assert_eq!(model.player.position, 250);
+}
+
 #[tokio::test]
 async fn prefetch_and_auto_advance_skip_unavailable_streams_but_keep_their_local_copies() {
     let (_temp, mut model, _) = playing();

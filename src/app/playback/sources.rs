@@ -88,6 +88,20 @@ impl Sources {
 }
 
 impl Model {
+    pub(in crate::app) fn refresh_audio_origin(&mut self, provider: &str) -> Task<Message> {
+        self.clear_audio_cache();
+        let Some(track) = self.player.queue.current() else {
+            return Task::none();
+        };
+        if self.player.request.is_none() || track.provider != provider {
+            return Task::none();
+        }
+        // A late response from the previous site must not repopulate the source cache.
+        let track = track.clone();
+        self.interrupt();
+        self.open(track, true)
+    }
+
     pub(super) fn open(&mut self, track: Track, online: bool) -> Task<Message> {
         let player = &mut self.player;
         let planned = !online && track.local_path.is_none() && player.ahead.matches(&track);
