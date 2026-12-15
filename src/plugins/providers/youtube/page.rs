@@ -4,14 +4,23 @@ use std::time::Duration;
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const TOO_LARGE: &str = "Превышен допустимый размер ответа YouTube";
+// Allow two 8-second connection attempts and the retry delay within the UI deadline.
+const PAGE_TIMEOUT: Duration = Duration::from_secs(18);
 
 pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
-    tokio::time::timeout(
-        Duration::from_secs(12),
-        request(client, url, "text/html", MAX_BYTES),
-    )
-    .await
-    .map_err(|_| super::TIMEOUT)?
+    request(client, url, "text/html", MAX_BYTES).await
+}
+
+fn page_error(error: reqwest::Error) -> &'static str {
+    if error.is_timeout() {
+        super::TIMEOUT
+    } else if error.is_connect() {
+        "Не удалось подключиться к YouTube"
+    } else if error.is_body() || error.is_decode() {
+        "Не удалось прочитать ответ YouTube"
+    } else {
+        "Не удалось получить страницу YouTube"
+    }
 }
 
 pub(super) async fn request(
@@ -30,13 +39,14 @@ pub(super) async fn request(
     {
         return Err("Недопустимый адрес YouTube".into());
     }
-    let request = client
-        .get(url)
-        .header(reqwest::header::ACCEPT, accept)
-        .timeout(Duration::from_secs(18));
-    let response = crate::network::get(request)
+    let request = client.get(url).header(reqwest::header::ACCEPT, accept);
+    tokio::time::timeout(PAGE_TIMEOUT, receive(request, limit))
         .await
-        .map_err(|_| "Не удалось получить страницу YouTube")?;
+        .map_err(|_| super::TIMEOUT)?
+}
+
+async fn receive(request: reqwest::RequestBuilder, limit: usize) -> Result<String, String> {
+    let response = crate::network::get(request).await.map_err(page_error)?;
     if response.status().is_redirection()
         && response
             .headers()
@@ -62,7 +72,7 @@ pub(super) async fn body(mut response: reqwest::Response, limit: usize) -> Resul
         return Err(TOO_LARGE.into());
     }
     let mut data = Vec::with_capacity(expected as usize);
-    while let Some(bytes) = response.chunk().await.map_err(|_| "Сбой чтения YouTube")? {
+    while let Some(bytes) = response.chunk().await.map_err(page_error)? {
         if bytes.len() > limit - data.len() {
             return Err(TOO_LARGE.into());
         }

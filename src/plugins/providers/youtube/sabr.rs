@@ -1,6 +1,6 @@
 mod window;
 
-use super::{AudioSource, TIMEOUT, abr, page, stream, ump};
+use super::{AudioSource, abr, audio_error, page, stream, ump};
 use crate::core::{Chunk, PlaybackSource, SegmentSource, Segments};
 use base64::prelude::{BASE64_URL_SAFE, BASE64_URL_SAFE_NO_PAD, Engine};
 use futures::future::BoxFuture;
@@ -20,6 +20,14 @@ const UNAVAILABLE: &str = "Сервер YouTube не предоставил за
 const MAX_RESPONSE: usize = 8 * 1024 * 1024;
 const WEB: u32 = 1;
 const AAC: u32 = 140;
+const UMP: &str = "application/vnd.yt-ump";
+
+fn is_ump(content_type: &str) -> bool {
+    content_type
+        .split(';')
+        .next()
+        .is_some_and(|mime| mime.trim().eq_ignore_ascii_case(UMP))
+}
 
 struct Audio {
     client: Client,
@@ -56,13 +64,7 @@ pub(super) fn source(client: Client, data: &Value) -> Result<AudioSource, String
         .ok_or(INVALID)?
         .iter()
         .take(256)
-        .find(|item| {
-            item["itag"] == AAC
-                && item["isDrc"] != true
-                && item["audioTrack"]["audioIsDefault"] != false
-                && item["mimeType"] == "audio/mp4; codecs=\"mp4a.40.2\""
-                && !stream::protected(item)
-        })
+        .find(|item| item["itag"] == AAC && stream::aac(item))
         .ok_or(INVALID)?;
     let number = |name: &str| {
         format[name]
@@ -118,13 +120,13 @@ impl Audio {
                 .client
                 .post(url)
                 .header(header::CONTENT_TYPE, "application/x-protobuf")
-                .header(header::ACCEPT, "application/vnd.yt-ump")
+                .header(header::ACCEPT, UMP)
                 .header(header::ACCEPT_ENCODING, "identity")
                 .timeout(Duration::from_secs(20))
                 .body(body.clone())
                 .send()
                 .await
-                .map_err(|_| TIMEOUT)?;
+                .map_err(audio_error)?;
             if !response.status().is_success() {
                 return Err(format!(
                     "YouTube отклонил запрос аудио · HTTP {}",
@@ -135,14 +137,14 @@ impl Audio {
                 .headers()
                 .get(header::CONTENT_TYPE)
                 .and_then(|v| v.to_str().ok())
-                .is_some_and(|s| s.split(';').next() == Some("application/vnd.yt-ump"))
+                .is_some_and(is_ump)
             {
                 return Err(UNAVAILABLE.into());
             }
             let mut parser = ump::Parser::for_track(&self.video, self.modified);
             let mut bytes = 0;
             let mut segments = Vec::new();
-            while let Some(chunk) = response.chunk().await.map_err(|_| UNAVAILABLE)? {
+            while let Some(chunk) = response.chunk().await.map_err(audio_error)? {
                 bytes += chunk.len();
                 if bytes > MAX_RESPONSE {
                     return Err(INVALID.into());
@@ -193,6 +195,10 @@ impl SegmentSource for Audio {
 
     fn size(&self) -> u64 {
         self.size
+    }
+
+    fn duration_ms(&self) -> Option<u64> {
+        Some(self.duration)
     }
 
     fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {

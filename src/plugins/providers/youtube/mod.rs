@@ -3,8 +3,10 @@ mod abr;
 mod captions;
 mod catalog;
 mod continuation;
+mod guest;
 mod page;
 mod playlist;
+mod ranges;
 mod sabr;
 mod stream;
 mod ump;
@@ -18,7 +20,19 @@ use std::time::Duration;
 use tokio::time::timeout;
 
 const HOSTS: &[&str] = &["music.youtube.com", "www.youtube.com"];
-const TIMEOUT: &str = "YouTube не отвечает. Проверьте сеть и обновите список";
+const TIMEOUT: &str = "Истекло время ожидания ответа YouTube";
+
+pub(super) fn audio_error(error: reqwest::Error) -> &'static str {
+    if error.is_timeout() {
+        "Истекло время ожидания аудио YouTube"
+    } else if error.is_connect() {
+        "Не удалось подключиться к аудиосерверу YouTube"
+    } else if error.is_body() || error.is_decode() {
+        "Не удалось прочитать аудиопоток YouTube"
+    } else {
+        "Не удалось запросить аудио YouTube"
+    }
+}
 
 fn valid_id(id: &str) -> bool {
     id.len() == 11 && identifier(id)
@@ -144,9 +158,9 @@ impl MusicProvider for YouTubeMusicProvider {
 
     fn search(&self, query: String, offset: usize, limit: usize) -> Call<'_, Vec<Track>> {
         Box::pin(async move {
-            timeout(Duration::from_secs(30), self.find(&query, offset, limit))
+            timeout(Duration::from_secs(19), self.find(&query, offset, limit))
                 .await
-                .map_err(|_| TIMEOUT)?
+                .map_err(|_| "Истекло время поиска на YouTube")?
         })
     }
 

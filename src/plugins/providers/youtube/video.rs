@@ -10,7 +10,7 @@ mod tests;
 pub(crate) const MAX_BYTES: u64 = 512 * 1024 * 1024;
 
 pub(crate) async fn source(client: &Client, track: &Track) -> Result<Url, String> {
-    stream::player(client, track_id(track)?, |data, _| select(data)).await
+    stream::player(client, track_id(track)?, |data, _, _| select(data)).await
 }
 
 fn select(data: &Value) -> Result<Url, String> {

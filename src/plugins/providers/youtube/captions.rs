@@ -15,7 +15,7 @@ impl YouTubeMusicProvider {
         client: &Client,
         track: &Track,
     ) -> Result<Vec<(u64, String)>, String> {
-        let url = stream::player(client, track_id(track)?, |data, id| {
+        let url = stream::player(client, track_id(track)?, |data, id, _| {
             stream::streaming_data(data)?;
             Ok(select(data, id))
         })

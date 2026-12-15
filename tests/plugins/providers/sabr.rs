@@ -1,10 +1,21 @@
-use super::{Client, PlaybackSource, Window, abr::State, source, ump::Segment};
+use super::{Client, PlaybackSource, Window, abr::State, page, source, ump::Segment};
+use reqwest::dns::{Name, Resolve, Resolving};
 use serde_json::{Value, json};
+use std::io::ErrorKind;
 
 #[path = "sabr/fragmented.rs"]
 mod fragmented;
 
 const URL: &str = "https://rr1.googlevideo.com/videoplayback?itag=140&expire=1234";
+
+struct Offline(ErrorKind);
+
+impl Resolve for Offline {
+    fn resolve(&self, _: Name) -> Resolving {
+        let error = std::io::Error::new(self.0, "private resolver details");
+        Box::pin(async move { Err(error.into()) })
+    }
+}
 
 fn response() -> Value {
     json!({
@@ -30,6 +41,36 @@ fn response() -> Value {
 }
 
 #[tokio::test]
+async fn page_and_audio_failures_identify_the_stage_without_exposing_urls() {
+    for (kind, page_error, audio_error) in [
+        (
+            ErrorKind::ConnectionRefused,
+            "Не удалось подключиться к YouTube",
+            "Не удалось подключиться к аудиосерверу YouTube",
+        ),
+        (
+            ErrorKind::TimedOut,
+            "Истекло время ожидания ответа YouTube",
+            "Истекло время ожидания аудио YouTube",
+        ),
+    ] {
+        let client = Client::builder()
+            .no_proxy()
+            .dns_resolver(Offline(kind))
+            .build()
+            .unwrap();
+        let url = "https://www.youtube.com/watch?v=abcdefghijk"
+            .parse()
+            .unwrap();
+        assert_eq!(page::fetch(&client, url).await.unwrap_err(), page_error);
+        let PlaybackSource::Segments(stream) = source(client, &response()).unwrap().playback else {
+            panic!("expected segmented media");
+        };
+        assert_eq!(stream.read(0).await.err().as_deref(), Some(audio_error));
+    }
+}
+
+#[tokio::test]
 async fn public_sabr_metadata_yields_one_bounded_opaque_stream() {
     let audio = source(Client::new(), &response()).unwrap();
     assert_eq!(audio.download.as_deref(), Some(URL));
@@ -40,9 +81,18 @@ async fn public_sabr_metadata_yields_one_bounded_opaque_stream() {
         panic!("expected segmented media");
     };
     assert_eq!(stream.0.size(), 500);
+    assert_eq!(stream.0.duration_ms(), Some(32_500));
     assert_eq!(stream.0.provider(), "youtube");
     assert_eq!(stream.0.url(), URL);
     assert!(stream.0.chunk(500).await.is_err());
+}
+
+#[test]
+fn ump_mime_ignores_case_and_padding_but_requires_the_exact_type() {
+    assert!(super::is_ump("application/vnd.yt-ump"));
+    assert!(super::is_ump(" Application/Vnd.Yt-Ump \t; version=1"));
+    assert!(!super::is_ump("application/vnd.yt-ump2"));
+    assert!(!super::is_ump("text/html; type=application/vnd.yt-ump"));
 }
 
 #[test]

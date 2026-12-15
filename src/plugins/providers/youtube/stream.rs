@@ -1,4 +1,4 @@
-use super::{AudioSource, bookmark, page, sabr, valid_id};
+use super::{AudioSource, bookmark, guest, page, ranges, sabr, valid_id};
 use crate::core::{PlaybackSource, Track};
 use crate::network::stream_url;
 use reqwest::{Client, Url};
@@ -10,18 +10,33 @@ use std::cmp::Reverse;
 mod tests;
 
 pub(super) async fn read(client: &Client, id: &str) -> Result<Track, String> {
-    player(client, id, |data, id| Ok(metadata(data, id))).await
+    player(client, id, |data, id, _| Ok(metadata(data, id))).await
+}
+
+enum Selection {
+    Ready(Vec<AudioSource>),
+    Guest {
+        visitor: String,
+        fallback: Result<Vec<AudioSource>, String>,
+    },
 }
 
 pub(super) async fn audio(client: &Client, id: &str) -> Result<Vec<AudioSource>, String> {
     let http = client.clone();
-    player(client, id, move |data, _| sources(data, http)).await
+    let selection = player(client, id, move |data, _, html| sources(data, html, http)).await?;
+    match selection {
+        Selection::Ready(tracks) => Ok(tracks),
+        Selection::Guest { visitor, fallback } => {
+            let reply = guest::player(client, id, &visitor).await;
+            guest_audio(reply, id, client, fallback)
+        }
+    }
 }
 
 pub(super) async fn player<T: Send + 'static>(
     client: &Client,
     id: &str,
-    decode: impl FnOnce(&Value, &str) -> Result<T, String> + Send + 'static,
+    decode: impl FnOnce(&Value, &str, &str) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     if !valid_id(id) {
         return Err("Неверный ID видео".into());
@@ -33,17 +48,14 @@ pub(super) async fn player<T: Send + 'static>(
     tokio::task::spawn_blocking(move || {
         let data = page::extract(&html, "ytInitialPlayerResponse")
             .ok_or("На странице нет публичных данных проигрывателя")?;
-        parse(&data, &id, decode)
+        validate(&data, &id)?;
+        decode(&data, &id, &html)
     })
     .await
     .map_err(|_| "Ошибка чтения данных трека")?
 }
 
-fn parse<T>(
-    data: &Value,
-    id: &str,
-    decode: impl FnOnce(&Value, &str) -> Result<T, String>,
-) -> Result<T, String> {
+fn validate(data: &Value, id: &str) -> Result<(), String> {
     match data["playabilityStatus"]["status"].as_str() {
         Some("OK") => {}
         Some("LOGIN_REQUIRED" | "AGE_CHECK_REQUIRED") => {
@@ -55,7 +67,7 @@ fn parse<T>(
     if details["videoId"] != id || details["isPrivate"] == true {
         return Err("Нет открытых данных выбранного трека".into());
     }
-    decode(data, id)
+    Ok(())
 }
 
 fn metadata(data: &Value, id: &str) -> Track {
@@ -87,22 +99,55 @@ pub(super) fn streaming_data(data: &Value) -> Result<&Value, String> {
     Ok(streams)
 }
 
-fn sources(data: &Value, client: Client) -> Result<Vec<AudioSource>, String> {
+fn sources(data: &Value, html: &str, client: Client) -> Result<Selection, String> {
     let streams = streaming_data(data)?;
+    let tracks = direct(streams, &client);
+    if !tracks.is_empty() {
+        return Ok(Selection::Ready(tracks));
+    }
+    let fallback = if streams["serverAbrStreamingUrl"].is_string() {
+        sabr::source(client, data).map(|audio| vec![audio])
+    } else {
+        Err("YouTube не предоставил открытый аудиопоток AAC для этой записи".into())
+    };
+    if streams["adaptiveFormats"]
+        .as_array()
+        .is_some_and(|formats| formats.iter().take(256).any(aac))
+        && let Some(visitor) = guest::visitor(data, html)
+    {
+        return Ok(Selection::Guest { visitor, fallback });
+    }
+    fallback.map(Selection::Ready)
+}
+
+fn guest_audio(
+    reply: Result<Value, guest::Error>,
+    id: &str,
+    client: &Client,
+    fallback: Result<Vec<AudioSource>, String>,
+) -> Result<Vec<AudioSource>, String> {
+    let data = match reply {
+        Ok(data) => data,
+        Err(guest::Error::Transport(message)) => return fallback.map_err(|_| message.into()),
+        Err(guest::Error::Player(message)) => return Err(message),
+    };
+    validate(&data, id)?;
+    let tracks = direct(streaming_data(&data)?, client);
+    if tracks.is_empty() {
+        return fallback;
+    }
+    Ok(tracks)
+}
+
+fn direct(streams: &Value, client: &Client) -> Vec<AudioSource> {
     let choices: Vec<_> = streams["adaptiveFormats"]
         .as_array()
         .into_iter()
         .flatten()
         .take(256)
-        .filter_map(source)
+        .filter_map(|format| source(format, client))
         .collect();
-    if choices.is_empty() {
-        if streams["serverAbrStreamingUrl"].is_string() {
-            return sabr::source(client, data).map(|audio| vec![audio]);
-        }
-        return Err("YouTube не предоставил открытый аудиопоток AAC для этой записи".into());
-    }
-    Ok(ranked(choices))
+    ranked(choices)
 }
 
 fn ranked(mut choices: Vec<(u64, AudioSource)>) -> Vec<AudioSource> {
@@ -123,6 +168,7 @@ pub(super) fn protected(data: &Value) -> bool {
     .any(|k| data.get(*k).is_some())
 }
 
+#[cfg(feature = "desktop")]
 pub(super) fn direct_url(format: &Value) -> Option<Url> {
     if protected(format) {
         return None;
@@ -138,16 +184,15 @@ pub(super) fn cdn(raw: &str) -> Option<Url> {
     Some(url)
 }
 
-fn source(format: &Value) -> Option<(u64, AudioSource)> {
-    if format["audioTrack"]["audioIsDefault"] == false {
-        return None;
-    }
-    let mime = format["mimeType"].as_str()?;
-    if !mime.starts_with("audio/mp4;") || !mime.contains("mp4a.40.2\"") {
-        return None;
-    }
-    let url = direct_url(format)?;
-    Some(aac(url, bitrate(format)?))
+pub(super) fn aac(format: &Value) -> bool {
+    format["audioTrack"]["audioIsDefault"] != false
+        && format["isVb"] != true
+        && format["isDrc"] != true
+        && format["mimeType"]
+            .as_str()
+            .and_then(|mime| mime.strip_prefix("audio/mp4;"))
+            .is_some_and(|codec| codec.trim() == r#"codecs="mp4a.40.2""#)
+        && !protected(format)
 }
 
 pub(super) fn bitrate(format: &Value) -> Option<u64> {
@@ -160,14 +205,32 @@ pub(super) fn bitrate(format: &Value) -> Option<u64> {
     Some((bps + 500) / 1000)
 }
 
-fn aac(url: Url, rate: u64) -> (u64, AudioSource) {
-    (
+fn number(value: &Value) -> Option<u64> {
+    value.as_u64().or_else(|| value.as_str()?.parse().ok())
+}
+
+fn source(format: &Value, client: &Client) -> Option<(u64, AudioSource)> {
+    if !aac(format) {
+        return None;
+    }
+    let url = cdn(format["url"].as_str()?)?;
+    let rate = bitrate(format)?;
+    let download = url.to_string();
+    let playback = if let Some(size) = format.get("contentLength") {
+        let size = number(size).filter(|n| (1..=crate::storage::MAX_BYTES).contains(n))?;
+        let duration =
+            number(&format["approxDurationMs"]).filter(|n| *n > 0 && *n <= i64::MAX as u64);
+        ranges::playback(client, url, size, duration)
+    } else {
+        PlaybackSource::Direct("youtube", url.into())
+    };
+    Some((
         rate,
         AudioSource {
-            playback: PlaybackSource::Direct("youtube", url.to_string()),
+            playback,
             format: "m4a".into(),
             quality: format!("{rate} кбит/с"),
-            download: Some(url.into()),
+            download: Some(download),
         },
-    )
+    ))
 }

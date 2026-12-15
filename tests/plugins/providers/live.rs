@@ -51,9 +51,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
     if mode.as_deref() == Some("--direct") {
         probe.registry.register(DirectProvider)?;
         let job = Download::direct(DIRECT)?;
-        probe.play(job.track.clone()).await?;
+        probe.play(job.track.clone(), false).await?;
         let saved = probe.download(job).await?;
-        return probe.play(saved).await;
+        return probe.play(saved, false).await;
     }
     let provider = YouTubeMusicProvider::new(probe.client.clone());
     if mode.as_deref() == Some("--playlist") {
@@ -95,15 +95,21 @@ async fn run() -> Result<(), Box<dyn Error>> {
         println!("Music catalog returned {} tracks", tracks.len());
         return Ok(());
     }
-    let music = mode.as_deref() == Some("--music");
-    let query = if music {
-        "YouTube Audio Library Creative Commons"
-    } else {
-        "Big Buck Bunny"
+    let full = mode.as_deref() == Some("--full-music");
+    let query = match mode.as_deref() {
+        Some("--full-music") => "Kevin MacLeod Monkeys Spinning Monkeys",
+        Some("--music") => "YouTube Audio Library Creative Commons",
+        _ => "Big Buck Bunny",
     };
     let results = provider.search(query.into(), 0, 5).await?;
     println!("Search returned {} results", results.len());
-    let id: &str = if music {
+    let id: &str = if full {
+        &results
+            .iter()
+            .find(|t| (75_000..=240_000).contains(&t.duration_ms))
+            .ok_or("Missing short music result")?
+            .source_id
+    } else if mode.as_deref() == Some("--music") {
         &results.first().ok_or("Missing music results")?.source_id
     } else {
         TRACK
@@ -111,6 +117,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let track = provider.metadata(id.into()).await?;
     if track.source_id != id {
         return Err("Unexpected track ID".into());
+    }
+    if full && !(75_000..=240_000).contains(&track.duration_ms) {
+        return Err("Missing or inconsistent playback duration".into());
     }
     println!("Metadata received, duration = {} ms", track.duration_ms);
     if mode.as_deref() == Some("--streams") {
@@ -141,11 +150,12 @@ async fn run() -> Result<(), Box<dyn Error>> {
     }
     probe.registry.register(provider)?;
     if mode.as_deref() == Some("--download") {
-        probe
+        let saved = probe
             .download(Download::temporary(probe.registry.bookmark(&track))?)
             .await?;
+        probe.play(saved, false).await?;
     } else {
-        probe.play(track).await?;
+        timeout(Duration::from_secs(360), probe.play(track, full)).await??;
     }
     Ok(())
 }
@@ -192,7 +202,8 @@ impl Probe {
         Ok(saved)
     }
 
-    async fn play(&self, track: Track) -> Result<(), Box<dyn Error>> {
+    async fn play(&self, track: Track, full: bool) -> Result<(), Box<dyn Error>> {
+        let duration = track.duration_ms;
         let local = track.local_path.clone();
         let source = self.registry.resolve(track, false).await?;
         let mode = match (&source, local) {
@@ -207,16 +218,23 @@ impl Probe {
         )?;
         let mut events = events.boxed();
         player.play(source, 0, 0.0)?;
+        let mut position = 0;
         loop {
             match timeout(Duration::from_secs(75), events.next()).await? {
-                Some(PlaybackEvent::Position(ms)) if ms >= 500 => break,
-                Some(PlaybackEvent::Position(_) | PlaybackEvent::Started(_)) => {}
+                Some(PlaybackEvent::Position(ms)) => {
+                    position = ms;
+                    if !full && ms >= 500 {
+                        break;
+                    }
+                }
+                Some(PlaybackEvent::Started(_)) => {}
+                Some(PlaybackEvent::Ended) if full && duration.abs_diff(position) <= 1500 => break,
                 Some(PlaybackEvent::Failed(error)) => return Err(error.into()),
                 _ => return Err("Unexpected end of audio".into()),
             }
         }
         player.control(Control::Stop)?;
-        println!("Native {mode} playback verified (500 ms)");
+        println!("Native {mode} playback verified ({position} ms)");
         Ok(())
     }
 }
