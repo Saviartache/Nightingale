@@ -13,7 +13,7 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
     let modal = match dialog {
         Dialog::Playlist => playlist(model, "Новый плейлист", Library::Create),
         Dialog::CopyPlaylist => playlist(model, "Сохранить плейлист", Library::CopyPlaylist),
-        Dialog::Add(track) => add(model, track),
+        Dialog::Add(_) => form(model, playlists(model)).title("Добавить в плейлист"),
         Dialog::Link => link(model),
         Dialog::Quality(options, choice) => quality(model, options, *choice),
         Dialog::Details(track) => details(model, track),
@@ -59,40 +59,25 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
 
 fn playlist<'a>(model: &'a Model, title: &str, action: Library) -> Modal<'a, Msg> {
     let submit = Msg::Library(action);
-    form(model, playlist_name(model, "Название", submit.clone()))
-        .title(title)
-        .on_enter(submit)
-}
-
-fn playlist_name<'a>(
-    model: &'a Model,
-    placeholder: &'static str,
-    submit: Msg,
-) -> TextInput<'a, Msg> {
-    TextInput::new(placeholder, &model.playlist_name)
+    let field = TextInput::new("Название", &model.playlist_name)
         .id("playlist-name")
         .on_input(|s| Msg::Input(Field::Playlist, s))
-        .on_submit(submit)
+        .on_submit(submit.clone());
+    form(model, field).title(title).on_enter(submit)
 }
 
-fn add<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
-    let mut body = column![label(&track.title, size::TITLE, LabelTone::Normal)].spacing(gap::SM);
-    if !model.catalog.playlists.is_empty() {
-        let lists = model.catalog.playlists.iter().map(|(id, name)| {
-            Button::new(label(name, size::TITLE, LabelTone::Normal))
-                .variant(ButtonVariant::Neutral)
-                .width(Fill)
-                .on_press(Msg::Library(Library::Add(*id)))
-                .into()
-        });
-        let list = Column::with_children(lists).spacing(gap::SM);
-        body = body.push(List::Dialog(190.0).view(list));
+fn playlists(model: &Model) -> View<'_> {
+    if model.catalog.playlists.is_empty() {
+        return muted("Сначала создайте плейлист в медиатеке").into();
     }
-    let create = Msg::Library(Library::Create);
-    let field = playlist_name(model, "Новый плейлист", create.clone());
-    form(model, body.push(field))
-        .title("Добавить в плейлист")
-        .on_enter(create)
+    let entries = model.catalog.playlists.iter().map(|(id, name)| {
+        Button::new(label(name, size::TITLE, LabelTone::Normal))
+            .variant(ButtonVariant::Neutral)
+            .width(Fill)
+            .on_press(Msg::Library(Library::Add(*id)))
+            .into()
+    });
+    List::Dialog(260.0).view(Column::with_children(entries).spacing(gap::SM))
 }
 
 fn form<'a>(model: &'a Model, content: impl Into<View<'a>>) -> Modal<'a, Msg> {

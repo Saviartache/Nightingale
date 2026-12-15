@@ -8,7 +8,7 @@ pub(super) use import::Imports;
 impl Model {
     pub(super) fn show_dialog(&mut self, dialog: Option<Dialog>) -> Task<Message> {
         let focus = match &dialog {
-            Some(Dialog::Playlist | Dialog::CopyPlaylist | Dialog::Add(_)) => {
+            Some(Dialog::Playlist | Dialog::CopyPlaylist) => {
                 self.playlist_name.clear();
                 Some("playlist-name")
             }

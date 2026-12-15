@@ -299,14 +299,36 @@ impl Test {
                 Message::Escape
             }
             16 => Message::Mini,
-            17 => Message::Navigate(Page::Queue),
-            18 => Message::Library(Library::ChoosePlaylist(1)),
-            19 => {
+            17 => {
                 let model = self.app.model.as_mut().unwrap();
-                assert!(matches!(model.dialog, Some(Dialog::Add(_))));
                 assert!(model.catalog.playlists.is_empty());
+                let _ = model.update(Message::Dialog(Some(Dialog::Playlist)));
                 let _ = model.update(Message::Input(Field::Playlist, "Своё".into()));
                 Message::Library(Library::Create)
+            }
+            18 => {
+                let model = self.app.model.as_ref().unwrap();
+                if matches!(model.catalog.page, Page::Playlist(..)) {
+                    assert!(model.rows().is_empty());
+                    return self
+                        .app
+                        .update(Message::Navigate(Page::Queue))
+                        .map(Step::App);
+                }
+                assert!(matches!(model.catalog.page, Page::Queue));
+                Message::Library(Library::ChoosePlaylist(1))
+            }
+            19 => {
+                let model = self.app.model.as_ref().unwrap();
+                assert!(matches!(model.dialog, Some(Dialog::Add(_))));
+                let [(id, name)] = model.catalog.playlists.as_slice() else {
+                    panic!("expected one playlist");
+                };
+                assert_eq!(name, "Своё");
+                let open = Message::Navigate(Page::Playlist(*id, name.clone()));
+                return self
+                    .advance(Message::Library(Library::Add(*id)))
+                    .chain(Task::done(Step::App(open)));
             }
             20 => {
                 let model = self.app.model.as_ref().unwrap();

@@ -38,6 +38,12 @@ impl Model {
     }
 
     pub(super) fn create_playlist(&mut self, copy: bool) -> Task<Message> {
+        if !matches!(
+            (&self.dialog, copy),
+            (Some(Dialog::Playlist), false) | (Some(Dialog::CopyPlaylist), true)
+        ) {
+            return Task::none();
+        }
         let name = self.playlist_name.trim();
         if name.is_empty() || name.chars().count() > 256 || name.chars().any(char::is_control) {
             return self.error("Введите название длиной от 1 до 256 символов".into());
@@ -47,16 +53,12 @@ impl Model {
         }
         let name = name.to_owned();
         let db = self.db.clone();
-        let tracks = match self.dialog.take() {
-            Some(Dialog::Add(track)) => Some(vec![self.providers.bookmark(&track)]),
-            Some(Dialog::CopyPlaylist) if copy => Some(
-                (0..self.rows().len())
-                    .map(|rank| self.providers.bookmark(&self.rows()[self.row_slot(rank)]))
-                    .collect(),
-            ),
-            Some(Dialog::Playlist) => None,
-            _ => return Task::none(),
-        };
+        self.dialog = None;
+        let tracks = copy.then(|| {
+            (0..self.rows().len())
+                .map(|rank| self.providers.bookmark(&self.rows()[self.row_slot(rank)]))
+                .collect()
+        });
         Task::perform(
             async move {
                 let id = match tracks {

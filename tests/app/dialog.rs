@@ -46,7 +46,7 @@ fn content(renderer: &Renderer, model: &Model, dialog: &Dialog) -> Content {
     content
 }
 
-fn submit(renderer: &Renderer, model: &Model, dialog: &Dialog) -> Msg {
+fn press_enter(renderer: &Renderer, model: &Model, dialog: &Dialog) -> Vec<Msg> {
     let mut view = show(model, dialog, 0.0);
     let mut tree = Tree::new(view.as_widget());
     let widget = view.as_widget_mut();
@@ -71,8 +71,7 @@ fn submit(renderer: &Renderer, model: &Model, dialog: &Dialog) -> Msg {
         &mut Shell::new(&mut messages),
         &Rectangle::with_size(AREA),
     );
-    let [message]: [_; 1] = messages.try_into().expect("single submit action");
-    message
+    messages
 }
 
 #[tokio::test]
@@ -100,6 +99,33 @@ async fn playlist_and_link_forms_share_a_single_wide_input_row() {
 }
 
 #[tokio::test]
+async fn add_track_shows_only_playlists_and_adds_to_the_clicked_one() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let dialog = Dialog::Add(Box::new(Track {
+        title: "Название трека".into(),
+        ..Track::default()
+    }));
+    let empty = content(&renderer, &model, &dialog);
+    assert!(empty.fields.is_empty());
+    assert_eq!(empty.labels, ["Сначала создайте плейлист в медиатеке"]);
+    assert!(press_enter(&renderer, &model, &dialog).is_empty());
+
+    let long = "Очень длинное название ".repeat(10);
+    model.catalog.playlists = vec![(3, long.clone()), (12, "Дорога".into())];
+    let body = content(&renderer, &model, &dialog);
+    assert!(body.fields.is_empty());
+    assert_eq!(body.labels, [long.as_str(), "Дорога"]);
+    assert!(press_enter(&renderer, &model, &dialog).is_empty());
+    let view = show(&model, &dialog, 0.0);
+    let (_, messages) = click(&renderer, view, "Дорога", Button::Left);
+    assert!(matches!(
+        messages.as_slice(),
+        [Msg::Library(Library::Add(12))]
+    ));
+}
+
+#[tokio::test]
 async fn confirmations_and_track_forms_keep_names_on_one_line() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
@@ -109,11 +135,7 @@ async fn confirmations_and_track_forms_keep_names_on_one_line() {
         ..Track::default()
     });
     model.catalog.page = Page::Playlist(3, name.clone());
-    for dialog in [
-        Dialog::Add(track.clone()),
-        Dialog::Remove(track.clone()),
-        Dialog::DeletePlaylist(3),
-    ] {
+    for dialog in [Dialog::Remove(track.clone()), Dialog::DeletePlaylist(3)] {
         let body = content(&renderer, &model, &dialog);
         assert_eq!(body.labels, [name.as_str()]);
     }
@@ -127,8 +149,8 @@ async fn confirmations_and_track_forms_keep_names_on_one_line() {
     let history = content(&renderer, &model, &Dialog::ClearHistory);
     assert!(history.labels.is_empty());
     assert!(matches!(
-        submit(&renderer, &model, &Dialog::ClearHistory),
-        Msg::Library(Library::ClearHistory)
+        press_enter(&renderer, &model, &Dialog::ClearHistory).as_slice(),
+        [Msg::Library(Library::ClearHistory)]
     ));
     assert_eq!(content(&renderer, &model, &Dialog::Restore).labels.len(), 1);
 }
@@ -158,7 +180,7 @@ async fn download_count_stays_out_of_the_quality_list_and_selection_is_explicit(
     };
     assert_eq!(selection.len(), 4);
     assert!(matches!(
-        submit(&renderer, &model, chosen),
-        Msg::Transfer(Transfer::Confirm(Some(0)))
+        press_enter(&renderer, &model, chosen).as_slice(),
+        [Msg::Transfer(Transfer::Confirm(Some(0)))]
     ));
 }
