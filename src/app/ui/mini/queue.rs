@@ -74,7 +74,7 @@ fn toolbar(model: &Model) -> View<'_> {
         add(model),
     ]
     .spacing(gap::XS)
-    .padding([2.0, gap::XS])
+    .padding([2.0, gap::SM])
     .align_y(Center)
     .into()
 }
@@ -155,7 +155,7 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
     let play = Button::new(content)
         .width(Fill)
         .height(ROW - gap::XS)
-        .padding(iced::padding::right(gap::XS))
+        .padding(iced::padding::right(gap::SM))
         .on_press(Msg::Player(play))
         .build()
         .style(uikit::button::tab(current));
@@ -163,6 +163,7 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
         play,
         button(glyph::CLOSE, Msg::Player(Player::Remove(slot)), false)
     ]
+    .spacing(gap::XS)
     .align_y(Center)
     .height(ROW)
     .into()

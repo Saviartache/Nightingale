@@ -4,6 +4,9 @@ use crate::platform::MediaKey;
 use crate::platform::desktop::{MINI_EQ, MINI_HEAD, MINI_MIN_SIZE, MINI_SIZE};
 use uikit::window::{HEADER_HEIGHT, frame};
 
+#[path = "mini_spacing.rs"]
+mod mini_spacing;
+
 fn opened(size: Size) -> (chrome::Window, Size) {
     let mut window = chrome::Window::default();
     let id = iced::window::Id::unique();

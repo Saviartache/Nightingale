@@ -1,8 +1,12 @@
 use super::*;
 use crate::app::equalizer::{Action as Eq, PREAMP};
 use crate::core::equalizer::{FREQUENCIES, LIMIT, Preset};
-use iced::widget::column;
+use iced::widget::{column, stack};
 use uikit::widgets::{Select, VerticalSlider};
+
+const LABEL_HEIGHT: f32 = 18.0;
+const SLIDER_WIDTH: f32 = 24.0;
+const FOCUS_WIDTH: f32 = 18.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Speed(u16);
@@ -19,7 +23,7 @@ pub(super) fn view(model: &Model) -> View<'static> {
     let gain = curve.level(model.native.sample_rate());
     let pre = Button::new(text(if eq.automatic() { "Авто" } else { "Pre" }).size(size::BODY))
         .padding([0.0, gap::XS])
-        .height(18)
+        .height(LABEL_HEIGHT)
         .on_press(Msg::Equalizer(Eq::Auto(!eq.automatic())))
         .build()
         .style(uikit::button::tab(eq.enabled && eq.automatic()));
@@ -34,7 +38,7 @@ pub(super) fn view(model: &Model) -> View<'static> {
         };
         let label = text(name)
             .size(size::BODY)
-            .line_height(iced::Pixels(18.0))
+            .line_height(iced::Pixels(LABEL_HEIGHT))
             .style(iced::widget::text::secondary);
         strips = strips.push(strip(model, index, curve.gains[index], label.into()));
     }
@@ -81,27 +85,27 @@ fn strip(model: &Model, index: usize, gain: i8, label: View<'static>) -> View<'s
     let slider = VerticalSlider::new(-limit..=limit, i16::from(gain), move |db| {
         Msg::Equalizer(Eq::Gain(index, db as i8))
     })
-    .w(24.0)
+    .w(SLIDER_WIDTH)
     .reset_to(0)
     .accented(model.config.equalizer.enabled);
     let slider = mouse_area(slider).on_right_press(Msg::Equalizer(Eq::Gain(index, 0)));
-    let strip = column![slider, label]
+    let focus = (model.equalizer_focus == Some(index)).then(|| {
+        container(Space::new().width(FOCUS_WIDTH).height(Fill)).style(|theme: &iced::Theme| {
+            let color = uikit::tokens::accent::wash(&theme.palette(), surface::L3);
+            container::Style::default()
+                .background(color)
+                .border(iced::border::rounded(radius::SURFACE))
+        })
+    });
+    let rail = stack![
+        container(focus).center_x(SLIDER_WIDTH).height(Fill),
+        container(slider).padding(iced::padding::vertical(gap::XS)),
+    ];
+    column![rail, label]
         .spacing(gap::XS)
         .width(Fill)
         .height(Fill)
-        .align_x(Center);
-    let focused = model.equalizer_focus == Some(index);
-    container(strip)
-        .style(move |theme: &iced::Theme| {
-            if focused {
-                let color = uikit::tokens::accent::wash(&theme.palette(), surface::L3);
-                container::Style::default()
-                    .background(color)
-                    .border(iced::border::rounded(radius::CONTROL))
-            } else {
-                container::Style::default()
-            }
-        })
+        .align_x(Center)
         .into()
 }
 
@@ -115,7 +119,7 @@ fn scale() -> View<'static> {
         tick("-12 дБ"),
     ]
     .align_x(iced::Right)
-    .padding(iced::padding::bottom(18.0 + gap::XS))
+    .padding(iced::padding::top(gap::XS).bottom(LABEL_HEIGHT + 2.0 * gap::XS))
     .width(42)
     .height(Fill)
     .into()
