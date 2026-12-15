@@ -10,6 +10,9 @@ use std::time::Duration;
 use uikit::ThemeType;
 use uikit::window::frame;
 
+#[path = "desktop/placement.rs"]
+mod placement;
+
 #[cfg(feature = "youtube")]
 #[path = "youtube_native.rs"]
 mod youtube_native;
@@ -17,6 +20,7 @@ mod youtube_native;
 #[derive(Clone, Debug)]
 enum Step {
     App(Message),
+    PlacementFailed(String),
     Capture,
     Mode(window::Id, window::Mode),
     Rendered(window::Screenshot),
@@ -103,6 +107,7 @@ impl Test {
 
     fn update(&mut self, step: Step) -> Task<Step> {
         match step {
+            Step::PlacementFailed(error) => panic!("window placement failed: {error}"),
             Step::App(Message::Exit(Err(error))) => panic!("shutdown failed: {error}"),
             #[cfg(feature = "youtube")]
             Step::App(message) if self.youtube.is_some() => {
@@ -176,7 +181,7 @@ impl Test {
         let eq = matches!(self.stage, 7 | 25 | 26 | 28 | 29 | 32 | 33);
         assert_eq!(model.equalizer_focus.is_some(), eq, "stage {}", self.stage);
         match self.stage {
-            6 | 11 => self.before_player = Some(size),
+            4 | 6 | 11 => self.before_player = Some(size),
             7..=10 | 12..=16 | 27..=30 | 35 => {
                 assert_eq!(Some(size), self.before_player, "stage {}", self.stage);
             }
@@ -241,7 +246,9 @@ impl Test {
             5 => {
                 assert_eq!(self.app.model.as_ref().unwrap().config.volume, 0.0);
                 let _ = self.app.update(Message::Player(Player::Mute));
-                Message::Mini
+                self.stage += 1;
+                let id = self.app.window.id().unwrap();
+                return placement::expand_from_corner(id, size, self.before_player.unwrap());
             }
             6 | 11 => {
                 if self.stage == 6 {
@@ -451,7 +458,8 @@ fn recording(index: usize) -> Track {
 }
 
 fn settle() -> Task<Step> {
-    Task::perform(tokio::time::sleep(Duration::from_millis(150)), |_| {
+    Task::future(async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
         Step::Capture
     })
 }

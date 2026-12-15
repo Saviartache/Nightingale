@@ -1,5 +1,105 @@
 use super::*;
 
+#[test]
+fn expanding_a_mini_player_at_each_corner_stays_on_its_monitor() {
+    let area = Rectangle::new(Point::new(-1440.0, 32.0), Size::new(1440.0, 820.0));
+    let mini = frame::outer(MINI_SIZE);
+    for x in [area.x, -mini.width] {
+        for y in [area.y, area.y + area.height - mini.height] {
+            let mut window = opened();
+            let _ = window.toggle_mini();
+            let _ = window.update(Action::Resized(mini));
+            let _ = window.toggle_mini();
+            let origin = Point::new(x, y);
+            let _ = window.update(Action::Measured(window.revision, Some(origin), Some(area)));
+            let target = window.full_size.min(area.size());
+            assert!(Rectangle::new(window.position.unwrap(), target).is_within(&area));
+        }
+    }
+}
+
+#[test]
+fn repeated_mode_switches_do_not_move_an_odd_sized_window() {
+    let mut window = opened();
+    let area = Rectangle::with_size(Size::new(1920.0, 1080.0));
+    let start = Point::new(120.0, 85.0);
+    let full = frame::outer(Size::new(1101.0, 723.0));
+    let _ = window.update(Action::Resized(full));
+    let _ = window.update(Action::Maximized(full, false));
+    let mut position = Some(start);
+    for size in [frame::outer(MINI_SIZE), full].repeat(3) {
+        let _ = window.toggle_mini();
+        let _ = window.update(Action::Measured(window.revision, position, Some(area)));
+        let _ = window.update(Action::Resized(size));
+        position = window.position;
+    }
+    assert_eq!(position, Some(start));
+}
+
+#[test]
+fn tiny_work_area_limits_the_minimum_and_still_leaves_mini_layout() {
+    let mut window = opened();
+    let area = Rectangle::new(Point::new(100.0, 25.0), Size::new(800.0, 520.0));
+    let _ = window.toggle_mini();
+    let _ = window.update(Action::Resized(frame::outer(MINI_SIZE)));
+    let _ = window.toggle_mini();
+    let _ = window.update(Action::Measured(
+        window.revision,
+        Some(area.center()),
+        Some(area),
+    ));
+    assert_eq!(window.chrome.min_size, area.size());
+    assert_eq!(window.position, Some(area.position()));
+    let _ = window.update(Action::Resized(area.size()));
+    assert!(!window.in_mini_mode());
+}
+
+#[test]
+fn a_late_measurement_cannot_reapply_a_previous_mode() {
+    let mut window = opened();
+    let _ = window.toggle_mini();
+    let stale = window.revision;
+    let _ = window.toggle_mini();
+    let area = Rectangle::with_size(Size::new(720.0, 480.0));
+    let task = window.update(Action::Measured(stale, Some(Point::ORIGIN), Some(area)));
+    assert_eq!(task.units(), 0);
+    assert_eq!(window.chrome.min_size, frame::outer(MIN_SIZE));
+}
+
+#[test]
+fn a_manual_resize_stops_at_the_remaining_width_and_height() {
+    let mut window = opened();
+    let area = Rectangle::new(Point::new(-1600.0, 40.0), Size::new(1600.0, 960.0));
+    let origin = Point::new(-1210.0, 150.0);
+    let size = window.full_size;
+    let _ = window.update(Action::Measured(window.revision, Some(origin), Some(area)));
+    let _ = window.update(Action::Cursor(Point::new(
+        size.width - 4.0,
+        size.height - 4.0,
+    )));
+    let _ = window.update(Action::Resize);
+    let limit = Size::new(1210.0, 850.0);
+    assert_eq!(window.grip_limit, Some(limit));
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        window.limit_cursor(Point::new(3000.0, 2000.0)),
+        Point::new(limit.width - 4.0, limit.height - 4.0)
+    );
+    let _ = window.update(Action::Release);
+    let _ = window.update(Action::Maximize);
+    assert!(window.grip_limit.is_none());
+}
+
+#[test]
+fn a_size_without_a_desktop_origin_never_moves_the_window() {
+    let mut window = opened();
+    let area = Rectangle::with_size(Size::new(800.0, 540.0));
+    let _ = window.update(Action::Measured(window.revision, None, Some(area)));
+    assert_eq!(window.position, None);
+    assert_eq!(window.chrome.min_size, area.size());
+    assert_eq!(window.fit(window.full_size), area.size());
+}
+
 fn opened() -> Window {
     let mut window = Window::default();
     let _ = window.update(Action::Open(

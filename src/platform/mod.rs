@@ -2,6 +2,7 @@ pub(crate) mod autostart;
 pub(crate) mod desktop;
 #[cfg(windows)]
 pub(crate) mod taskbar;
+pub(crate) mod work_area;
 
 use crate::core::Track;
 use iced::{Task, futures::channel::mpsc, window};

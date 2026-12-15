@@ -26,7 +26,11 @@ storage = ["dep:dirs", "dep:serde_json", "dep:tempfile"]
 catalog = ["storage", "dep:image", "dep:lofty", "dep:rusqlite", "dep:sha2"]
 youtube = ["catalog", "dep:base64", "dep:open"]
 adblock = ["storage", "dep:adblock"]
-desktop = ["catalog", "dep:iced", "dep:uikit", "dep:rfd", "dep:souvlaki", "dep:nightingale-icons", "dep:windows", "dep:windows-registry", "dep:unicode-segmentation"]
+desktop = [
+    "catalog", "dep:iced", "dep:uikit", "dep:rfd", "dep:souvlaki", "dep:nightingale-icons",
+    "dep:windows", "dep:windows-registry", "dep:unicode-segmentation",
+    "dep:objc2", "dep:objc2-app-kit", "dep:gtk",
+]
 desktop-test = ["desktop"]
 
 [dependencies]
@@ -51,8 +55,15 @@ image = { version = "0.25.10", optional = true, default-features = false, featur
 rfd = { version = "0.18.0", optional = true }
 souvlaki = { version = "0.9.3", optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.18.2", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6.5", optional = true }
+objc2-app-kit = { version = "0.3.2", optional = true, default-features = false, features = ["NSScreen"] }
+
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement"] }
+windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement", "Win32_Graphics_Gdi"] }
 windows-registry = { version = "0.6.1", optional = true }
 
 [build-dependencies]
@@ -66,4 +77,4 @@ lto = "thin"
 strip = "symbols"
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"

@@ -1,7 +1,9 @@
 use super::{Library, Message};
 use crate::platform::desktop::{DEFAULT_SIZE, MIN_SIZE, MINI_MIN_SIZE, MINI_SIZE};
-use iced::{Event, Point, Size, Subscription, Task, event, mouse, window};
+use iced::{Event, Point, Rectangle, Size, Subscription, Task, event, mouse, window};
 use uikit::window::{WindowChrome, frame};
+
+mod placement;
 
 #[cfg(test)]
 #[path = "../../tests/app/chrome.rs"]
@@ -10,6 +12,9 @@ mod tests;
 #[derive(Clone, Copy)]
 pub(crate) enum Action {
     Open(window::Id, Size),
+    Moved(Point),
+    Refresh,
+    Measured(u64, Option<Point>, Option<Rectangle>),
     Resized(Size),
     Maximized(Size, bool),
     Cursor(Point),
@@ -28,6 +33,8 @@ pub(super) fn event(event: Event, _: event::Status, id: window::Id) -> Option<Me
     use window::Event as Win;
     let action = match event {
         Event::Window(Win::Opened { size, .. }) => Action::Open(id, size),
+        Event::Window(Win::Moved(position)) => Action::Moved(position),
+        Event::Window(Win::Rescaled(_) | Win::Focused) => Action::Refresh,
         Event::Window(Win::Resized(size)) => Action::Resized(size),
         Event::Window(Win::CloseRequested) => return Some(Message::Close),
         Event::Window(Win::FileDropped(path)) => {
@@ -44,6 +51,12 @@ pub(super) fn event(event: Event, _: event::Status, id: window::Id) -> Option<Me
 pub(super) struct Window {
     chrome: WindowChrome,
     full_size: Size,
+    position: Option<Point>,
+    area: Option<Rectangle>,
+    revision: u64,
+    measurement: Option<iced::task::Handle>,
+    switching: bool,
+    grip_limit: Option<Size>,
     pub(super) mini_layout: bool,
     restore_maximized: bool,
     pub(super) mini: bool,
@@ -56,6 +69,12 @@ impl Default for Window {
                 .framed()
                 .with_min_size(frame::outer(MIN_SIZE)),
             full_size: frame::outer(DEFAULT_SIZE),
+            position: None,
+            area: None,
+            revision: 0,
+            measurement: None,
+            switching: false,
+            grip_limit: None,
             mini_layout: false,
             restore_maximized: false,
             mini: false,
@@ -99,12 +118,24 @@ impl Window {
             self.chrome.on_focused(id);
             self.chrome.on_size(id, size);
             self.full_size = size;
+            return self.measure(id, false);
         }
         let Some(id) = self.id() else {
             return Task::none();
         };
         match action {
-            Action::Cursor(position) => return self.chrome.on_cursor_moved(position),
+            Action::Moved(position) if self.position != Some(position) => {
+                self.position = Some(position);
+                return self.measure(id, !self.switching);
+            }
+            Action::Refresh => return self.measure(id, false),
+            Action::Measured(revision, position, area) if revision == self.revision => {
+                self.measurement = None;
+                return self.place(id, position, area);
+            }
+            Action::Cursor(position) => {
+                return self.chrome.on_cursor_moved(self.limit_cursor(position));
+            }
             #[cfg(target_os = "macos")]
             Action::Grip(local) => {
                 let size = self.chrome.sizes[&id];
@@ -118,25 +149,27 @@ impl Window {
             Action::Release => {
                 self.chrome.disarm_drag();
                 self.chrome.stop_resize();
+                return self.clear_limit(id);
             }
-            Action::Show => return show(id),
+            Action::Show => return show(id).chain(self.measure(id, false)),
             Action::Minimize => return window::minimize(id, true),
-            Action::Maximize if !self.mini => return self.chrome.toggle_maximize(id),
-            Action::Resize if !self.maximized() => {
-                // winit does not implement native drag-resize on macOS.
-                #[cfg(target_os = "macos")]
-                self.chrome.start_resize(id, self.full_size);
-                #[cfg(not(target_os = "macos"))]
-                return window::drag_resize(id, window::Direction::SouthEast);
+            Action::Maximize if !self.mini && !self.switching => {
+                return self.clear_limit(id).chain(self.chrome.toggle_maximize(id));
+            }
+            Action::Resize if !self.maximized() && !self.switching => {
+                return self.resize_grip(id);
             }
             Action::Resized(size) => return self.resized(id, size),
             Action::Maximized(size, yes)
-                if !self.mini && self.chrome.sizes.get(&id) == Some(&size) =>
+                if !self.mini && !self.switching && self.chrome.sizes.get(&id) == Some(&size) =>
             {
                 if yes {
                     self.chrome.maximized.insert(id);
                 } else {
                     self.chrome.maximized.remove(&id);
+                    if self.outside(size) {
+                        return self.measure(id, false);
+                    }
                     if size.width >= self.chrome.min_size.width
                         && size.height >= self.chrome.min_size.height
                     {
@@ -150,10 +183,20 @@ impl Window {
     }
 
     fn resized(&mut self, id: window::Id, size: Size) -> Task<Message> {
+        if size.width <= 0.0 || size.height <= 0.0 {
+            return Task::none();
+        }
         self.chrome.on_size(id, size);
         self.sync_layout(size);
-        if self.mini {
+        if self.switching {
             return Task::none();
+        }
+        if self.mini {
+            return if self.outside(size) {
+                self.measure(id, false)
+            } else {
+                Task::none()
+            };
         }
         if self.chrome.resize.is_some() {
             self.full_size = size;
@@ -166,9 +209,9 @@ impl Window {
         if self.mini == self.mini_layout {
             return;
         }
-        let minimum = frame::outer(MIN_SIZE);
+        let minimum = self.minimum(false);
         let compact = size.width.round() < minimum.width || size.height.round() < minimum.height;
-        if compact == self.mini {
+        if compact == self.mini || (self.mini && size == self.fit(frame::outer(MINI_SIZE))) {
             self.mini_layout = self.mini;
         }
     }
@@ -178,32 +221,17 @@ impl Window {
             return Task::none();
         };
         self.mini = !self.mini;
-        self.sync_layout(self.chrome.sizes[&id]);
         self.chrome.stop_resize();
         self.chrome.disarm_drag();
         if self.mini {
             self.restore_maximized = self.chrome.maximized.remove(&id);
-            self.chrome.min_size = frame::outer(MINI_MIN_SIZE);
-            let restore = if self.restore_maximized {
-                window::maximize(id, false)
-            } else {
-                Task::none()
-            };
-            restore
-                .chain(window::set_min_size(id, Some(self.chrome.min_size)))
-                .chain(window::resize(id, frame::outer(MINI_SIZE)))
-                .chain(window::set_level(id, window::Level::AlwaysOnTop))
-        } else {
-            self.chrome.min_size = frame::outer(MIN_SIZE);
-            let restore = window::set_level(id, window::Level::Normal)
-                .chain(window::set_min_size(id, Some(self.chrome.min_size)))
-                .chain(window::resize(id, self.full_size));
-            if self.restore_maximized {
-                restore.chain(self.chrome.toggle_maximize(id))
-            } else {
-                restore
-            }
+        } else if self.restore_maximized {
+            self.chrome.maximized.insert(id);
         }
+        self.chrome.min_size = self.minimum(self.mini);
+        self.sync_layout(self.chrome.sizes[&id]);
+        self.switching = true;
+        self.measure(id, false)
     }
 }
 
