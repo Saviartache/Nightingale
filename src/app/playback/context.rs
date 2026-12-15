@@ -60,7 +60,7 @@ impl Model {
         let before = context.list.tracks.len();
         for track in &self.catalog.tracks[previous..] {
             if included(&self.providers, provider, track) {
-                context.list.push(track.clone());
+                context.list.push_row(track.clone());
             }
         }
         if before == context.list.tracks.len() {

@@ -115,6 +115,9 @@ async fn typed_results_keep_namesakes_separate_and_album_actions_preserve_order(
     model.player.position = 2_000;
     let _ = model.update(Message::Player(Player::AppendAlbum));
     assert_eq!(&model.player.queue.tracks[1..], model.rows());
+    let _ = model.update(Message::Player(Player::AppendAlbum));
+    assert_eq!(&model.player.queue.tracks[1..], model.rows());
+    assert!(!matches!(model.notice, Some((true, _))));
     assert_eq!(model.player.queue.current(), Some(&current));
     assert_eq!(model.player.position, 2_000);
     let _ = model.update(Message::Dialog(Some(Dialog::CopyPlaylist)));

@@ -163,6 +163,7 @@ async fn search_results_select_and_remove_tracks_in_shuffled_order() {
         let (mut window, area) = opened(size);
         for title in ["Playing", "Other", "Match B", "Match A"] {
             let mut track = remote_track();
+            track.id.push_str(title);
             track.title = title.into();
             model.player.queue.push(track);
         }

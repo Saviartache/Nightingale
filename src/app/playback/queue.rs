@@ -12,17 +12,26 @@ pub(super) fn upcoming<'a>(queue: &'a Queue, providers: &ProviderRegistry) -> Op
 }
 
 impl Playback {
-    pub(in crate::app) fn append(&mut self, tracks: impl Iterator<Item = Track>) -> usize {
+    pub(in crate::app) fn append(&mut self, tracks: impl Iterator<Item = Track>) -> Option<Write> {
         let previous = self.queue.tracks.len();
         self.queue.tracks.reserve(tracks.size_hint().0);
         for track in tracks {
-            self.queue.push(track);
+            self.queue.push_row(track);
         }
-        if previous == 0 && !self.queue.tracks.is_empty() {
-            self.queued_only = true;
+        let count = self.queue.tracks.len() - previous;
+        if count == 0 {
+            return None;
+        }
+        self.queued_only |= previous == 0;
+        let reordered = self.queue.deduplicate(!self.queued_only);
+        if self.queued_only {
             self.reset_position();
         }
-        self.queue.tracks.len() - previous
+        Some(if reordered {
+            Write::Full
+        } else {
+            Write::Append(count)
+        })
     }
 }
 
@@ -78,7 +87,7 @@ impl Model {
             .tracks
             .get(index)
             .is_none_or(|t| self.providers.external_only(t))
-            || !self.player.queue.select(index)
+            || !self.player.queue.play_queued(index)
         {
             return Task::none();
         }
@@ -99,14 +108,22 @@ impl Model {
         else {
             return Task::none();
         };
-        if next {
-            self.player.queue.insert_next(track);
-        } else {
-            self.player.queue.push(track);
+        let player = &mut self.player;
+        if player.queue.current().is_some_and(|t| t.id == track.id) {
+            if !player.queued_only || next {
+                self.notify(Ok("Трек уже выбран".into()));
+                return Task::none();
+            }
+            player.queue.remove(player.queue.index);
         }
-        if self.player.queue.tracks.len() == 1 {
-            self.player.queued_only = true;
-            self.player.reset_position();
+        player.queued_only |= player.queue.tracks.is_empty();
+        if next {
+            player.queue.insert_next(track);
+        } else {
+            player.queue.push(track);
+        }
+        if player.queued_only {
+            player.reset_position();
         }
         let message = if next {
             "Трек будет следующим"
@@ -131,12 +148,16 @@ impl Model {
             .tracks
             .iter()
             .filter(|t| !self.providers.external_only(t));
-        let count = self.player.append(tracks.cloned());
-        if count == 0 {
+        let Some(write) = self.player.append(tracks.cloned()) else {
             return self.error("У альбома нет доступных для очереди треков".into());
-        }
-        self.notify(Ok(format!("Добавлено в очередь · {count}")));
-        Task::batch([self.save_appended(count), self.load_art(), self.prefetch()])
+        };
+        let message = if let Write::Append(count) = write {
+            format!("Добавлено в очередь · {count}")
+        } else {
+            "Очередь обновлена".into()
+        };
+        self.notify(Ok(message));
+        Task::batch([self.persist(write), self.load_art(), self.prefetch()])
     }
 
     pub(super) fn clear_queue(&mut self) -> Task<Message> {
@@ -162,7 +183,10 @@ impl Model {
             self.player.queue.remove(index);
             return Task::batch([self.save(true), self.load_art(), self.prefetch()]);
         }
-        let next = self.neighbor(true);
+        let removed = queue.tracks[index].id.clone();
+        let next = queue.neighbor(true, |track| {
+            track.id != removed && available(&self.providers)(track)
+        });
         if next.is_none() && queue.tracks.len() == 1 {
             return self.clear_queue();
         }
@@ -171,9 +195,13 @@ impl Model {
         let queue = &mut self.player.queue;
         let moved =
             next.is_some_and(|target| queue.move_to(target, true, available(&self.providers)));
-        // A catalog step can already have replaced the current row in place.
-        if !moved || queue.index != index {
+        // A catalog step can replace the row or move a previous occurrence past it.
+        if !moved {
             queue.remove(index);
+        } else if let Some(slot) = queue.tracks.iter().position(|track| track.id == removed)
+            && slot != queue.index
+        {
+            queue.remove(slot);
         }
         if resume && moved {
             return self.start(0, false, Write::Full);

@@ -1,4 +1,6 @@
 use super::*;
+use futures::StreamExt;
+use iced_runtime::{Action::Output, task::into_stream};
 use std::sync::Arc;
 
 fn song(id: usize) -> Track {
@@ -73,6 +75,38 @@ async fn stale_append_retries_once_as_a_snapshot_and_respects_disabled_persisten
     assert_eq!(model.notice, Some((true, "full".into())));
     assert_eq!(model.save_appended(1).units(), 1);
     assert!(matches!(model.saving.running, Some(Write::Full)));
+}
+
+async fn run_save(model: &mut Model, write: Write) {
+    let mut actions = into_stream(model.persist(write)).unwrap();
+    let Some(Output(Message::Saved(result))) = actions.next().await else {
+        panic!("missing save result")
+    };
+    result.unwrap();
+    assert_eq!(model.saved(Ok(())).units(), 0);
+}
+
+#[tokio::test]
+async fn replaying_a_catalog_track_rewrites_slots_even_when_the_length_stays_the_same() {
+    let (_temp, mut model) = ready();
+    model.player.queue = Queue::default();
+    let list = Queue::restore(vec![song(1), song(2), song(1), song(3)], 0);
+    model.player.queue.play_from(list, None, false);
+    assert!(model.player.queue.advance(true));
+    run_save(&mut model, Write::Full).await;
+
+    let before = model.player.queue.tracks.len();
+    assert!(model.player.queue.advance(true));
+    assert_eq!(model.player.queue.tracks, [song(2), song(1)]);
+    let write = Write::step(&model.player.queue, before);
+    run_save(&mut model, write).await;
+    model.player.position = 1234;
+    run_save(&mut model, Write::Position).await;
+    let (queue, ms) = model.db.playback(false).await.unwrap();
+    assert_eq!(queue.tracks, [song(2), song(1)]);
+    assert_eq!(queue.current(), Some(&song(1)));
+    assert_eq!(queue.upcoming(true), Some(&song(3)));
+    assert_eq!(ms, 1234);
 }
 
 #[tokio::test]

@@ -41,7 +41,7 @@ pub(super) struct State {
     pub(super) first: usize,
     pub(super) visible: usize,
     cursor: (usize, usize, bool, Option<usize>),
-    length: usize,
+    layout: (usize, u64),
 }
 
 impl State {
@@ -118,9 +118,10 @@ impl Model {
         let context = queue.context.as_ref().map(|c| c.list.index);
         let cursor = (queue.rank(), queue.index, queue.shuffle, context);
         let moved = self.mini.cursor != cursor;
-        let changed = self.mini.length != queue.tracks.len();
+        let layout = (queue.tracks.len(), queue.slot_revision);
+        let changed = self.mini.layout != layout;
         self.mini.cursor = cursor;
-        self.mini.length = queue.tracks.len();
+        self.mini.layout = layout;
         if entering || moved || changed && self.mini.filtering() {
             return Task::batch([wave, self.mini.filter(queue)]);
         }

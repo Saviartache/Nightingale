@@ -122,9 +122,14 @@ impl Model {
             .into_iter()
             .filter(|t| provider.is_none_or(|id| id == t.provider))
             .filter(queue::available(&self.providers))
-            .take(MAX_ADDED - state.added)
         {
-            queue.push(track);
+            if queue.tracks.iter().any(|entry| entry.id == track.id) {
+                continue;
+            }
+            queue.push_row(track);
+            if queue.tracks.len() - before == MAX_ADDED - state.added {
+                break;
+            }
         }
         let count = queue.tracks.len() - before;
         if count == 0 {

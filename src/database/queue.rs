@@ -53,6 +53,28 @@ fn insert_slots(
     Ok(())
 }
 
+fn replace_slots(tx: &Transaction<'_>, queue: &Queue, position_ms: u64) -> DbResult<()> {
+    let tracks = &queue.tracks;
+    if queue.index >= tracks.len().max(1) {
+        return Err("Позиция вне очереди".into());
+    }
+    let mut ranks = Vec::new();
+    if let Some(order) = queue.shuffle_order() {
+        if order.len() != tracks.len() {
+            return Err("Неверный порядок очереди".into());
+        }
+        ranks.resize(tracks.len(), 0);
+        for (rank, &slot) in order.iter().enumerate() {
+            ranks[slot] = rank + 1;
+        }
+    }
+    let position_ms = i64::try_from(position_ms)?;
+    tx.execute("DELETE FROM playback_queue", [])?;
+    insert_slots(tx, tracks, 0, queue.index, position_ms, |slot| {
+        ranks.get(slot).copied().unwrap_or_default()
+    })
+}
+
 pub(super) fn clear_position(tx: &Transaction<'_>) -> DbResult<()> {
     tx.prepare_cached(
         "UPDATE playback_queue SET position_ms=NULL, resume=0 WHERE position_ms IS NOT NULL",
@@ -102,27 +124,9 @@ impl Database {
             resume,
         } = session;
         self.run(move |db, storage| {
-            let tracks = &queue.tracks;
-            if queue.index >= tracks.len().max(1) {
-                return Err("Позиция вне очереди".into());
-            }
-            let mut ranks = Vec::new();
-            if let Some(order) = queue.shuffle_order() {
-                if order.len() != tracks.len() {
-                    return Err("Неверный порядок очереди".into());
-                }
-                ranks.resize(tracks.len(), 0);
-                for (rank, &slot) in order.iter().enumerate() {
-                    ranks[slot] = rank + 1;
-                }
-            }
-            let position_ms = i64::try_from(position_ms)?;
             let tx = db.transaction()?;
-            store_unknown(&tx, storage, tracks)?;
-            tx.execute("DELETE FROM playback_queue", [])?;
-            insert_slots(&tx, tracks, 0, queue.index, position_ms, |slot| {
-                ranks.get(slot).copied().unwrap_or_default()
-            })?;
+            store_unknown(&tx, storage, &queue.tracks)?;
+            replace_slots(&tx, &queue, position_ms)?;
             if resume {
                 tx.execute(
                     "UPDATE playback_queue SET resume=1 WHERE slot=?1",
@@ -211,8 +215,17 @@ impl Database {
     pub(crate) async fn take_session(&self, legacy_shuffle: bool) -> Result<SavedPlayback, String> {
         self.run(move |db, _| {
             let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            let session = read_session(&tx, legacy_shuffle)?;
-            if session.resume {
+            let mut session = read_session(&tx, legacy_shuffle)?;
+            if session.queue.deduplicate(true) {
+                // Replacing slots clears the one-shot resume flag and detaches the catalog cursor.
+                replace_slots(&tx, &session.queue, session.position_ms)?;
+                if let Some(slot) = session.queue.context.as_ref().and_then(|c| c.slot) {
+                    tx.execute(
+                        "UPDATE playback_context SET queue_slot=?1 WHERE id=1",
+                        [i64::try_from(slot)?],
+                    )?;
+                }
+            } else if session.resume {
                 tx.execute(
                     "UPDATE playback_queue SET resume=0 WHERE position_ms IS NOT NULL",
                     [],

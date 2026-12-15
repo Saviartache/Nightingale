@@ -2,6 +2,7 @@ use crate::core::Track;
 use std::hash::{BuildHasher, RandomState};
 
 mod context;
+mod entries;
 pub use context::Context;
 #[cfg(feature = "desktop")]
 pub(crate) use context::Destination;
@@ -29,6 +30,8 @@ pub struct Queue {
     projected_played: bool,
     order: Vec<usize>,
     cursor: usize,
+    // Replays can invalidate saved slots and search results without changing the length.
+    pub(crate) slot_revision: u64,
 }
 
 impl Queue {
@@ -67,22 +70,6 @@ impl Queue {
         self.order.clear();
         self.cursor = 0;
         self.index = 0;
-    }
-
-    pub fn insert_next(&mut self, track: Track) {
-        if self.tracks.is_empty() {
-            self.push(track);
-        } else if self.shuffle {
-            self.order.insert(self.cursor + 1, self.tracks.len());
-            self.tracks.push(track);
-        } else {
-            if let Some(slot) = self.context.as_mut().and_then(|c| c.slot.as_mut())
-                && *slot > self.index
-            {
-                *slot += 1;
-            }
-            self.tracks.insert(self.index + 1, track);
-        }
     }
 
     pub fn shuffle_order(&self) -> Option<&[usize]> {
@@ -128,13 +115,6 @@ impl Queue {
         true
     }
 
-    pub fn push(&mut self, track: Track) {
-        if self.shuffle {
-            self.order.push(self.tracks.len());
-        }
-        self.tracks.push(track);
-    }
-
     pub fn select(&mut self, index: usize) -> bool {
         if index >= self.tracks.len() {
             return false;
@@ -158,11 +138,12 @@ impl Queue {
         true
     }
 
-    pub fn remove(&mut self, index: usize) {
+    pub fn remove(&mut self, index: usize) -> Option<Track> {
         if index >= self.tracks.len() {
-            return;
+            return None;
         }
-        self.tracks.remove(index);
+        let track = self.tracks.remove(index);
+        self.slot_revision = self.slot_revision.wrapping_add(1);
         if let Some(context) = &mut self.context {
             context.slot = context
                 .slot
@@ -184,6 +165,7 @@ impl Queue {
         } else if index < self.index || self.index == self.tracks.len() {
             self.index = self.index.saturating_sub(1);
         }
+        Some(track)
     }
 
     pub fn cycle_repeat(&mut self) {

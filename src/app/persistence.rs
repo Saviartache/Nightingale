@@ -39,6 +39,7 @@ pub(super) struct Saving {
     running: Option<Write>,
     pending: Option<Write>,
     context: Option<ContextCursor>,
+    slot_revision: u64,
     pub(super) closing: bool,
     pub(super) stopped: bool,
     pub(super) removals: usize,
@@ -94,6 +95,7 @@ impl Model {
         });
         let moved = context != self.saving.context;
         let write = match write {
+            _ if self.saving.slot_revision != queue.slot_revision => Full,
             Position if moved && context.is_none_or(|c| c.slot != index) => Full,
             _ => write,
         };
@@ -155,6 +157,7 @@ impl Model {
             }
         };
         self.saving.context = context;
+        self.saving.slot_revision = queue.slot_revision;
         self.saving.running = Some(write);
         task
     }

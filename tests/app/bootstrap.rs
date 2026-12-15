@@ -15,11 +15,15 @@ fn playing() -> (tempfile::TempDir, Model) {
         .start()
         .unwrap();
     let current = model.providers.track_link(CURRENT).unwrap();
+    let previous = model
+        .providers
+        .track_link("https://example.org/previous.mp3")
+        .unwrap();
     let next = model
         .providers
         .track_link("https://example.org/next.mp3")
         .unwrap();
-    model.player.queue = Queue::restore(vec![current.clone(), current, next], 1);
+    model.player.queue = Queue::restore(vec![current.clone(), previous, current, next], 2);
     model.player.active = true;
     model.player.playing = true;
     model.player.position = 12_345;
@@ -51,6 +55,7 @@ async fn restart_reopens_the_playing_slot_at_its_saved_position() {
         let (_temp, mut model) = playing();
         model.player.position = position;
         let (mut model, startup) = restart(model).await;
+        assert_eq!(model.player.queue.tracks.len(), 3);
         assert_eq!(model.player.queue.index, 1);
         assert_eq!(model.player.position, position);
         assert!(model.player.starting());
@@ -78,6 +83,7 @@ async fn restart_preserves_pause_until_play() {
     let (_temp, mut model) = playing();
     model.player.playing = false;
     let (mut model, _startup) = restart(model).await;
+    assert_eq!(model.player.queue.tracks.len(), 3);
     assert_eq!(model.player.queue.index, 1);
     assert!(!model.player.starting() && !model.player.active);
     let _ = model.player_action(Player::Key(MediaKey::Play));

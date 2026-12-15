@@ -1,4 +1,5 @@
 use super::{Database, Queue, storage, track};
+use crate::core::queue::Context;
 use crate::database::SavedPlayback;
 
 #[path = "queue/append.rs"]
@@ -6,12 +7,25 @@ mod append;
 #[path = "queue/context.rs"]
 mod context;
 
+fn saved_queue(ids: &[u8], index: usize) -> Queue {
+    let tracks = ids
+        .iter()
+        .map(|id| {
+            let mut item = track();
+            item.id = format!("local:{id}");
+            item.source_id = id.to_string();
+            item
+        })
+        .collect();
+    Queue::restore(tracks, index)
+}
+
 #[tokio::test]
 async fn only_the_first_start_resumes_and_a_checkpoint_clears_the_request() {
     let (_temp, storage) = storage();
     let db = Database::open(&storage).unwrap();
     let session = || SavedPlayback {
-        queue: Queue::restore(vec![track(); 3], 1),
+        queue: saved_queue(&[1, 2, 3], 1),
         position_ms: 4200,
         resume: true,
     };
@@ -27,6 +41,51 @@ async fn only_the_first_start_resumes_and_a_checkpoint_clears_the_request() {
     let next = db.take_session(false).await.unwrap();
     assert!(!next.resume);
     assert_eq!((next.queue.index, next.position_ms), (2, 0));
+}
+
+#[tokio::test]
+async fn startup_compacts_old_duplicates_in_play_order_and_keeps_the_active_slot() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let mut queue = saved_queue(&[1, 2, 3, 1, 2, 4], 3);
+    // Playback order is 2, 4, active 1, 1, 2, 3.
+    assert!(queue.restore_order(vec![4, 5, 3, 0, 1, 2]));
+    let mut list = saved_queue(&[1, 2, 1], 0);
+    assert!(list.restore_order(vec![0, 2, 1]));
+    queue.context = Some(Box::new(Context {
+        list,
+        provider: None,
+        slot: Some(0),
+        boundary: Some(0),
+    }));
+    db.save_session(SavedPlayback {
+        queue,
+        position_ms: 4200,
+        resume: true,
+    })
+    .await
+    .unwrap();
+
+    let session = db.take_session(false).await.unwrap();
+    assert!(session.resume);
+    assert_eq!(session.position_ms, 4200);
+    assert_eq!(session.queue.current(), Some(&track()));
+    assert_eq!((session.queue.index, session.queue.rank()), (2, 1));
+    assert_eq!(session.queue.shuffle_order(), Some([3, 2, 0, 1].as_slice()));
+
+    let (saved, position) = db.playback(false).await.unwrap();
+    assert_eq!(position, 4200);
+    assert_eq!(saved.index, session.queue.index);
+    assert_eq!(saved.tracks, saved_queue(&[2, 3, 1, 4], 2).tracks);
+    assert_eq!(saved.shuffle_order(), session.queue.shuffle_order());
+    let context = saved.context.unwrap();
+    assert_eq!(context.slot, Some(2));
+    assert_eq!(context.list.tracks, saved_queue(&[1, 2, 1], 0).tracks);
+    assert!(!db.take_session(false).await.unwrap().resume);
+    db.checkpoint(0, 123).await.unwrap();
+    let (saved, position) = db.playback(false).await.unwrap();
+    assert_eq!(saved.current().unwrap().id, "local:2");
+    assert_eq!(position, 123);
 }
 
 #[tokio::test]
@@ -111,7 +170,7 @@ async fn saved_shuffle_keeps_duplicate_slots_and_history_after_checkpoint_and_ba
 async fn legacy_backup_migrates_in_isolation_and_keeps_saved_position() {
     let (_temp, storage) = storage();
     let db = Database::open(&storage).unwrap();
-    db.save_playback(Queue::restore(vec![track(); 2], 1), 1234)
+    db.save_playback(saved_queue(&[1, 2], 1), 1234)
         .await
         .unwrap();
     db.backup().await.unwrap();

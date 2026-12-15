@@ -238,9 +238,38 @@ fn repeating_a_list_uses_the_whole_cycle_even_with_duplicate_recordings() {
     visible.repeat = Repeat::All;
     for id in ["0", "1", "0", "3"].into_iter().cycle().take(12) {
         assert_eq!(visible.current().unwrap().id, id);
+        let ids = visible
+            .tracks
+            .iter()
+            .map(|t| &t.id)
+            .collect::<BTreeSet<_>>();
+        assert_eq!(ids.len(), visible.tracks.len());
         assert!(visible.advance(true));
     }
-    assert_eq!(visible.tracks.len(), 4);
+    assert_eq!(visible.tracks.len(), 3);
+    assert_eq!(visible.context.unwrap().list.tracks.len(), 4);
+}
+
+#[test]
+fn repeated_requests_move_to_the_tail_or_next_slot_without_changing_the_playing_track() {
+    for shuffled in [false, true] {
+        let mut list = queue(5, 2);
+        if shuffled {
+            assert!(list.restore_order(vec![4, 2, 1, 0, 3]));
+        }
+        let current = list.current().unwrap().clone();
+        let mut previous = list.tracks[list.slot(0).unwrap()].clone();
+        previous.title = "Updated".into();
+        list.push(previous.clone());
+        assert_eq!(list.tracks.len(), 5);
+        assert_eq!(list.current(), Some(&current));
+        assert_eq!(&list.tracks[list.slot(4).unwrap()], &previous);
+        list.insert_next(previous.clone());
+        assert_eq!(list.tracks.len(), 5);
+        assert_eq!(list.current(), Some(&current));
+        assert_eq!(list.upcoming(false), Some(&previous));
+        assert_eq!(list.slot(list.rank()), Some(list.index));
+    }
 }
 
 #[test]

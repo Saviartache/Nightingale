@@ -78,18 +78,14 @@ impl Model {
         } else {
             self.start_mini_import(Some(pending))
         };
-        let update = if tracks.is_empty() {
-            self.finish()
-        } else {
-            self.append_imported(tracks)
-        };
-        Task::batch([next, update])
+        Task::batch([next, self.append_imported(tracks)])
     }
 
     fn append_imported(&mut self, tracks: Vec<Track>) -> Task<Message> {
+        let Some(write) = self.player.append(tracks.into_iter()) else {
+            return self.finish();
+        };
         self.catalog.invalidate_tabs();
-        let count = tracks.len();
-        self.player.append(tracks.into_iter());
         if self.saving.closing {
             return self.finish();
         }
@@ -102,7 +98,7 @@ impl Model {
             _ => Task::none(),
         };
         Task::batch([
-            self.save_appended(count),
+            self.persist(write),
             self.load_art(),
             self.prefetch(),
             reload,

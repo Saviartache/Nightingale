@@ -34,6 +34,20 @@ async fn only_the_last_available_song_starts_one_lookup_near_its_end() {
 }
 
 #[tokio::test]
+async fn suggestions_do_not_requeue_played_tracks_or_repeat_the_same_match() {
+    let (_temp, mut model) = last();
+    let _ = model.prefetch();
+    let ticket = model.player.continuation.ticket;
+    let _ = model.suggested(ticket, Ok(vec![track(1), track(4), track(5), track(4)]));
+    assert_eq!(
+        model.player.queue.tracks,
+        (0..6).map(track).collect::<Vec<_>>()
+    );
+    assert_eq!(model.player.queue.upcoming(true), Some(&track(4)));
+    assert_eq!(model.player.continuation.added, 2);
+}
+
+#[tokio::test]
 async fn short_shuffled_queue_waits_for_one_late_batch_and_starts_it_once() {
     let (_temp, mut model) = last();
     assert!(model.player.queue.restore_order(vec![1, 0, 2, 3]));

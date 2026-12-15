@@ -86,6 +86,7 @@ async fn artist_click_restores_global_search_without_dragging_or_changing_playba
         let (_temp, mut model) = model();
         for artist in ["Автор", "Другой"] {
             let mut track = remote_track();
+            track.id.push_str(artist);
             track.artist = artist.into();
             model.player.queue.push(track);
         }

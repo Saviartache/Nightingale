@@ -10,6 +10,15 @@ fn isolated() -> (tempfile::TempDir, Model) {
     (temp, model)
 }
 
+fn song(id: usize) -> Track {
+    Track {
+        id: format!("local:{id}"),
+        source_id: id.to_string(),
+        provider: "local".into(),
+        ..Track::default()
+    }
+}
+
 #[tokio::test]
 async fn mini_import_keeps_playable_files_in_selection_order_on_partial_failure() {
     let (temp, mut model) = isolated();
@@ -41,12 +50,13 @@ async fn mini_import_keeps_playable_files_in_selection_order_on_partial_failure(
 async fn mini_import_preserves_playback_and_shuffle_and_does_not_navigate() {
     let (_temp, mut model) = isolated();
     model.catalog.page = Page::Settings;
-    let mut queue = Queue::restore(vec![Track::default(); 2], 1);
+    let mut queue = Queue::restore(vec![song(0), song(1)], 1);
     assert!(queue.restore_order(vec![1, 0]));
     model.player = Playback::restore(queue, 1234);
     model.player.playing = true;
     let _ = model.mini_import(None);
-    let _ = model.mini_imported((vec![Track::default()], None));
+    let _ = model.mini_imported((vec![song(2), song(1), song(2)], None));
+    assert_eq!(model.player.queue.tracks, [song(0), song(1), song(2)]);
     assert_eq!(
         model.player.queue.shuffle_order(),
         Some([1, 0, 2].as_slice())
@@ -87,12 +97,12 @@ async fn mini_drops_form_an_ordered_batch_and_shutdown_waits_for_it() {
     model.saving.closing = true;
     model.saving.stopped = true;
     assert_eq!(drop_file(&mut model, "too late"), 0);
-    let first = model.update(Message::MiniImported((vec![Track::default()], None)));
+    let first = model.update(Message::MiniImported((vec![song(0)], None)));
     assert_eq!(first.units(), 1);
     assert_eq!(model.importing, 1);
     assert_eq!(model.finish().units(), 0);
-    let second = model.update(Message::MiniImported((vec![Track::default(); 2], None)));
-    assert_eq!(model.player.queue.tracks.len(), 3);
+    let second = model.update(Message::MiniImported((vec![song(1), song(2)], None)));
+    assert_eq!(model.player.queue.tracks, [song(0), song(1), song(2)]);
     assert_eq!(model.importing, 0);
     assert_eq!(second.units(), 1);
 }

@@ -1,4 +1,4 @@
-use super::{Queue, Repeat, Track};
+use super::{Queue, Repeat, Track, entries::Request};
 
 #[derive(Debug)]
 pub struct Context {
@@ -58,12 +58,13 @@ impl Queue {
         let Some(track) = list.current() else {
             return;
         };
-        let auto = self.context.as_ref().and_then(|c| c.slot);
         // A past occurrence must never turn the rest of the history into requests.
-        let existing = (self.rank()..self.tracks.len())
-            .filter_map(|rank| self.slot(rank))
-            .find(|&slot| self.tracks[slot].id == track.id);
+        let existing = self.tracks.iter().position(|t| t.id == track.id);
+        let replay = existing.and_then(|slot| self.take_past(slot)).is_some();
+        let existing = existing.filter(|_| !replay);
+        let auto = self.context.as_ref().and_then(|c| c.slot);
         if let Some(slot) = existing {
+            self.tracks[slot].clone_from(track);
             self.select(slot);
         } else if auto == Some(self.index) && !self.projected_played {
             self.tracks[self.index].clone_from(track);
@@ -81,7 +82,8 @@ impl Queue {
         if self.shuffle {
             list.toggle_shuffle();
         }
-        self.projected_played &= existing.is_some() && existing == auto;
+        self.projected_played =
+            replay || self.projected_played && existing.is_some() && existing == auto;
         self.context = Some(Box::new(Context {
             boundary: (self.rank() > 0).then(|| list.rank()),
             list,
@@ -90,13 +92,22 @@ impl Queue {
         }));
     }
 
+    #[cfg(feature = "desktop")]
+    pub(crate) fn play_queued(&mut self, slot: usize) -> bool {
+        let Some(track) = self.take_past(slot) else {
+            return self.select(slot);
+        };
+        self.insert_current(track);
+        true
+    }
+
     fn insert_current(&mut self, track: Track) {
         let rank = if self.tracks.is_empty() {
             0
         } else {
             self.rank() + 1
         };
-        self.insert_next(track);
+        self.insert_after_current(track);
         self.move_to_rank(rank);
     }
 
@@ -205,14 +216,19 @@ impl Queue {
         }
         let moved = context.list.move_to_rank(rank);
         if moved && let Some(track) = context.list.current() {
-            if context.slot == Some(self.index) && !(forward && self.projected_played) {
+            let replace = context.slot == Some(self.index) && !(forward && self.projected_played);
+            let request = self.prepare_request(&track.id);
+            if request == Request::Current || replace {
                 self.tracks[self.index].clone_from(track);
             } else {
                 self.insert_current(track.clone());
-                context.slot = Some(self.index);
+            }
+            context.slot = Some(self.index);
+            if !replace {
                 context.boundary = Some(rank);
             }
-            self.projected_played = false;
+            self.projected_played =
+                request == Request::Moved || request == Request::Current && self.projected_played;
         }
         self.context = Some(context);
         moved
