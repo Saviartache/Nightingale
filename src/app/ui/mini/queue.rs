@@ -40,7 +40,8 @@ fn toolbar(model: &Model) -> View<'_> {
     let mid: View<'_> = match search {
         Some(query) => TextInput::new("Поиск в очереди", query)
             .id(SEARCH)
-            .height(26.0)
+            .height(CONTROL)
+            .size(size::BODY)
             .on_input(|s| Msg::MiniAction(Action::Query(s)))
             .into(),
         None => {
@@ -49,8 +50,8 @@ fn toolbar(model: &Model) -> View<'_> {
             } else {
                 "Очередь"
             };
-            container(text(caption).size(size::LEAD))
-                .padding([2.0, gap::MD])
+            container(text(caption).size(size::BODY))
+                .padding([2.0, gap::SM])
                 .style(|theme: &iced::Theme| {
                     container::Style::default()
                         .background(hairline::soft(&theme.palette()))
@@ -74,7 +75,7 @@ fn toolbar(model: &Model) -> View<'_> {
         add(model),
     ]
     .spacing(gap::XS)
-    .padding([2.0, gap::SM])
+    .padding([0.0, gap::SM])
     .align_y(Center)
     .into()
 }
@@ -82,13 +83,13 @@ fn toolbar(model: &Model) -> View<'_> {
 fn empty(busy: bool) -> View<'static> {
     let content = if busy {
         column![
-            icon(glyph::SPINNER).size(48),
-            text("Импортируем музыку…").size(size::TITLE)
+            icon(glyph::SPINNER).size(40).line_height(1.0),
+            text("Импортируем музыку…").size(size::LEAD)
         ]
     } else {
         column![
-            icon(glyph::DOWNLOAD).size(62).line_height(1.0),
-            text("Перетащите файлы сюда").size(size::TITLE)
+            icon(glyph::DOWNLOAD).size(44).line_height(1.0),
+            text("Перетащите файлы сюда").size(size::LEAD)
         ]
     };
     let zone = DropZone::new(content.align_x(Center).spacing(gap::SM))
@@ -129,7 +130,7 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
     let current = slot == queue.index;
     let (marker, play) = if current {
         (
-            icon(player::play_icon(model)).size(26).line_height(1.0),
+            icon(player::play_icon(model)).size(22).line_height(1.0),
             Player::Key(MediaKey::Toggle),
         )
     } else {
@@ -144,12 +145,12 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
         LabelTone::Normal
     };
     let labels = column![
-        label(&track.title, size::LEAD, tone),
-        label(artist(model, track), size::BODY, LabelTone::Muted),
+        label(&track.title, size::BODY, tone),
+        label(artist(model, track), size::MICRO, LabelTone::Muted),
     ]
     .width(Fill);
     let clock = (track.duration_ms != 0).then(|| text(time(track.duration_ms)).size(size::BODY));
-    let content = row![marker.width(28).align_x(Center), labels, clock]
+    let content = row![marker.width(CONTROL).align_x(Center), labels, clock]
         .spacing(gap::SM)
         .align_y(Center);
     let play = Button::new(content)
@@ -187,7 +188,7 @@ fn footer(model: &Model) -> View<'_> {
         tool(glyph::LIST_UL, Msg::MiniAction(Action::Current)),
         Space::new().width(Fill),
         text(count)
-            .size(size::BODY)
+            .size(size::MICRO)
             .style(iced::widget::text::secondary),
     ]
     .spacing(gap::XS)

@@ -110,6 +110,31 @@ fn opened() -> Window {
 }
 
 #[test]
+fn super_mini_restores_the_resized_window_and_hidden_panels_at_the_screen_edge() {
+    let mut window = opened();
+    let area = Rectangle::with_size(Size::new(1440.0, 900.0));
+    let _ = window.toggle_mini();
+    let _ = window.update(Action::Measured(
+        window.revision,
+        Some(Point::ORIGIN),
+        Some(area),
+    ));
+    let _ = window.update(Action::Resized(frame::outer(MINI_SIZE)));
+    let _ = window.toggle_panel(false);
+    let resized = frame::outer(Size::new(460.0, 390.0));
+    let _ = window.update(Action::Resized(resized));
+    let _ = window.toggle_super_mini();
+    let tiny = frame::outer(crate::platform::desktop::SUPER_MINI_SIZE);
+    assert_eq!(window.chrome.min_size, tiny);
+    let _ = window.update(Action::Resized(tiny));
+    let corner = |size: Size| Point::new(area.width - size.width, area.height - size.height);
+    window.position = Some(corner(tiny));
+    let _ = window.toggle_super_mini();
+    assert!(!window.panels.bands && window.panels.queue);
+    assert_eq!(window.position, Some(corner(resized)));
+}
+
+#[test]
 fn mini_preserves_the_last_restored_size_and_maximized_state() {
     let mut window = opened();
     let restored = frame::outer(Size::new(998.0, 692.0));

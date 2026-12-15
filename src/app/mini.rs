@@ -3,14 +3,15 @@ mod waveform;
 use super::{Dialog, Library, Message, Model, Page, Queue, Task, chrome, equalizer};
 use iced::widget::operation::{AbsoluteOffset, focus, scroll_to};
 use std::ops::Range;
-use std::sync::Arc;
 
-pub(super) const ROW: f32 = 36.0;
+pub(super) const ROW: f32 = 32.0;
 pub(super) const LIST: &str = "mini-queue";
 pub(super) const SEARCH: &str = "mini-search";
 
 #[derive(Clone)]
 pub(crate) enum Action {
+    SuperMini,
+    CycleBadge,
     Queue,
     Bands,
     Search,
@@ -19,11 +20,20 @@ pub(crate) enum Action {
     Current,
     Library,
     Details,
-    Peaks(u64, Arc<[f32]>),
+    Peaks(u64, waveform::Analysis),
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) enum Badge {
+    #[default]
+    Bitrate,
+    Frequency,
+    Both,
 }
 
 #[derive(Default)]
 pub(super) struct State {
+    pub(super) badge: Badge,
     pub(super) imports: super::library::Imports,
     pub(super) waveform: waveform::Waveform,
     pub(super) search: Option<String>,
@@ -97,10 +107,7 @@ impl State {
 impl Model {
     pub(super) fn sync_mini(&mut self, entering: bool) -> Task<Message> {
         let queue = &self.player.queue;
-        let path = queue
-            .current()
-            .and_then(|track| track.local_path.as_deref());
-        let wave = self.mini.waveform.sync(&self.storage, path);
+        let wave = self.mini.waveform.sync(&self.storage, queue.current());
         let cursor = (queue.rank(), queue.index, queue.shuffle);
         let moved = self.mini.cursor != cursor;
         let changed = self.mini.length != queue.tracks.len();
@@ -121,6 +128,8 @@ impl Model {
             Message::Library(Library::Pick) => self.mini_import(None),
             Message::Library(Library::Import(paths)) => self.mini_import(Some(paths)),
             Message::MiniAction(action) => self.mini_action(window, action),
+            Message::Escape if window.panels.super_mini() => window.toggle_super_mini(),
+            Message::Equalizer(_) if window.panels.super_mini() => Task::none(),
             Message::Escape if self.mini.search.is_some() => {
                 self.mini_action(window, Action::Search)
             }
@@ -142,6 +151,17 @@ impl Model {
     fn mini_action(&mut self, window: &mut chrome::Window, action: Action) -> Task<Message> {
         let queue = &self.player.queue;
         match action {
+            Action::SuperMini => {
+                self.equalizer_focus = None;
+                return window.toggle_super_mini();
+            }
+            Action::CycleBadge => {
+                self.mini.badge = match self.mini.badge {
+                    Badge::Bitrate => Badge::Frequency,
+                    Badge::Frequency => Badge::Both,
+                    Badge::Both => Badge::Bitrate,
+                };
+            }
             Action::Bands => {
                 self.equalizer_focus = None;
                 return window.toggle_panel(false);

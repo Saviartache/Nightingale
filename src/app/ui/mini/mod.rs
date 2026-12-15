@@ -1,3 +1,4 @@
+mod badge;
 mod bands;
 mod header;
 mod queue;
@@ -6,23 +7,46 @@ use super::*;
 use crate::app::chrome::Panels;
 use crate::app::mini::Action;
 use crate::platform::MediaKey;
-use crate::platform::desktop::{MINI_EQ, MINI_HEAD};
+use crate::platform::desktop::{MINI_EQ, MINI_HEAD, SUPER_MINI_SIZE};
 use iced::widget::{column, mouse_area};
 use uikit::Sizable;
 use uikit::tokens::{hairline, surface};
-use uikit::widgets::Slider;
+use uikit::widgets::{Grain, Slider};
+use uikit::window::frame;
 
-const CONTROL: f32 = 30.0;
+const CONTROL: f32 = 26.0;
+
+pub(super) fn pill_radius() -> f32 {
+    if cfg!(windows) {
+        0.0
+    } else {
+        SUPER_MINI_SIZE.height / 2.0
+    }
+}
+
+fn surface(theme: &iced::Theme) -> iced::Color {
+    let palette = theme.palette();
+    uikit::color::mix(palette.background, palette.text, surface::L3)
+}
 
 pub(super) fn view<'a>(model: &'a Model, panels: &Panels) -> View<'a> {
+    if panels.super_mini() {
+        return Grain::new(header::pill(model))
+            .background(surface)
+            .radius(pill_radius())
+            .w(Fill)
+            .h(Fill)
+            .into();
+    }
     let player = column![header::view(model), controls(model, panels)]
         .height(MINI_HEAD)
         .width(Fill);
-    let player = container(player).style(|theme: &iced::Theme| {
-        let palette = theme.palette();
-        let fill = uikit::color::mix(palette.background, palette.text, surface::L2);
-        container::Style::default().background(fill)
-    });
+    let corners = if panels.bands || panels.queue {
+        iced::border::top(frame::RADIUS)
+    } else {
+        iced::border::Radius::new(frame::RADIUS)
+    };
+    let player = Grain::new(player).background(surface).radius(corners);
     let eq = panels.bands.then(|| {
         column![divider(), bands::view(model)]
             .height(MINI_EQ)
@@ -42,9 +66,9 @@ fn divider() -> View<'static> {
 
 fn button(symbol: char, action: impl Into<Option<Msg>>, active: bool) -> View<'static> {
     let size = match symbol {
-        icons::PLAY | icons::PAUSE => 36.0,
-        icons::SKIP_NEXT | icons::SKIP_PREVIOUS => 32.0,
-        _ => 26.0,
+        icons::PLAY | icons::PAUSE => 30.0,
+        icons::SKIP_NEXT | icons::SKIP_PREVIOUS => 27.0,
+        _ => 22.0,
     };
     let icon = icon(symbol).size(size).line_height(iced::Pixels(CONTROL));
     Button::new(container(icon).center(CONTROL))
@@ -89,7 +113,7 @@ fn controls(model: &Model, panels: &Panels) -> View<'static> {
         Slider::new(0.0..=1.0, volume, adjust)
             .step(0.01)
             .compact()
-            .w(60.0)
+            .w(48.0)
             .h(CONTROL),
     ]
     .align_y(Center);
@@ -100,6 +124,6 @@ fn controls(model: &Model, panels: &Panels) -> View<'static> {
     ]
     .align_y(Center)
     .height(Fill)
-    .padding([0.0, gap::SM])
+    .padding([0.0, gap::XS])
     .into()
 }

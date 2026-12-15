@@ -1,40 +1,70 @@
 use super::*;
-use iced::widget::column;
+use crate::app::chrome;
+use iced::widget::{column, stack};
+use iced::{Vector, border};
 use uikit::widgets::Waveform;
+use uikit::window::{TRAFFIC_LIGHT_SIZE, style::TrafficLight};
 
-const COVER: f32 = 68.0;
+const COVER: f32 = 56.0;
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let player = &model.player;
     let track = player.queue.current();
-    let art = cover(model, track, COVER);
-    let metadata = if let Some((true, reason)) = &model.notice {
+    let corners = border::top_left(frame::RADIUS).bottom_right(radius::SURFACE);
+    let art = stack![
+        rounded_cover(model, track, COVER, corners, gap::SM + TRAFFIC_LIGHT_SIZE),
         row![
-            art,
-            container(notice(true, reason)).height(COVER).width(Fill)
+            dot(TrafficLight::close(), Msg::Close),
+            dot(TrafficLight::minimize(), Msg::MiniAction(Action::SuperMini))
         ]
+        .spacing(gap::SM)
+        .padding([gap::SM, 10.0])
+    ];
+    let metadata = if let Some((true, reason)) = &model.notice {
+        row![container(notice(true, reason)).width(Fill)]
     } else {
-        row![art, labels(model, track), clock(model, track)]
+        row![labels(model, track, false), clock(model, track)]
     }
-    .spacing(gap::MD)
+    .height(COVER)
+    .width(Fill)
+    .spacing(gap::XS)
     .align_y(Center)
     .padding(iced::padding::right(gap::SM));
+    let metadata = row![art, draggable(metadata.into(), COVER)].spacing(gap::SM);
     let duration = player.duration;
     let position = player.position.min(duration) as f32 / duration.max(1) as f32;
-    let mut wave = Waveform::new(&model.mini.waveform.peaks, position).h(20.0);
+    let mut wave = Waveform::new(&model.mini.waveform.peaks, position).h(17.0);
     if duration > 0 && track.is_some() {
         wave = wave.on_seek(move |fraction| {
             let ms = (f64::from(fraction) * duration as f64).round() as u64;
             Msg::Player(Player::Key(MediaKey::Seek(ms)))
         });
     }
-    column![metadata, container(wave).padding([0.0, gap::SM])]
-        .spacing(gap::SM)
+    column![metadata, container(wave).padding([0.0, gap::XS])]
+        .spacing(gap::XS)
         .width(Fill)
         .into()
 }
 
-fn labels<'a>(model: &Model, track: Option<&'a Track>) -> View<'a> {
+fn dot(light: TrafficLight, msg: Msg) -> View<'static> {
+    iced::widget::button(Space::new())
+        .padding(0)
+        .width(TRAFFIC_LIGHT_SIZE)
+        .height(TRAFFIC_LIGHT_SIZE)
+        .on_press(msg)
+        .style(move |theme, status| light.style(theme, status))
+        .into()
+}
+
+fn draggable(content: View<'_>, side: f32) -> View<'_> {
+    let origin = Vector::new(frame::INSET + side + gap::SM, frame::INSET);
+    mouse_area(content)
+        .on_move(move |point| Msg::Window(chrome::Action::Cursor(point + origin)))
+        .on_press(Msg::Window(chrome::Action::Press))
+        .into()
+}
+
+fn labels<'a>(model: &Model, track: Option<&'a Track>, small: bool) -> View<'a> {
     let title = track.map_or("Нет трека", |track| track.title.as_str());
     let artist = if model.player.starting() {
         "Подключаем аудиопоток…"
@@ -43,19 +73,24 @@ fn labels<'a>(model: &Model, track: Option<&'a Track>) -> View<'a> {
             artist(model, track)
         })
     };
+    let (main, sub) = if small {
+        (size::BODY, size::MICRO)
+    } else {
+        (size::LEAD, size::BODY)
+    };
     column![
-        label(title, size::TITLE, LabelTone::Normal),
-        label(artist, size::LEAD, LabelTone::Muted),
+        label(title, main, LabelTone::Normal),
+        label(artist, sub, LabelTone::Muted),
     ]
-    .spacing(gap::XS)
+    .spacing(if small { 0.0 } else { gap::XS })
     .width(Fill)
     .into()
 }
 
 fn clock(model: &Model, track: Option<&Track>) -> View<'static> {
     let player = &model.player;
-    let badge = track.and_then(format_badge);
-    let clock = row![badge, text(time(player.position)).size(size::TITLE)]
+    let badge = track.and_then(|track| badge::view(model, track));
+    let clock = row![badge, text(time(player.position)).size(size::LEAD)]
         .align_y(Center)
         .spacing(gap::SM);
     let duration = if player.duration == 0 {
@@ -67,7 +102,7 @@ fn clock(model: &Model, track: Option<&Track>) -> View<'static> {
         clock,
         Space::new().height(Fill),
         text(duration)
-            .size(size::BODY)
+            .size(size::MICRO)
             .style(iced::widget::text::secondary)
     ]
     .height(COVER)
@@ -76,31 +111,31 @@ fn clock(model: &Model, track: Option<&Track>) -> View<'static> {
     .into()
 }
 
-fn format_badge(track: &Track) -> Option<View<'static>> {
-    let format = track.format.trim();
-    if format.is_empty() || format.len() > 8 || !format.bytes().all(|b| b.is_ascii_alphanumeric()) {
-        return None;
-    }
-    let cell = |value: String| {
-        container(text(value).size(size::BODY))
-            .padding([1.0, gap::XS])
-            .style(|theme: &iced::Theme| {
-                let bg = hairline::soft(&theme.palette());
-                container::Style::default()
-                    .background(bg)
-                    .border(iced::border::rounded(radius::CONTROL))
-            })
-    };
-    let quality = track
-        .quality
-        .split_whitespace()
-        .next()
-        .filter(|v| v.len() <= 5 && v.bytes().all(|b| b.is_ascii_digit()));
-    Some(
-        row![
-            cell(format.to_ascii_uppercase()),
-            quality.map(|v| cell(v.to_owned()))
-        ]
-        .into(),
-    )
+pub(super) fn pill(model: &Model) -> View<'_> {
+    let side = SUPER_MINI_SIZE.height;
+    let track = model.player.queue.current();
+    let art = rounded_cover(model, track, side, border::left(pill_radius()), 0.0);
+    let restore = mouse_area(art)
+        .on_press(Msg::MiniAction(Action::SuperMini))
+        .interaction(iced::mouse::Interaction::Pointer);
+    let meta = row![
+        labels(model, track, true),
+        text(time(model.player.position)).size(size::BODY)
+    ]
+    .align_y(Center)
+    .height(Fill)
+    .width(Fill)
+    .spacing(gap::XS);
+    let controls = row![
+        button(icons::SKIP_PREVIOUS, player::skip(model, false), false),
+        button(player::play_icon(model), player::toggle(model), false),
+        button(icons::SKIP_NEXT, player::skip(model, true), false),
+    ];
+    row![restore, draggable(meta.into(), side), controls]
+        .spacing(gap::SM)
+        .align_y(Center)
+        .padding(iced::padding::right(gap::SM))
+        .width(Fill)
+        .height(Fill)
+        .into()
 }

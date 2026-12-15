@@ -3,10 +3,11 @@ use uikit::window::{HEADER_HEIGHT, frame};
 
 pub(crate) const DEFAULT_SIZE: Size = Size::new(1150.0, 770.0 + HEADER_HEIGHT);
 pub(crate) const MIN_SIZE: Size = Size::new(900.0, 570.0 + HEADER_HEIGHT);
-pub(crate) const MINI_HEAD: f32 = 138.0;
-pub(crate) const MINI_EQ: f32 = 142.0;
-pub(crate) const MINI_SIZE: Size = Size::new(410.0, 610.0 + HEADER_HEIGHT);
-pub(crate) const MINI_MIN_SIZE: Size = Size::new(380.0, 480.0 + HEADER_HEIGHT);
+pub(crate) const MINI_HEAD: f32 = 113.0;
+pub(crate) const MINI_EQ: f32 = 116.0;
+pub(crate) const MINI_SIZE: Size = Size::new(342.0, 525.0);
+pub(crate) const MINI_MIN_SIZE: Size = Size::new(330.0, 400.0);
+pub(crate) const SUPER_MINI_SIZE: Size = Size::new(350.0, 30.0);
 
 #[cfg(test)]
 #[path = "../../tests/platform/desktop.rs"]

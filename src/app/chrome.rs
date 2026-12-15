@@ -149,6 +149,13 @@ impl Window {
                     size.height - side + local.y,
                 ));
             }
+            Action::Press if self.mini_layout => {
+                self.chrome.pending_drag =
+                    self.chrome.cursor.map(|origin| uikit::window::PendingDrag {
+                        window_id: id,
+                        origin,
+                    });
+            }
             Action::Press => self.chrome.arm_drag(id),
             Action::Release => {
                 self.chrome.disarm_drag();
@@ -160,6 +167,7 @@ impl Window {
             Action::Maximize if !self.mini && !self.switching => {
                 return self.clear_limit(id).chain(self.chrome.toggle_maximize(id));
             }
+            Action::Resize if self.mini && self.panels.super_mini() => return Task::none(),
             Action::Resize if !self.maximized() && !self.switching => {
                 return self.resize_grip(id);
             }

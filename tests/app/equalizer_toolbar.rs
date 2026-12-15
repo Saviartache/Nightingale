@@ -1,5 +1,4 @@
 use super::{CONTROL, Equalizer, WIDTH, gap, toolbar};
-use crate::platform::desktop::MINI_SIZE;
 use iced::advanced::{
     Layout, Renderer as _, graphics, layout::Limits, renderer::Headless, widget::Tree,
 };
@@ -13,7 +12,8 @@ async fn toolbar_controls_share_a_vertical_center_at_normal_and_narrow_widths() 
         .unwrap()
         .load_font(uikit::font::NERD_FONT_BYTES.into());
 
-    for width in [WIDTH, MINI_SIZE.width] {
+    // The full-window overlay and mini player have independent toolbars.
+    for width in [WIDTH, 410.0] {
         let size = Size::new(width - 2.0 * gap::MD, CONTROL);
         let mut view = toolbar(Equalizer::default());
         let mut tree = Tree::new(view.as_widget());

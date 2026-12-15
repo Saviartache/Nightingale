@@ -199,16 +199,38 @@ fn tool<'a>(symbol: char, message: impl Into<Option<Msg>>) -> View<'a> {
 }
 
 fn cover(model: &Model, track: Option<&Track>, side: f32) -> View<'static> {
+    rounded_cover(model, track, side, radius::CONTROL.into(), 0.0)
+}
+
+fn rounded_cover(
+    model: &Model,
+    track: Option<&Track>,
+    side: f32,
+    corners: iced::border::Radius,
+    controls_height: f32,
+) -> View<'static> {
     if let Some(handle) = track.and_then(|t| model.artwork.thumbnail(t)) {
         iced::widget::image(handle)
             .width(side)
             .height(side)
             .content_fit(iced::ContentFit::Cover)
-            .border_radius(radius::CONTROL)
+            // iced_wgpu 0.14 maps image corners opposite to those of quads.
+            .border_radius(iced::border::Radius {
+                top_left: corners.bottom_right,
+                top_right: corners.bottom_left,
+                bottom_left: corners.top_right,
+                bottom_right: corners.top_left,
+            })
             .into()
     } else {
-        container(icon(icons::MUSIC_NOTE).size(side * 0.75))
-            .style(uikit::container::card)
+        let note = icon(icons::MUSIC_NOTE).size((side - controls_height) * 0.75);
+        container(note)
+            .padding(iced::padding::top(controls_height))
+            .style(move |theme| {
+                let mut style = uikit::container::card(theme);
+                style.border.radius = corners;
+                style
+            })
             .center(side)
             .into()
     }

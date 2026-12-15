@@ -162,6 +162,7 @@ impl Test {
             "Очень длинное название трека для проверки ширины панели и кнопок управления (Live)"
                 .into();
         model.catalog.tracks[0].artist = "Исполнитель и приглашённые музыканты".repeat(3);
+        model.catalog.tracks[0].quality = "920 кбит/с · 44100 Гц".into();
         model.player.queue = Queue::restore(model.catalog.tracks.clone(), 0);
         model.player.duration = 185_000;
         model.notice = Some((
@@ -182,7 +183,14 @@ impl Test {
         assert_eq!(model.equalizer_focus.is_some(), eq, "stage {}", self.stage);
         match self.stage {
             4 | 6 | 11 => self.before_player = Some(size),
-            7..=10 | 12..=16 | 27..=30 | 35 => {
+            13..=15 => {
+                assert!(self.app.window.panels.super_mini());
+                assert_eq!(
+                    size,
+                    frame::outer(crate::platform::desktop::SUPER_MINI_SIZE)
+                );
+            }
+            7..=10 | 12 | 16 | 27..=30 | 35 => {
                 assert_eq!(Some(size), self.before_player, "stage {}", self.stage);
             }
             _ => {}
@@ -219,9 +227,10 @@ impl Test {
             frame.size.width as f32 / frame.scale_factor,
             frame.size.height as f32 / frame.scale_factor,
         );
-        // Only the explicit mini-player switch requests a native window resize.
         if (matches!(self.stage, 5 | 11 | 31) && size.width >= 700.0)
             || (matches!(self.stage, 6 | 17 | 35) && size.width < 900.0)
+            || (self.stage == 13 && size.height > 100.0)
+            || (self.stage == 16 && size.height < 100.0)
         {
             return settle();
         }
@@ -281,7 +290,7 @@ impl Test {
                 assert_eq!(self.app.model.as_ref().unwrap().config.volume, 0.8);
                 Message::Mini
             }
-            12 => Message::Escape,
+            12 => Message::MiniAction(mini::Action::SuperMini),
             13 => {
                 let open = self.app.update(Message::Fullscreen).map(Step::App);
                 let queue = self.advance(Message::Screen(Action::ToggleQueue));

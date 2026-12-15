@@ -22,6 +22,20 @@ pub(super) fn play_icon(model: &Model) -> char {
     }
 }
 
+pub(super) fn skip(model: &Model, forward: bool) -> Option<Msg> {
+    model.can_skip(forward).then(|| {
+        key(if forward {
+            MediaKey::Next
+        } else {
+            MediaKey::Previous
+        })
+    })
+}
+
+pub(super) fn toggle(model: &Model) -> Option<Msg> {
+    model.player.queue.current().map(|_| key(MediaKey::Toggle))
+}
+
 pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
     let action = |symbol, message: Option<Msg>, active: Option<bool>| -> View<'_> {
         if large {
@@ -48,18 +62,15 @@ pub(super) fn transport<'a>(
         Repeat::One => icons::REPEAT_ONCE,
         Repeat::All | Repeat::Off => icons::REPEAT,
     };
-    let previous = model.can_skip(false).then_some(key(MediaKey::Previous));
-    let next = model.can_skip(true).then_some(key(MediaKey::Next));
-    let play = queue.current().map(|_| key(MediaKey::Toggle));
     row![
         action(
             icons::SHUFFLE,
             Some(key(MediaKey::Shuffle(!queue.shuffle))),
             Some(queue.shuffle)
         ),
-        action(icons::SKIP_PREVIOUS, previous, None),
-        action(play_icon(model), play, Some(true)),
-        action(icons::SKIP_NEXT, next, None),
+        action(icons::SKIP_PREVIOUS, skip(model, false), None),
+        action(play_icon(model), toggle(model), Some(true)),
+        action(icons::SKIP_NEXT, skip(model, true), None),
         action(
             repeat,
             Some(Msg::Player(Player::Repeat)),

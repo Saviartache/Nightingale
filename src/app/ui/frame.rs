@@ -20,6 +20,12 @@ pub(super) fn corner(window: &Window) -> f32 {
 }
 
 pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool) -> View<'a> {
+    if window.mini_layout {
+        if window.panels.super_mini() {
+            return Frame::new(body).radius(super::mini::pill_radius()).into();
+        }
+        return Frame::new(stack![body, grip(window)]).into();
+    }
     let id = window.id().unwrap_or_else(window::Id::unique);
     let title = header(id, "")
         .rounded(corner(window))
@@ -30,11 +36,7 @@ pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool)
     } else {
         title.extra(theme_switch(Msg::NextTheme))
     };
-    let title = if window.mini_layout {
-        title.without_maximize()
-    } else {
-        title.on_maximize(Msg::Window(Action::Maximize))
-    };
+    let title = title.on_maximize(Msg::Window(Action::Maximize));
     let mut title = mouse_area(title).on_press(Msg::Window(Action::Press));
     if !window.tracking() {
         let inset = if window.maximized() {

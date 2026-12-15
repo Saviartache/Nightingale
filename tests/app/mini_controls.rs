@@ -2,8 +2,10 @@ use super::*;
 use crate::app::{equalizer::Action as Eq, mini::Action};
 use crate::platform::MediaKey;
 use crate::platform::desktop::{MINI_EQ, MINI_HEAD, MINI_MIN_SIZE, MINI_SIZE};
-use uikit::window::{HEADER_HEIGHT, frame};
+use uikit::window::frame;
 
+#[path = "mini_header.rs"]
+mod mini_header;
 #[path = "mini_spacing.rs"]
 mod mini_spacing;
 
@@ -13,7 +15,7 @@ fn opened(size: Size) -> (chrome::Window, Size) {
     let _ = window.update(chrome::Action::Open(id, frame::outer(size)));
     window.mini = true;
     window.mini_layout = true;
-    (window, Size::new(size.width, size.height - HEADER_HEIGHT))
+    (window, size)
 }
 
 fn press(
@@ -142,7 +144,7 @@ async fn gain_edits_and_panel_toggles_keep_the_other_panel_independent() {
             if queue {
                 area.height += list;
             }
-            let bounds = frame::outer(Size::new(area.width, area.height + HEADER_HEIGHT));
+            let bounds = frame::outer(area);
             let _ = window.update(chrome::Action::Resized(bounds));
             assert_eq!(model.config.equalizer.output().gains[4], gain);
         }
