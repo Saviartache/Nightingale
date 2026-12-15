@@ -77,6 +77,11 @@ impl Window {
     ) -> Task<Message> {
         self.position = position;
         self.area = area;
+        if self.chrome.resize.is_some() {
+            // Keep the grab point fixed. Apply any placement correction on release.
+            self.grip_limit = self.resize_limit();
+            return Task::none();
+        }
         let switching = std::mem::take(&mut self.switching);
         if switching && self.mini {
             self.full_offset = position.zip(area).map(|(p, area)| p - area.position());
@@ -174,8 +179,8 @@ impl Window {
         Some(origin)
     }
 
-    pub(super) fn resize_grip(&mut self, id: window::Id) -> Task<Message> {
-        self.grip_limit = self.area.map(|area| {
+    fn resize_limit(&self) -> Option<Size> {
+        self.area.map(|area| {
             let area = if self.mini {
                 area.expand(frame::INSET)
             } else {
@@ -188,7 +193,11 @@ impl Window {
             )
             .max(self.chrome.min_size)
             .min(area.size())
-        });
+        })
+    }
+
+    pub(super) fn resize_grip(&mut self, id: window::Id) -> Task<Message> {
+        self.grip_limit = self.resize_limit();
         #[cfg(target_os = "macos")]
         {
             self.chrome.start_resize(id, self.full_size);

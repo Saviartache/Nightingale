@@ -1,6 +1,10 @@
 use super::*;
 use crate::platform::desktop::{MINI_EQ, SUPER_MINI_SIZE};
 
+#[cfg(target_os = "macos")]
+#[path = "chrome/resize.rs"]
+mod resize;
+
 #[test]
 fn compact_modes_keep_eight_pixels_to_the_visible_monitor_edges() {
     let area = Rectangle::new(Point::new(-1440.0, -180.0), Size::new(1410.0, 960.0));

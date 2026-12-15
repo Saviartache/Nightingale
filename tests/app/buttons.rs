@@ -104,6 +104,34 @@ fn remote_track() -> Track {
         .track
 }
 
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn corner_press_starts_resizing_without_a_preceding_hover() {
+    let renderer = renderer().await;
+    for (mini, size) in [(false, AREA), (true, crate::platform::desktop::MINI_SIZE)] {
+        let mut window = chrome::Window::default();
+        let id = iced::window::Id::unique();
+        let _ = window.update(chrome::Action::Open(id, size));
+        window.mini = mini;
+        window.mini_layout = mini;
+        let frame = super::frame(&window, super::startup(None), false);
+        let corner = Point::new(size.width - 6.0, size.height - 6.0);
+        let target = Target("resize grip", Some(corner));
+        let (_, captured, messages) = interact(&renderer, frame, target, Button::Left, size);
+        assert!(captured);
+        for message in messages {
+            if let Msg::Window(action) = message {
+                let _ = window.update(action);
+            }
+        }
+        assert!(window.tracking());
+        let outside = Point::new(size.width + 90.0, size.height + 70.0);
+        assert_eq!(window.update(chrome::Action::Cursor(outside)).units(), 1);
+        let _ = window.update(chrome::Action::Unfocused);
+        assert!(!window.tracking());
+    }
+}
+
 #[tokio::test]
 async fn sidebar_labels_navigate_in_vertical_order() {
     let renderer = renderer().await;

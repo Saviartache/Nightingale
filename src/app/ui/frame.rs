@@ -2,7 +2,7 @@ use super::super::chrome::{Action, Window};
 use super::{Msg, View};
 use iced::widget::{column, container, mouse_area, stack, themer};
 use iced::{Color, Fill, Theme, Vector, window};
-use uikit::window::{Frame, frame, header, resize_grip, theme_switch};
+use uikit::window::{Frame, frame, header, theme_switch};
 
 pub(in crate::app) fn root_style(theme: &Theme) -> iced::theme::Style {
     iced::theme::Style {
@@ -62,12 +62,21 @@ pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool)
 }
 
 fn grip(_window: &Window) -> View<'static> {
-    let grip = resize_grip(Msg::Window(Action::Resize));
+    #[cfg(not(target_os = "macos"))]
+    let grip = uikit::window::resize_grip(Msg::Window(Action::Resize));
     #[cfg(target_os = "macos")]
-    let grip = if _window.tracking() {
-        mouse_area(grip)
-    } else {
-        mouse_area(grip).on_move(|point| Msg::Window(Action::Grip(point)))
+    let grip = {
+        use uikit::window::RESIZE_HANDLE_SIZE as SIDE;
+
+        // The same mouse area must sample the position before capturing the press.
+        let grip = mouse_area(iced::widget::Space::new().width(SIDE).height(SIDE))
+            .interaction(iced::mouse::Interaction::ResizingDiagonallyDown)
+            .on_press(Msg::Window(Action::Resize));
+        if _window.tracking() {
+            grip
+        } else {
+            grip.on_move(|point| Msg::Window(Action::Grip(point)))
+        }
     };
     container(grip).align_right(Fill).align_bottom(Fill).into()
 }

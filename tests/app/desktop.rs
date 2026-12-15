@@ -13,6 +13,10 @@ use uikit::window::frame;
 #[path = "desktop/placement.rs"]
 mod placement;
 
+#[cfg(target_os = "macos")]
+#[path = "desktop/resize.rs"]
+mod resize;
+
 #[cfg(feature = "youtube")]
 #[path = "youtube_native.rs"]
 mod youtube_native;
@@ -466,8 +470,15 @@ impl Test {
         };
         self.stage += 1;
         let edit = self.app.update(Message::Equalizer(edit)).map(Step::App);
-        let resize = window::resize(self.app.window.id().unwrap(), target).chain(settle());
-        Task::batch([edit, resize])
+        let id = self.app.window.id().unwrap();
+        #[cfg(target_os = "macos")]
+        if self.stage == 25 {
+            return Task::batch([
+                edit,
+                resize::drag_corner(id, initial, target).chain(settle()),
+            ]);
+        }
+        Task::batch([edit, window::resize(id, target).chain(settle())])
     }
 
     fn advance(&mut self, message: Message) -> Task<Step> {

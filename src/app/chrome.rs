@@ -169,7 +169,9 @@ impl Window {
                     self.alt_pressed = false;
                 }
                 self.chrome.disarm_drag();
-                self.chrome.stop_resize();
+                if self.chrome.resize.take().is_some() {
+                    return self.apply_size(id, self.chrome.sizes[&id], false);
+                }
                 return self.clear_limit(id);
             }
             Action::Show => return show(id).chain(self.measure(id, false)),
@@ -185,19 +187,7 @@ impl Window {
             Action::Maximized(size, yes)
                 if !self.mini && !self.switching && self.chrome.sizes.get(&id) == Some(&size) =>
             {
-                if yes {
-                    self.chrome.maximized.insert(id);
-                } else {
-                    self.chrome.maximized.remove(&id);
-                    if self.outside(size) {
-                        return self.measure(id, false);
-                    }
-                    if size.width >= self.chrome.min_size.width
-                        && size.height >= self.chrome.min_size.height
-                    {
-                        self.full_size = size;
-                    }
-                }
+                return self.record_size(id, size, yes);
             }
             _ => {}
         }
@@ -213,6 +203,12 @@ impl Window {
         if self.switching {
             return Task::none();
         }
+        if self.chrome.resize.is_some() {
+            if !self.mini {
+                self.full_size = size;
+            }
+            return Task::none();
+        }
         if self.mini {
             return if self.outside(size) {
                 self.measure(id, false)
@@ -220,11 +216,34 @@ impl Window {
                 Task::none()
             };
         }
-        if self.chrome.resize.is_some() {
-            self.full_size = size;
+        if !cfg!(target_os = "macos") {
+            return window::is_maximized(id)
+                .map(move |yes| Message::Window(Action::Maximized(size, yes)));
+        }
+        // On borderless macOS windows winit temporarily adds a title bar to
+        // query is_maximized. Changing the style mask interrupts live resize.
+        let zoomed = self.area.map_or_else(
+            || self.maximized(),
+            |area| {
+                (size.width - area.width).abs() <= 1.0 && (size.height - area.height).abs() <= 1.0
+            },
+        );
+        self.record_size(id, size, zoomed)
+    }
+
+    fn record_size(&mut self, id: window::Id, size: Size, maximized: bool) -> Task<Message> {
+        if maximized {
+            self.chrome.maximized.insert(id);
             return Task::none();
         }
-        window::is_maximized(id).map(move |yes| Message::Window(Action::Maximized(size, yes)))
+        self.chrome.maximized.remove(&id);
+        if self.outside(size) {
+            return self.measure(id, false);
+        }
+        if size.width >= self.chrome.min_size.width && size.height >= self.chrome.min_size.height {
+            self.full_size = size;
+        }
+        Task::none()
     }
 
     fn sync_layout(&mut self, size: Size) {
