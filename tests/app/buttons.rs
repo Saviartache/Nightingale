@@ -22,6 +22,8 @@ mod list_spacing;
 mod mini_controls;
 #[path = "render.rs"]
 mod render;
+#[path = "sidebar.rs"]
+mod sidebar;
 
 pub(super) const AREA: Size = Size::new(1137.0, 762.0);
 
@@ -148,7 +150,9 @@ async fn sidebar_labels_navigate_in_vertical_order() {
     check("Главная", Page::Home);
     check("Медиатека", Page::Library);
     check("Избранное", Page::Favorites);
-    for service in model.providers.services() {
+    let mut services: Vec<_> = model.providers.services().collect();
+    services.sort_by_key(|service| service.name().to_lowercase());
+    for service in services {
         check(service.name(), Page::Service(service.id()));
     }
     check("История", Page::History);

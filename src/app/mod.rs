@@ -18,6 +18,7 @@ mod persistence;
 mod playback;
 mod preferences;
 mod quality;
+mod service_order;
 mod transfers;
 mod tray;
 mod ui;

@@ -9,6 +9,14 @@ pub(super) fn loading_delay(ticket: u64) -> Task<Message> {
 }
 
 impl Page {
+    pub(in crate::app) fn belongs_to_service(&self, id: &str) -> bool {
+        matches!(
+            self,
+            Self::Service(owner) | Self::PublicPlaylist(owner, _) | Self::Browse(owner, _)
+                if *owner == id
+        )
+    }
+
     pub(in crate::app) fn is_album(&self) -> bool {
         matches!(self, Self::Album(..))
             || matches!(self, Self::Browse(_, item) if item.kind == CatalogKind::Album)

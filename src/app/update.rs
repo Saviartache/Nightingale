@@ -339,6 +339,8 @@ impl Model {
             Message::Provider(id, enabled) => return self.set_provider(id, enabled),
             Message::Sidebar(id, visible) => self.set_sidebar(id, visible),
             Message::ResetSidebar => self.config.hidden_sidebar.clear(),
+            Message::MoveService(from, to) => self.move_service(from, to),
+            Message::ResetServiceOrder => self.config.service_order.clear(),
             Message::Block(enabled) => {
                 self.config.block_ads = enabled;
                 self.providers.configure_filters(&self.filters, enabled);

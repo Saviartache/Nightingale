@@ -1,0 +1,133 @@
+use super::super::sidebar::view as sidebar;
+use super::*;
+use crate::app::service_order::tests::Service;
+use iced::Vector;
+
+fn services() -> (tempfile::TempDir, Model, iced::Task<Msg>) {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let boot = Bootstrap::isolated(storage).unwrap();
+    let (mut model, startup) = Arc::new(boot).start().unwrap();
+    model.providers = Default::default();
+    for service in [Service("first", "Spotify"), Service("second", "Audius")] {
+        model.providers.register(service).unwrap();
+    }
+    (temp, model, startup)
+}
+
+fn row(renderer: &Renderer, model: &Model, label: &str) -> Point {
+    let (point, messages) = click(renderer, sidebar(model).unwrap(), label, Button::Left);
+    assert!(matches!(
+        messages.as_slice(),
+        [Msg::Navigate(Page::Service(_))]
+    ));
+    point
+}
+
+fn gesture(
+    renderer: &Renderer,
+    model: &Model,
+    events: impl IntoIterator<Item = (Mouse, Point)>,
+    menu_choice: Option<f32>,
+) -> Vec<Msg> {
+    let mut view = sidebar(model).unwrap();
+    let mut tree = Tree::new(view.as_widget());
+    let widget = view.as_widget_mut();
+    let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, AREA));
+    let layout = Layout::new(&node);
+    let mut messages = Vec::new();
+    for (event, position) in events {
+        widget.update(
+            &mut tree,
+            &Event::Mouse(event),
+            layout,
+            Cursor::Available(position),
+            renderer,
+            &mut clipboard::Null,
+            &mut Shell::new(&mut messages),
+            &layout.bounds(),
+        );
+    }
+    if let Some(fraction) = menu_choice {
+        assert!(messages.is_empty(), "right click must only open the menu");
+        let mut overlay = widget
+            .overlay(&mut tree, layout, renderer, &layout.bounds(), Vector::ZERO)
+            .expect("missing service menu");
+        let menu = overlay.as_overlay_mut();
+        let node = menu.layout(renderer, AREA);
+        let mut panel = &node;
+        while panel.size() == AREA {
+            panel = &panel.children()[0];
+        }
+        let bounds = panel.bounds();
+        let position = Point::new(bounds.center_x(), bounds.y + bounds.height * fraction);
+        for event in [
+            Mouse::CursorMoved { position },
+            Mouse::ButtonPressed(Button::Left),
+        ] {
+            menu.update(
+                &Event::Mouse(event),
+                Layout::new(&node),
+                Cursor::Available(position),
+                renderer,
+                &mut clipboard::Null,
+                &mut Shell::new(&mut messages),
+            );
+        }
+    }
+    messages
+}
+
+#[tokio::test]
+async fn dragging_reorders_services_without_navigation_and_can_be_cancelled() {
+    let renderer = renderer().await;
+    let (_temp, mut model, _startup) = services();
+    let top = row(&renderer, &model, "Audius");
+    let bottom = row(&renderer, &model, "Spotify");
+    assert!(top.y < bottom.y);
+    let drag = |end| {
+        [
+            (Mouse::ButtonPressed(Button::Left), top),
+            (Mouse::CursorMoved { position: bottom }, bottom),
+            (Mouse::CursorMoved { position: end }, end),
+            (Mouse::ButtonReleased(Button::Left), end),
+        ]
+    };
+    assert!(gesture(&renderer, &model, drag(top), None).is_empty());
+    let outside = Rectangle::with_size(AREA).center();
+    assert!(gesture(&renderer, &model, drag(outside), None).is_empty());
+    let moved = gesture(&renderer, &model, drag(bottom), None);
+    assert!(matches!(
+        moved.as_slice(),
+        [Msg::MoveService("second", "first")]
+    ));
+    let _ = model.update(moved.into_iter().next().unwrap());
+    assert_eq!(row(&renderer, &model, "Spotify").y, top.y);
+    assert_eq!(row(&renderer, &model, "Audius").y, bottom.y);
+}
+
+#[tokio::test]
+async fn service_menu_resets_order_and_disables_only_the_clicked_plugin() {
+    let renderer = renderer().await;
+    let (_temp, mut model, _startup) = services();
+    let _ = model.update(Msg::MoveService("second", "first"));
+    let select = |model: &Model, fraction| {
+        let point = row(&renderer, model, "Spotify");
+        let events = [
+            (Mouse::ButtonPressed(Button::Right), point),
+            (Mouse::ButtonReleased(Button::Right), point),
+        ];
+        gesture(&renderer, model, events, Some(fraction))
+    };
+    let reset = select(&model, 0.5);
+    assert!(matches!(reset.as_slice(), [Msg::ResetServiceOrder]));
+    let _ = model.update(reset.into_iter().next().unwrap());
+    let disable = select(&model, 0.75);
+    assert!(matches!(
+        disable.as_slice(),
+        [Msg::Provider("first", false)]
+    ));
+    let _ = model.update(disable.into_iter().next().unwrap());
+    assert!(model.providers.find("first").is_none());
+    assert!(model.providers.find("second").is_some());
+}

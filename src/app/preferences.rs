@@ -182,15 +182,16 @@ impl Model {
             }
             self.reset_provider_audio(id);
         }
-        let refresh = match self.catalog.page {
-            Page::Service(provider)
-            | Page::PublicPlaylist(provider, _)
-            | Page::Browse(provider, _)
-                if provider == id && !enabled =>
+        let catalog = &self.catalog;
+        let refresh = match (&catalog.page, &catalog.pending_page) {
+            (page, pending)
+                if !enabled
+                    && (page.belongs_to_service(id)
+                        || pending.as_ref().is_some_and(|p| p.belongs_to_service(id))) =>
             {
                 self.navigate(self.start_page())
             }
-            Page::Settings | Page::Downloads | Page::Queue => self.load_art(),
+            (Page::Settings | Page::Downloads | Page::Queue, None) => self.load_art(),
             _ => self.load(false),
         };
         Task::batch([refresh, self.refresh_suggestions()])

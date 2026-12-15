@@ -34,6 +34,8 @@ pub struct Config {
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden_sidebar: BTreeSet<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub service_order: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_playlists: Vec<i64>,
 }
 
@@ -59,6 +61,7 @@ impl Default for Config {
             disabled_providers: BTreeSet::new(),
             provider_urls: BTreeMap::new(),
             hidden_sidebar: BTreeSet::new(),
+            service_order: Vec::new(),
             recent_playlists: Vec::new(),
         }
     }

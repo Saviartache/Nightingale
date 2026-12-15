@@ -1,8 +1,13 @@
+mod menu;
+mod services;
+
 use super::*;
 use crate::downloads::Status;
 use iced::widget::column;
 
 type Entry = (&'static str, char, &'static str, Page);
+
+const ROW_HEIGHT: f32 = 34.0;
 
 const COLLECTION: &[Entry] = &[
     ("home", icons::HOME, "Главная", Page::Home),
@@ -56,8 +61,12 @@ impl Model {
 pub(super) fn view(model: &Model) -> Option<View<'_>> {
     let catalog = &model.catalog;
     let visible = |id| model.config.sidebar_visible(id);
-    let services = visible("services") && model.providers.services().next().is_some();
-    if !services
+    let services = if visible("services") {
+        model.sidebar_services()
+    } else {
+        Vec::new()
+    };
+    if services.is_empty()
         && !visible("playlists")
         && !visible("settings")
         && !pages().any(|(id, ..)| visible(id))
@@ -71,16 +80,10 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
             .map(|(_, symbol, name, page)| navigation(model, *symbol, page.clone(), name))
     };
     let mut list = Column::with_children(items(COLLECTION)).spacing(gap::XS);
-    if services {
-        list = list.push(section("Сервисы"));
-        for service in model.providers.services() {
-            list = list.push(navigation(
-                model,
-                service.icon().unwrap_or(icons::MUSIC_NOTE),
-                Page::Service(service.id()),
-                service.name(),
-            ));
-        }
+    if !services.is_empty() {
+        list = list
+            .push(section("Сервисы"))
+            .push(services::view(model, services));
     }
     for (title, entries) in [("Плеер", PLAYBACK), ("На устройстве", FILES)] {
         let mut group = items(entries).peekable();
@@ -123,15 +126,10 @@ fn section(title: &'static str) -> View<'static> {
 }
 
 fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> View<'a> {
-    let active = model.catalog.page == page
-        || matches!(
-            (&page, &model.catalog.page),
-            (Page::Service(service), Page::PublicPlaylist(provider, _)) if service == provider
-        )
-        || matches!(
-            (&page, &model.catalog.page),
-            (Page::Service(service), Page::Browse(provider, _)) if service == provider
-        );
+    let active = match page {
+        Page::Service(id) => model.catalog.page.belongs_to_service(id),
+        _ => model.catalog.page == page,
+    };
     let count = match page {
         Page::Queue => model.player.queue.tracks.len(),
         Page::Library => model.catalog.playlists.len(),
@@ -159,7 +157,7 @@ fn item(symbol: char, name: &str, action: Msg, active: bool, count: usize) -> Vi
     .align_y(Center)
     .spacing(gap::SM);
     Button::new(entry)
-        .height(34)
+        .height(ROW_HEIGHT)
         .width(Fill)
         .on_press(action)
         .build()
