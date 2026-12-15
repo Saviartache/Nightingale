@@ -179,8 +179,10 @@ impl Model {
             }
             M::Loaded(ticket, result) => return self.loaded(ticket, result),
             M::Remote(ticket, offset, result) => return self.remote_loaded(ticket, offset, result),
-            M::Recorded(Ok(())) if self.catalog.page == Page::History => return self.load(false),
-            M::Recorded(Err(error)) => self.notify(Err(error)),
+            M::HistoryChanged(Ok(())) if self.catalog.page == Page::History => {
+                return self.load(false);
+            }
+            M::HistoryChanged(Err(error)) => self.notify(Err(error)),
             M::Art(event) => return self.artwork_loaded(event),
             M::Screen(action) => return self.screen_action(action),
             M::Library(action) => return self.library_action(action),

@@ -65,7 +65,7 @@ impl Model {
         let track = self.providers.bookmark(track);
         Task::perform(
             async move { db.record_playback(track).await },
-            Message::Recorded,
+            Message::HistoryChanged,
         )
     }
 }

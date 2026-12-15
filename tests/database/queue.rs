@@ -17,6 +17,38 @@ async fn playback_registers_new_tracks_and_preserves_edits_in_recent_history() {
 }
 
 #[tokio::test]
+async fn clearing_history_preserves_favorites_playlists_and_playback() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let mut favorite = track();
+    favorite.favorite = true;
+    let mut second = track();
+    second.id = "local:2".into();
+    second.source_id = "2".into();
+    let tracks = vec![favorite.clone(), second.clone(), favorite.clone()];
+    db.save_playback(Queue::restore(tracks.clone(), 1), 123)
+        .await
+        .unwrap();
+    let id = db.create_playlist("Keep".into()).await.unwrap();
+    db.add_to_playlist(id, second.id.clone()).await.unwrap();
+    for played in &tracks {
+        db.record_playback(played.clone()).await.unwrap();
+    }
+    assert_eq!(db.recent().await.unwrap().len(), 2);
+
+    db.clear_history().await.unwrap();
+    let reopened = Database::open(&storage).unwrap();
+    assert!(reopened.recent().await.unwrap().is_empty());
+    reopened.clear_history().await.unwrap();
+    assert_eq!(reopened.favorites().await.unwrap(), [favorite]);
+    assert_eq!(reopened.playlist(id).await.unwrap(), [second.clone()]);
+    let (queue, ms) = reopened.playback(false).await.unwrap();
+    assert_eq!((queue.tracks, queue.index, ms), (tracks, 1, 123));
+    reopened.record_playback(second.clone()).await.unwrap();
+    assert_eq!(reopened.recent().await.unwrap(), [second]);
+}
+
+#[tokio::test]
 async fn saved_shuffle_keeps_duplicate_slots_and_history_after_checkpoint_and_backup() {
     let (_temp, storage) = storage();
     let db = Database::open(&storage).unwrap();

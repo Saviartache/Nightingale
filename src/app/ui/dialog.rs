@@ -37,6 +37,10 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
             .title("Удалить плейлист?")
             .tone(Tone::Danger)
             .on_enter(action(Library::Delete(*id))),
+        Dialog::ClearHistory => form(model, text("Треки, избранное и очередь сохранятся."))
+            .title("Очистить историю прослушиваний?")
+            .tone(Tone::Danger)
+            .on_enter(action(Library::ClearHistory)),
         Dialog::Remove(track) => form(model, text(&track.title))
             .title("Удалить копию с устройства?")
             .tone(Tone::Danger)

@@ -81,6 +81,18 @@ impl Model {
         })
     }
 
+    pub(super) fn clear_history(&mut self) -> Task<Message> {
+        if !matches!(self.dialog, Some(Dialog::ClearHistory)) {
+            return Task::none();
+        }
+        self.dialog = None;
+        let db = self.db.clone();
+        Task::perform(
+            async move { db.clear_history().await },
+            Message::HistoryChanged,
+        )
+    }
+
     pub(super) fn add_to_playlist(&mut self, id: i64) -> Task<Message> {
         let Some(Dialog::Add(track)) = self.dialog.take() else {
             return Task::none();

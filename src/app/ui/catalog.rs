@@ -49,11 +49,13 @@ fn header(model: &Model) -> View<'_> {
                 .on_press(Msg::Dialog(Some(Dialog::Playlist))),
         );
     }
-    if let Page::Playlist(id, _) = page {
-        header = header.push(tool(
-            glyph::TRASH,
-            Msg::Dialog(Some(Dialog::DeletePlaylist(*id))),
-        ));
+    let delete = match page {
+        Page::Playlist(id, _) => Some(Dialog::DeletePlaylist(*id)),
+        Page::History if !model.rows().is_empty() => Some(Dialog::ClearHistory),
+        _ => None,
+    };
+    if let Some(dialog) = delete {
+        header = header.push(tool(glyph::TRASH, Msg::Dialog(Some(dialog))));
     }
     if matches!(
         page,

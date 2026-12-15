@@ -15,6 +15,9 @@ mod viewport;
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../tests/app/buttons.rs"]
 mod buttons;
+#[cfg(all(test, feature = "desktop-test"))]
+#[path = "../../../tests/app/history.rs"]
+mod history;
 
 use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, Transfer};
 use ellipsis::{Tone as LabelTone, label};

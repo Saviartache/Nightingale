@@ -38,6 +38,7 @@ impl Model {
             Library::Create => self.create_playlist(false),
             Library::CopyPlaylist => self.create_playlist(true),
             Library::Delete(id) => self.delete_playlist(id),
+            Library::ClearHistory => self.clear_history(),
             Library::Unlink(playlist, id) => self.unlink_track(playlist, id),
             Library::Add(id) => self.add_to_playlist(id),
             Library::Edit => self.edit_track(),

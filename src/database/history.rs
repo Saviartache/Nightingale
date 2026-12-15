@@ -18,6 +18,14 @@ impl Database {
         .await
     }
 
+    pub async fn clear_history(&self) -> Result<(), String> {
+        self.run(|db, _| {
+            db.execute("DELETE FROM playback_history", [])?;
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn history(&self, offset: usize, limit: usize) -> Result<Vec<Track>, String> {
         self.run(move |db, _| {
             query::select(
