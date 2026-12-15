@@ -1,14 +1,12 @@
 use super::*;
-use uikit::widgets::Select;
 
 pub(super) fn picker(current: Preset) -> View<'static> {
-    let select = Select::new(Preset::ALL, Some(current), |preset| {
+    let presets = select(Preset::ALL, Some(current), CONTROL, |preset| {
         Msg::Equalizer(Action::Select(preset))
-    })
-    .height(CONTROL);
+    });
     row![
         button(glyph::CHEVRON_LEFT, Action::Cycle(false)),
-        select,
+        presets,
         button(glyph::CHEVRON_RIGHT, Action::Cycle(true)),
     ]
     .width(Fill)
