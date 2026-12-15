@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::catalog::{Filter, Rule, Sort};
+use iced::keyboard::{Modifiers, key::Named};
 use iced::widget::column;
 use uikit::widgets::Modal;
 
@@ -84,8 +85,7 @@ pub(super) fn bar(model: &Model) -> View<'_> {
 }
 
 pub(in crate::app::ui) fn artists(model: &Model) -> Modal<'_, Msg> {
-    let state = &model.catalog.filters;
-    let picker = &state.picker;
+    let picker = &model.catalog.filters.picker;
     let mut input = TextInput::new("Поиск исполнителя", &picker.query)
         .id("playlist-artist")
         .on_input(|s| Msg::Filter(Filter::FindArtist(s)));
@@ -94,12 +94,13 @@ pub(in crate::app::ui) fn artists(model: &Model) -> Modal<'_, Msg> {
             picker.names[first].1.clone(),
         ))));
     }
-    let all = Button::secondary("Все исполнители")
-        .variant(selected(state.rule.artist.is_none()))
-        .on_press(Msg::Filter(Filter::Artist(None)));
     let height = (CONTROL_HEIGHT + gap::XS) * picker.names.len().clamp(1, 7) as f32;
-    let body = column![input, all, container(artist_rows(model)).height(height)].spacing(gap::SM);
-    Modal::new(body).title("Исполнитель")
+    let body = column![input, container(artist_rows(model)).height(height)].spacing(gap::SM);
+    Modal::new(body).title("Исполнитель").shortcut(
+        Modifiers::ALT,
+        Named::F2,
+        Msg::Filter(Filter::Reset),
+    )
 }
 
 fn artist_rows(model: &Model) -> View<'_> {

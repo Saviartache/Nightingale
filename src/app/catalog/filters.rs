@@ -155,7 +155,13 @@ impl Model {
             Filter::Sort(sort) => state.rule.sort = sort,
             Filter::Reverse => state.rule.descending = !state.rule.descending,
             Filter::Favorites => state.rule.favorites = !state.rule.favorites,
-            Filter::Reset => state.rule = Rule::default(),
+            Filter::Reset => {
+                state.rule = Rule::default();
+                state.picker.query.clear();
+                if matches!(self.dialog, Some(Dialog::Artists)) {
+                    self.dialog = None;
+                }
+            }
         }
         if state.keys.len() != tracks.len() {
             state.keys = tracks.iter().map(Key::new).collect();

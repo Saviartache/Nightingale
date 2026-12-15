@@ -1,5 +1,6 @@
 use super::super::buttons::{AREA, click, model, renderer};
 use super::*;
+use crate::app::catalog::{Filter, Rule, Sort};
 use crate::downloads::Download;
 use iced::advanced::widget::{Id, Operation, Tree, operation};
 use iced::advanced::{Layout, Shell, clipboard, layout::Limits};
@@ -47,16 +48,36 @@ fn content(renderer: &Renderer, model: &Model, dialog: &Dialog) -> Content {
 }
 
 fn press_enter(renderer: &Renderer, model: &Model, dialog: &Dialog) -> Vec<Msg> {
+    press_key(
+        renderer,
+        model,
+        dialog,
+        (key::Named::Enter, key::Code::Enter),
+        keyboard::Modifiers::NONE,
+    )
+}
+
+fn press_key(
+    renderer: &Renderer,
+    model: &Model,
+    dialog: &Dialog,
+    (named, code): (key::Named, key::Code),
+    modifiers: keyboard::Modifiers,
+) -> Vec<Msg> {
     let mut view = show(model, dialog, 0.0);
     let mut tree = Tree::new(view.as_widget());
     let widget = view.as_widget_mut();
     let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, AREA));
+    if matches!(dialog, Dialog::Artists) {
+        let mut focus = operation::focusable::focus(Id::new("playlist-artist"));
+        widget.operate(&mut tree, Layout::new(&node), renderer, &mut focus);
+    }
     let event = Event::Keyboard(keyboard::Event::KeyPressed {
-        key: Key::Named(key::Named::Enter),
-        modified_key: Key::Named(key::Named::Enter),
-        physical_key: key::Physical::Code(key::Code::Enter),
+        key: Key::Named(named),
+        modified_key: Key::Named(named),
+        physical_key: key::Physical::Code(code),
         location: keyboard::Location::Standard,
-        modifiers: keyboard::Modifiers::NONE,
+        modifiers,
         text: None,
         repeat: false,
     });
@@ -72,6 +93,42 @@ fn press_enter(renderer: &Renderer, model: &Model, dialog: &Dialog) -> Vec<Msg> 
         &Rectangle::with_size(AREA),
     );
     messages
+}
+
+#[tokio::test]
+async fn artist_dialog_resets_playlist_filters_with_alt_f2_while_typing() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.catalog.page = Page::Favorites;
+    model.catalog.tracks.push(Track {
+        artist: "Луна".into(),
+        ..Track::default()
+    });
+    for action in [
+        Filter::Query("Лето".into()),
+        Filter::Sort(Sort::Duration),
+        Filter::Favorites,
+        Filter::Artist(Some("Луна".into())),
+        Filter::OpenArtists,
+        Filter::FindArtist("лу".into()),
+    ] {
+        let _ = model.update(Msg::Filter(action));
+    }
+    let dialog = model.dialog.as_ref().unwrap();
+    assert!(matches!(
+        press_enter(&renderer, &model, dialog).as_slice(),
+        [Msg::Filter(Filter::Artist(Some(name)))] if name == "Луна"
+    ));
+    let f2 = (key::Named::F2, key::Code::F2);
+    assert!(press_key(&renderer, &model, dialog, f2, keyboard::Modifiers::NONE).is_empty());
+    let messages = press_key(&renderer, &model, dialog, f2, keyboard::Modifiers::ALT);
+    assert!(matches!(messages.as_slice(), [Msg::Filter(Filter::Reset)]));
+    assert_eq!(content(&renderer, &model, dialog).labels, ["Луна"]);
+    let _ = model.update(messages.into_iter().next().unwrap());
+    assert!(model.dialog.is_none());
+    assert_eq!(model.catalog.filters.rule, Rule::default());
+    assert!(model.catalog.filters.picker.query.is_empty());
+    assert_eq!(model.row_count(), 1);
 }
 
 #[tokio::test]
