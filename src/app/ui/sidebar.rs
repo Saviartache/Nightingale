@@ -97,11 +97,13 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
             let page = Page::Playlist(*id, name.clone());
             list = list.push(navigation(model, icons::PLAYLIST_MUSIC, page, name));
         }
-        list = list.push(
-            Button::neutral("+ Новый плейлист")
-                .width(Fill)
-                .on_press(Msg::Dialog(Some(Dialog::Playlist))),
-        );
+        list = list.push(item(
+            icons::PLAYLIST_PLUS,
+            "Новый плейлист",
+            Msg::Dialog(Some(Dialog::Playlist)),
+            false,
+            0,
+        ));
     }
     let footer = visible("settings").then(|| {
         container(navigation(model, icons::COG, Page::Settings, "Настройки"))
@@ -141,6 +143,10 @@ fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> Vie
             .count(),
         _ => 0,
     };
+    item(symbol, name, Msg::Navigate(page), active, count)
+}
+
+fn item(symbol: char, name: &str, action: Msg, active: bool, count: usize) -> View<'_> {
     let tone = if active {
         LabelTone::Accent
     } else {
@@ -160,7 +166,7 @@ fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> Vie
     Button::new(entry)
         .height(34)
         .width(Fill)
-        .on_press(Msg::Navigate(page))
+        .on_press(action)
         .build()
         .style(uikit::button::tab(active))
         .into()

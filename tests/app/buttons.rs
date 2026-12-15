@@ -123,6 +123,26 @@ async fn sidebar_labels_navigate_in_vertical_order() {
 }
 
 #[tokio::test]
+async fn sidebar_new_playlist_aligns_with_playlists_and_opens_dialog() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.catalog.playlists.push((1, "Mix".into()));
+    model.catalog.quick_access.push(0);
+    let press = |label: &str| {
+        let sidebar = super::sidebar::view(&model).unwrap();
+        click(&renderer, sidebar, label, Button::Left)
+    };
+    let (playlist, _) = press("Mix");
+    let (create, messages) = press("Новый плейлист");
+    assert_eq!(create.x, playlist.x);
+    assert!(create.y > playlist.y);
+    assert!(matches!(
+        messages.as_slice(),
+        [Msg::Dialog(Some(Dialog::Playlist))]
+    ));
+}
+
+#[tokio::test]
 async fn toolbar_icons_dispatch_actions_and_keep_busy_import_disabled() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
