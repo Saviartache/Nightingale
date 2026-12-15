@@ -1,11 +1,13 @@
 use super::{Msg, Player, View, icons, speaker};
 use crate::app::{Bootstrap, Model, Page, chrome, equalizer::Action, ui};
+use crate::core::equalizer::Preset;
 use crate::storage::Storage;
 use iced::advanced::widget::{Id, Operation, Tree};
 use iced::advanced::{Layout, Shell, clipboard, layout::Limits, renderer::Headless};
 use iced::mouse::{Button, Cursor, Event as Mouse};
 use iced::{Event, Pixels, Point, Rectangle, Renderer, Size};
 use std::sync::Arc;
+use uikit::font::glyph;
 
 const AREA: Size = Size::new(1137.0, 762.0);
 
@@ -104,6 +106,9 @@ async fn equalizer_keeps_player_interactive_and_intercepts_catalog_clicks() {
     let mid = press(&mut model, "500", Button::Left);
     assert!(bass.x > AREA.width / 2.0, "31 Hz at {bass:?}");
     assert!(bass.x < mid.x && mid.y < speaker.y);
+    model.config.equalizer.select(Preset::Rock);
+    press(&mut model, &glyph::UNDO.to_string(), Button::Left);
+    assert_eq!(model.config.equalizer.preset, Preset::Flat);
     assert!(model.equalizer_focus.is_some());
     assert_eq!(press(&mut model, &on, Button::Left), speaker);
     assert_eq!(model.config.volume, 0.0);

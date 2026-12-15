@@ -80,15 +80,10 @@ fn toolbar(eq: Equalizer, mini: bool) -> View<'static> {
     let auto = Toggle::new(eq.automatic())
         .label(label)
         .on_toggle(|auto| Msg::Equalizer(Action::Auto(auto)));
-    let reset = Button::neutral("Сброс")
-        .hug()
-        .height(CONTROL)
-        .padding([0.0, gap::SM])
-        .on_press(Msg::Equalizer(Action::Select(Preset::Flat)));
     row![
         power,
         presets::picker(eq.preset),
-        reset,
+        button(glyph::UNDO, Action::Select(Preset::Flat)),
         auto,
         button(glyph::CLOSE, Action::Toggle),
     ]
