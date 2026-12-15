@@ -6,7 +6,7 @@ rust-version = "1.100"
 publish = false
 
 [[bin]]
-name = "nightingale"
+name = "Nightingale"
 path = "main.rs"
 required-features = ["desktop"]
 

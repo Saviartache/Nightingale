@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>ru</string>
-    <key>CFBundleExecutable</key><string>nightingale</string>
+    <key>CFBundleExecutable</key><string>@PROJECT_NAME@</string>
     <key>CFBundleIconFile</key><string>nightingale.icns</string>
     <key>CFBundleIdentifier</key><string>@APP_ID@</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleName</key><string>Nightingale</string>
-    <key>CFBundleDisplayName</key><string>Nightingale</string>
+    <key>CFBundleName</key><string>@PROJECT_NAME@</string>
+    <key>CFBundleDisplayName</key><string>@PROJECT_NAME@</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>@VERSION@</string>
     <key>CFBundleVersion</key><string>@VERSION@</string>

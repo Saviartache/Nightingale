@@ -93,7 +93,7 @@ fn windows_icon(tree: &Tree, out: &Path) -> Result<()> {
         .set_icon(path.to_str().ok_or("non-UTF-8 icon path")?)
         .set("ProductName", "Nightingale")
         .set("FileDescription", "Nightingale")
-        .compile_for("nightingale")?;
+        .compile_for("Nightingale")?;
     Ok(())
 }
 

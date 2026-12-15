@@ -25,7 +25,7 @@ set(CPACK_PACKAGE_CHECKSUM SHA256)
 # Cargo chooses a different OUT_DIR for each build configuration.
 string(JSON PACKAGE_ID GET "${METADATA}" packages 0 id)
 execute_process(
-    COMMAND cargo build --locked --release --bin nightingale --message-format=json-render-diagnostics
+    COMMAND cargo build --locked --release --bin "${PROJECT_NAME}" --message-format=json-render-diagnostics
     COMMAND jq -er --arg id "${PACKAGE_ID}" [=[select(.package_id == $id and .reason == "build-script-executed") | .out_dir]=]
     WORKING_DIRECTORY "${ROOT}"
     OUTPUT_VARIABLE ICONS
@@ -38,7 +38,7 @@ if(APPLE)
     set(BUNDLE "${CMAKE_BINARY_DIR}/stage/Nightingale.app")
     set(OUTPUT "${CPACK_PACKAGE_DIRECTORY}/Nightingale-${VERSION}-macos-${CMAKE_HOST_SYSTEM_PROCESSOR}.pkg")
     configure_file(Info.plist.in Info.plist @ONLY)
-    install(PROGRAMS "${TARGET}/release/nightingale" DESTINATION Nightingale.app/Contents/MacOS)
+    install(PROGRAMS "${TARGET}/release/${PROJECT_NAME}" DESTINATION Nightingale.app/Contents/MacOS)
     install(FILES "${CMAKE_BINARY_DIR}/Info.plist" DESTINATION Nightingale.app/Contents)
     install(FILES "${FONT_LICENSE}" DESTINATION Nightingale.app/Contents/Resources RENAME FONT-LICENSE.md)
     add_custom_target(package
@@ -66,7 +66,7 @@ elseif(WIN32)
     set(CPACK_PACKAGE_INSTALL_DIRECTORY Nightingale)
     set(CPACK_PACKAGE_EXECUTABLES nightingale Nightingale)
     set(CPACK_PACKAGE_FILE_NAME "Nightingale-${VERSION}-windows-x64")
-    install(PROGRAMS "${TARGET}/release/nightingale.exe" DESTINATION .)
+    install(PROGRAMS "${TARGET}/release/${PROJECT_NAME}.exe" DESTINATION . RENAME nightingale.exe)
     install(FILES "${FONT_LICENSE}" DESTINATION . RENAME FONT-LICENSE.md)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CPACK_GENERATOR DEB)
@@ -77,7 +77,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CPACK_DEBIAN_PACKAGE_DEPENDS "libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libvulkan1, libayatana-appindicator3-1 | libappindicator3-1")
     set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "xdg-desktop-portal")
     set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
-    install(PROGRAMS "${TARGET}/release/nightingale" DESTINATION bin)
+    install(PROGRAMS "${TARGET}/release/${PROJECT_NAME}" DESTINATION bin RENAME nightingale)
     install(FILES nightingale.desktop DESTINATION share/applications)
     install(FILES "${ICONS}/nightingale.png" DESTINATION share/icons/hicolor/512x512/apps)
     install(FILES "${ROOT}/assets/icon.svg" DESTINATION share/icons/hicolor/scalable/apps RENAME nightingale.svg)

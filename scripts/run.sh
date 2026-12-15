@@ -2,4 +2,4 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-exec cargo run --locked --bin nightingale -- "$@"
+exec cargo run --locked --bin Nightingale -- "$@"

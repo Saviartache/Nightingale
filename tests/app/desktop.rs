@@ -31,6 +31,10 @@ struct Test {
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    // macOS uses the executable name in the menu bar when launched without an .app.
+    #[cfg(target_os = "macos")]
+    assert!(std::env::current_exe()?.ends_with("Nightingale"));
+
     let youtube = std::env::args_os().nth(2).is_some_and(|s| s == "youtube");
     if youtube && !cfg!(feature = "youtube") {
         return Err("Missing youtube feature".into());
