@@ -2,8 +2,10 @@ use super::{
     Control, LocalMedia, PlaybackEngine, PlaybackEvent, PlaybackSource, http::Remote, segments,
     worker::Worker,
 };
+use crate::core::equalizer::Curve;
 use crate::network::Filters;
 use futures::{Stream, StreamExt, channel::mpsc};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use std::{future::ready, sync::Arc, thread};
 use tokio::{runtime::Handle, sync::watch};
@@ -15,6 +17,7 @@ pub(super) struct Request {
     pub position: u64,
     pub seek_after: Option<Instant>,
     pub volume: f32,
+    pub equalizer: Curve,
     pub paused: bool,
     pub shutdown: bool,
 }
@@ -25,6 +28,7 @@ impl Request {
             Control::Pause => self.paused = true,
             Control::Resume => self.paused = false,
             Control::Volume(value) => self.volume = volume(value),
+            Control::Equalizer(curve) => self.equalizer = curve,
             Control::Stop => {
                 self.revision = self.revision.wrapping_add(1);
                 self.source = None;
@@ -50,6 +54,7 @@ fn volume(value: f32) -> f32 {
 #[derive(Debug)]
 pub struct NativePlaybackEngine {
     commands: watch::Sender<Request>,
+    sample_rate: Arc<AtomicU32>,
     thread: Option<thread::JoinHandle<()>>,
     remote: Remote,
 }
@@ -79,6 +84,7 @@ impl NativePlaybackEngine {
         let (commands, requests) = watch::channel(Request::default());
         let latest = requests.clone();
         let (events, receiver) = mpsc::channel(8);
+        let sample_rate = Arc::new(AtomicU32::new(0));
         let remote = Remote::new(client, filters);
         let mut worker = Worker {
             runtime,
@@ -86,6 +92,7 @@ impl NativePlaybackEngine {
             remote: remote.clone(),
             requests,
             events,
+            sample_rate: sample_rate.clone(),
         };
         let thread = thread::Builder::new()
             .name("nightingale-player".into())
@@ -93,6 +100,7 @@ impl NativePlaybackEngine {
             .map_err(|error| error.to_string())?;
         let engine = Self {
             commands,
+            sample_rate,
             thread: Some(thread),
             remote,
         };
@@ -104,6 +112,11 @@ impl NativePlaybackEngine {
 
     pub fn revision(&self) -> u64 {
         self.commands.borrow().revision
+    }
+
+    pub fn sample_rate(&self) -> Option<u32> {
+        let rate = self.sample_rate.load(Ordering::Relaxed);
+        (rate != 0).then_some(rate)
     }
 
     /// Dropping the future cancels the HTTP transfer. No decoder or device is opened.
@@ -146,12 +159,18 @@ impl PlaybackEngine for NativePlaybackEngine {
                 source: Some(Arc::new(source)),
                 position: position_ms,
                 volume: volume(gain),
+                equalizer: current.equalizer,
                 ..Request::default()
             };
         })
     }
 
     fn control(&self, command: Control) -> Result<(), String> {
+        if let Control::Equalizer(curve) = command
+            && !curve.valid()
+        {
+            return Err("Недопустимое усиление эквалайзера".into());
+        }
         self.dispatch(|current| current.update(command))
     }
 }

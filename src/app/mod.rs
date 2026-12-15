@@ -6,6 +6,7 @@ mod chrome;
 #[cfg(feature = "desktop-test")]
 #[path = "../../tests/app/desktop.rs"]
 pub mod desktop;
+mod equalizer;
 mod fullscreen;
 mod library;
 mod lyrics;
@@ -88,6 +89,7 @@ pub(crate) struct Model {
     downloads: BTreeMap<String, Progress>,
     catalog: Catalog,
     player: Playback,
+    equalizer_focus: Option<usize>,
     fullscreen: fullscreen::Screen,
     artwork: Artwork,
     saving: Saving,
@@ -111,13 +113,22 @@ impl App {
     }
 
     fn subscription(&self) -> Subscription<Message> {
+        let shortcuts = if self
+            .model
+            .as_ref()
+            .is_some_and(|m| m.equalizer_focus.is_some())
+        {
+            keyboard::listen().filter_map(equalizer::shortcut)
+        } else {
+            keyboard::listen().filter_map(update::shortcut)
+        };
         Subscription::batch([
             iced::event::listen_with(chrome::event),
             self.window.motion(),
             uikit::tray::events().filter_map(tray::message),
             #[cfg(windows)]
             Subscription::run(crate::platform::taskbar::changes).map(Message::TaskbarTheme),
-            keyboard::listen().filter_map(update::shortcut),
+            shortcuts,
         ])
     }
 

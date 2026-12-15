@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod engine;
+pub mod equalizer;
 pub mod queue;
 mod segments;
 

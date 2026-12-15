@@ -1,9 +1,14 @@
 use super::*;
+use crate::app::equalizer::Action;
 use crate::core::queue::Repeat;
 use crate::platform::MediaKey;
-use iced::widget::column;
+use iced::widget::{column, mouse_area};
 use uikit::Sizable;
 use uikit::widgets::Slider;
+
+#[cfg(all(test, feature = "desktop-test"))]
+#[path = "../../../tests/app/speaker.rs"]
+mod tests;
 
 fn key(key: MediaKey) -> Msg {
     Msg::Player(Player::Key(key))
@@ -113,14 +118,20 @@ pub(super) fn timeline(model: &Model) -> View<'_> {
         .into()
 }
 
-pub(super) fn volume(model: &Model) -> View<'_> {
-    let speaker = if model.config.volume == 0.0 {
+fn speaker(muted: bool) -> View<'static> {
+    let symbol = if muted {
         icons::VOLUME_OFF
     } else {
         icons::VOLUME_HIGH
     };
+    mouse_area(tool(symbol, Msg::Player(Player::Mute)))
+        .on_right_press(Msg::Equalizer(Action::Toggle))
+        .into()
+}
+
+pub(super) fn volume(model: &Model) -> View<'_> {
     row![
-        tool(speaker, Msg::Player(Player::Mute)),
+        speaker(model.config.volume == 0.0),
         Slider::new(0.0..=1.0, model.config.volume, |v| key(MediaKey::Volume(v)))
             .step(0.01)
             .w(86.0),

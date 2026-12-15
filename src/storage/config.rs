@@ -5,6 +5,7 @@ use std::io::Read;
 use serde::{Deserialize, Serialize};
 
 use super::Storage;
+use crate::core::equalizer::Equalizer;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -12,6 +13,7 @@ pub struct Config {
     pub volume: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume_before_mute: Option<f32>,
+    pub equalizer: Equalizer,
     pub shuffle: bool,
     pub repeat: String,
     pub start_mini: bool,
@@ -35,6 +37,7 @@ impl Default for Config {
         Self {
             volume: 0.8,
             volume_before_mute: None,
+            equalizer: Equalizer::default(),
             shuffle: false,
             repeat: "off".into(),
             start_mini: false,
@@ -63,6 +66,7 @@ impl Config {
             || self
                 .volume_before_mute
                 .is_some_and(|v| !(v > 0.0 && v <= 1.0))
+            || !self.equalizer.valid()
             || !(1..=8).contains(&self.download_limit)
             || !matches!(self.repeat.as_str(), "off" | "one" | "all")
         {

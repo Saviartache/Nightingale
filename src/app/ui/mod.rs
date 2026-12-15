@@ -2,6 +2,7 @@ mod catalog;
 mod dialog;
 mod downloads;
 mod ellipsis;
+mod equalizer;
 mod frame;
 mod fullscreen;
 mod icons;
@@ -45,6 +46,9 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         return container(heading("Сохраняем изменения…"))
             .center(Fill)
             .into();
+    }
+    if let Some(focus) = model.equalizer_focus {
+        return equalizer::view(model, focus);
     }
     if model.fullscreen.open() {
         return fullscreen::view(model, frame::corner(window));

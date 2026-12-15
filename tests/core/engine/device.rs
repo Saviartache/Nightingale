@@ -1,5 +1,6 @@
 use futures::{StreamExt, future::BoxFuture, stream::BoxStream};
 use nightingale::core::engine::{Control, NativePlaybackEngine, PlaybackEngine, PlaybackEvent};
+use nightingale::core::equalizer::{Equalizer, Preset};
 use nightingale::core::{Chunk, PlaybackSource, SegmentSource, Segments};
 use nightingale::database::Database;
 use nightingale::library;
@@ -99,10 +100,18 @@ async fn pause_and_seek(
     use PlaybackEvent::{Position, Started};
     player.play(source, 0, 0.0)?;
     expect(events, &[Started(2_000), Position(0), Position(250)]).await?;
+    assert_eq!(player.sample_rate(), Some(48_000));
+    let revision = player.revision();
+    let mut eq = Equalizer::default();
+    eq.select(Preset::Rock);
+    player.control(Control::Equalizer(eq.output()))?;
+    assert_eq!(player.revision(), revision);
     player.control(Control::Pause)?;
     player.control(Control::Seek(1_000))?;
     expect(events, &[Started(2_000), Position(1_000)]).await?;
     stationary(events).await?;
+    eq.enabled = false;
+    player.control(Control::Equalizer(eq.output()))?;
     player.control(Control::Resume)?;
     expect(events, &[Position(1_250)]).await
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::equalizer::Preset;
 use crate::downloads::Download;
 use crate::storage::{PROJECT_ID, theme};
 use iced::Size;
@@ -56,6 +57,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             .map_err(|_| "YouTube probe closed early")??;
     } else {
         assert_eq!(theme::load(temp.path())?, ThemeType::LightPurple);
+        let config = Storage::at(temp.path().join(PROJECT_ID))?.config()?;
+        assert!(config.equalizer.enabled);
+        assert_eq!(config.equalizer.preset, Preset::Custom);
+        assert_eq!(config.equalizer.output().gains[4], -6);
+        assert_eq!(config.volume, 0.8);
     }
     Ok(())
 }
@@ -155,15 +161,17 @@ impl Test {
     }
 
     fn check_window(&mut self, size: Size) {
-        let mini = matches!(self.stage, 5 | 11..=16);
+        let mini = matches!(self.stage, 5 | 11..=16 | 31..=34);
         assert_eq!(self.app.window.mini, mini, "stage {}", self.stage);
         assert_eq!(self.app.window.mini_layout, mini, "stage {}", self.stage);
-        let screen = &self.app.model.as_ref().unwrap().fullscreen;
+        let model = self.app.model.as_ref().unwrap();
         let expanded = matches!(self.stage, 7..=9 | 12 | 14..=15);
-        assert_eq!(screen.open(), expanded, "stage {}", self.stage);
+        assert_eq!(model.fullscreen.open(), expanded, "stage {}", self.stage);
+        let eq = matches!(self.stage, 28 | 29 | 32 | 33);
+        assert_eq!(model.equalizer_focus.is_some(), eq, "stage {}", self.stage);
         match self.stage {
             6 | 11 => self.before_player = Some(size),
-            7..=10 | 12..=16 => {
+            7..=10 | 12..=16 | 27..=30 | 35 => {
                 assert_eq!(Some(size), self.before_player, "stage {}", self.stage);
             }
             _ => {}
@@ -194,14 +202,15 @@ impl Test {
     }
 
     fn next(&mut self, frame: window::Screenshot) -> Task<Step> {
+        use equalizer::Action as EqAction;
         use fullscreen::{Action, Panel};
         let size = Size::new(
             frame.size.width as f32 / frame.scale_factor,
             frame.size.height as f32 / frame.scale_factor,
         );
         // Only the explicit mini-player switch requests a native window resize.
-        if (matches!(self.stage, 5 | 11) && size.width >= 700.0)
-            || (matches!(self.stage, 6 | 17) && size.width < 900.0)
+        if (matches!(self.stage, 5 | 11 | 31) && size.width >= 700.0)
+            || (matches!(self.stage, 6 | 17 | 35) && size.width < 900.0)
         {
             return settle();
         }
@@ -303,8 +312,27 @@ impl Test {
                 return iced::widget::operation::snap_to("songs", bottom).chain(settle());
             }
             24..=26 => return self.resize_queue(size),
-            27 => {
+            27 | 31 => {
                 assert!(self.app.model.as_ref().unwrap().rows().is_empty());
+                Message::Equalizer(EqAction::Toggle)
+            }
+            28 => Message::Equalizer(EqAction::Select(Preset::Rock)),
+            29 | 32 => {
+                let eq = self.app.model.as_ref().unwrap().config.equalizer;
+                assert!(eq.enabled);
+                assert_eq!(eq.preset, Preset::Rock);
+                if self.stage == 29 {
+                    Message::Escape
+                } else {
+                    Message::Equalizer(EqAction::Gain(4, -6))
+                }
+            }
+            30 | 34 => Message::Mini,
+            33 => Message::Escape,
+            35 => {
+                let model = self.app.model.as_ref().unwrap();
+                assert_eq!(model.config.equalizer.output().gains[4], -6);
+                assert!(matches!(model.catalog.page, Page::Queue));
                 // Rapid switches followed by close must persist the last selection.
                 return Task::batch([
                     self.app.update(Message::NextTheme),

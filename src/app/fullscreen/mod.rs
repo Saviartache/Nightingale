@@ -54,6 +54,17 @@ impl Screen {
         self.track.is_some()
     }
 
+    pub(super) fn scroll_queue(&self) -> Task<Message> {
+        if self.panel != Panel::Queue {
+            return Task::none();
+        }
+        let offset = AbsoluteOffset {
+            x: 0.0,
+            y: self.first as f32 * QUEUE_ROW,
+        };
+        scroll_to("fullscreen-queue", offset)
+    }
+
     fn reset(&mut self, track: Option<&Track>) {
         *self = Self {
             track: track.map(|t| t.id.clone()),
@@ -142,11 +153,7 @@ impl Model {
             Panel::Queue => {
                 screen.queue_rank = self.player.queue.rank();
                 screen.first = screen.queue_rank.saturating_sub(2);
-                let offset = AbsoluteOffset {
-                    x: 0.0,
-                    y: screen.first as f32 * QUEUE_ROW,
-                };
-                Task::batch([scroll_to("fullscreen-queue", offset), self.load_art()])
+                Task::batch([screen.scroll_queue(), self.load_art()])
             }
             Panel::Lyrics if screen.lines.is_none() && screen.lyrics.is_none() => {
                 let Some(track) = self.player.queue.current() else {

@@ -1,6 +1,40 @@
 use super::Storage;
 
 #[test]
+fn equalizer_defaults_to_bypass_and_persists_manual_sound_behind_a_preset() {
+    use crate::core::equalizer::{Curve, Preset};
+
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let mut config: super::Config = serde_json::from_str(r#"{"volume":0.5}"#).unwrap();
+    assert_eq!(config.equalizer.output(), Curve::default());
+    config.equalizer.set_band(5, -5);
+    config.equalizer.set_preamp(Some(2));
+    let saved = config.equalizer.output();
+    config.equalizer.select(Preset::Jazz);
+    storage.save_config(&config).unwrap();
+    let mut restored = storage.config().unwrap();
+    assert_eq!(restored, config);
+    restored.equalizer.select(Preset::Custom);
+    assert_eq!(restored.equalizer.output(), saved);
+}
+
+#[test]
+fn out_of_range_equalizer_values_cannot_replace_the_saved_config() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let original = storage.config().unwrap();
+    for data in [
+        r#"{"equalizer":{"custom":{"gains":[0,0,0,0,0,0,0,0,0,13]}}}"#,
+        r#"{"equalizer":{"custom":{"preamp":-13}}}"#,
+    ] {
+        let invalid = serde_json::from_str(data).unwrap();
+        assert!(storage.save_config(&invalid).is_err());
+        assert_eq!(storage.config().unwrap(), original);
+    }
+}
+
+#[test]
 fn old_config_preserves_playback_defaults_and_new_preferences_round_trip() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();

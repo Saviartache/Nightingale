@@ -1,3 +1,4 @@
+mod equalizer;
 mod http;
 mod native;
 mod output;
@@ -22,6 +23,7 @@ pub enum Control {
     Stop,
     Seek(u64),
     Volume(f32),
+    Equalizer(crate::core::equalizer::Curve),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

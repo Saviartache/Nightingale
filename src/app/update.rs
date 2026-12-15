@@ -24,6 +24,9 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
             Some(Message::Player(Player::Key(MediaKey::Previous)))
         }
         Key::Character("o") if modifiers.command() => Some(Message::Library(Library::Pick)),
+        Key::Character("e") if modifiers.command() => {
+            Some(Message::Equalizer(equalizer::Action::Toggle))
+        }
         Key::Character("m") if modifiers.command() => Some(Message::Mini),
         Key::Character("t") if modifiers.command() => Some(Message::NextTheme),
         _ => None,
@@ -144,6 +147,10 @@ impl Model {
             return Task::none();
         }
         match message {
+            M::Equalizer(action) => return self.equalizer(action),
+            M::Escape if self.equalizer_focus.is_some() => {
+                return self.equalizer(equalizer::Action::Toggle);
+            }
             M::Fullscreen => return self.toggle_fullscreen(),
             M::Escape | M::Mini if self.fullscreen.open() => return self.toggle_fullscreen(),
             M::Navigate(page) => return self.select_page(page),

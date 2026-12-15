@@ -1,4 +1,8 @@
-use super::native::Request;
+use super::{
+    equalizer::{Equalizer, MAX_CHANNELS},
+    native::Request,
+};
+use crate::core::equalizer::Curve;
 use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, SampleRate, Source};
 use std::{mem, time::Duration};
 use tokio::sync::{mpsc, watch};
@@ -50,13 +54,13 @@ impl Device {
 impl Output {
     pub fn open(
         decoder: &mut impl Source,
-        mut requests: watch::Receiver<Request>,
+        requests: watch::Receiver<Request>,
         revision: u64,
         previous: Option<Device>,
     ) -> Result<Self, String> {
         let channels = decoder.channels();
         let rate = decoder.sample_rate();
-        if channels.get() > 8 || !(8_000..=384_000).contains(&rate.get()) {
+        if usize::from(channels.get()) > MAX_CHANNELS || !(8_000..=384_000).contains(&rate.get()) {
             return Err("Неподдерживаемые параметры аудио".into());
         }
         let block_size = (rate.get() / 4) as usize * channels.get() as usize;
@@ -64,25 +68,11 @@ impl Output {
         if first.is_empty() {
             return Err("В источнике нет аудиоданных".into());
         }
-        let current = requests.borrow_and_update().clone();
-        if current.revision != revision {
-            return Err("Смена источника".into());
-        }
         let (audio, input) = mpsc::channel(BLOCKS);
         let (recycle, recycled) = mpsc::channel(BLOCKS);
+        let pcm = Pcm::new(channels, rate, requests, revision, input, recycle, first)?;
         let device = Device::acquire(previous)?;
-        device.sink.mixer().add(Pcm {
-            channels,
-            rate,
-            requests,
-            current,
-            input,
-            recycle,
-            block: first,
-            offset: 0,
-            silence: 0,
-            until_update: 0,
-        });
+        device.sink.mixer().add(pcm);
         Ok(Self {
             device,
             audio,
@@ -124,8 +114,11 @@ impl Output {
 struct Pcm {
     channels: ChannelCount,
     rate: SampleRate,
+    equalizer: Equalizer,
     requests: watch::Receiver<Request>,
-    current: Request,
+    revision: u64,
+    volume: f32,
+    paused: bool,
     input: mpsc::Receiver<Vec<f32>>,
     recycle: mpsc::Sender<Vec<f32>>,
     block: Vec<f32>,
@@ -134,23 +127,59 @@ struct Pcm {
     until_update: usize,
 }
 
+impl Pcm {
+    fn new(
+        channels: ChannelCount,
+        rate: SampleRate,
+        mut requests: watch::Receiver<Request>,
+        revision: u64,
+        input: mpsc::Receiver<Vec<f32>>,
+        recycle: mpsc::Sender<Vec<f32>>,
+        block: Vec<f32>,
+    ) -> Result<Self, String> {
+        let (volume, paused, curve) =
+            Self::controls(&mut requests, revision).ok_or("Смена источника")?;
+        Ok(Self {
+            channels,
+            rate,
+            equalizer: Equalizer::new(rate.get(), channels.get().into(), curve),
+            requests,
+            revision,
+            volume,
+            paused,
+            input,
+            recycle,
+            block,
+            offset: 0,
+            silence: 0,
+            until_update: 0,
+        })
+    }
+
+    fn controls(
+        requests: &mut watch::Receiver<Request>,
+        revision: u64,
+    ) -> Option<(f32, bool, Curve)> {
+        let state = requests.borrow_and_update();
+        (state.revision == revision).then_some((state.volume, state.paused, state.equalizer))
+    }
+}
+
 impl Iterator for Pcm {
     type Item = f32;
 
     fn next(&mut self) -> Option<f32> {
         if self.until_update == 0 {
             if self.requests.has_changed().ok()? {
-                let state = self.requests.borrow_and_update();
-                if state.revision != self.current.revision {
-                    return None;
-                }
-                self.current.volume = state.volume;
-                self.current.paused = state.paused;
+                let (volume, paused, curve) = Self::controls(&mut self.requests, self.revision)?;
+                self.volume = volume;
+                self.paused = paused;
+                self.equalizer.update(curve);
             }
             self.until_update = (self.rate.get() / 100) as usize * self.channels.get() as usize;
         }
         self.until_update -= 1;
-        if self.current.paused {
+        if self.paused {
             return Some(0.0);
         }
         if self.silence != 0 {
@@ -174,7 +203,7 @@ impl Iterator for Pcm {
         }
         let sample = self.block[self.offset];
         self.offset += 1;
-        Some(sample * self.current.volume)
+        Some(self.equalizer.process(sample, self.volume))
     }
 }
 

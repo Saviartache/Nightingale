@@ -4,6 +4,29 @@ use futures::{StreamExt, pin_mut};
 use std::time::Duration;
 
 #[tokio::test]
+async fn equalizer_validates_both_gain_limits_without_restarting_playback() {
+    use crate::core::equalizer::Curve;
+
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let (engine, _events) = NativePlaybackEngine::new(NoFiles, client, Filters::default()).unwrap();
+    engine
+        .play(PlaybackSource::Local("song".into()), 0, 0.8)
+        .unwrap();
+    let revision = engine.revision();
+    let mut curve = Curve {
+        preamp: Some(-12),
+        gains: [12; 10],
+    };
+    engine.control(Control::Equalizer(curve)).unwrap();
+    curve.gains[9] = -13;
+    assert!(engine.control(Control::Equalizer(curve)).is_err());
+    curve.gains[9] = 0;
+    curve.preamp = Some(13);
+    assert!(engine.control(Control::Equalizer(curve)).is_err());
+    assert_eq!(engine.revision(), revision);
+}
+
+#[tokio::test]
 async fn invalid_input_fails_without_audio_hardware_and_worker_recovers() {
     #[cfg(feature = "catalog")]
     let temp = tempfile::tempdir().unwrap();

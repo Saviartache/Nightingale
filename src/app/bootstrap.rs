@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::engine::{Control, PlaybackEngine};
 use crate::core::queue::Repeat;
 use crate::plugins;
 use std::sync::Arc;
@@ -73,6 +74,7 @@ impl Bootstrap {
         providers.configure_filters(&filters, config.block_ads);
         let (native, audio) =
             NativePlaybackEngine::new_tagged(storage.clone(), client.clone(), filters.clone())?;
+        native.control(Control::Equalizer(config.equalizer.output()))?;
         let (manager, events) = DownloadManager::new(
             storage.clone(),
             db.clone(),
@@ -99,6 +101,7 @@ impl Bootstrap {
             downloads: BTreeMap::new(),
             catalog: Catalog::default(),
             player: Playback::restore(queue, position),
+            equalizer_focus: None,
             fullscreen: fullscreen::Screen::default(),
             artwork: Artwork::default(),
             saving: Saving::default(),

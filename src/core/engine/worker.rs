@@ -10,7 +10,7 @@ use rodio::{Decoder, Source};
 use std::io::{BufReader, Read, Seek};
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU32, Ordering},
 };
 use std::time::Duration;
 use tokio::{runtime::Handle, sync::watch};
@@ -24,6 +24,7 @@ pub(super) struct Worker {
     pub remote: Remote,
     pub requests: watch::Receiver<Request>,
     pub events: mpsc::Sender<(u64, PlaybackEvent)>,
+    pub sample_rate: Arc<AtomicU32>,
 }
 
 #[derive(Clone)]
@@ -100,6 +101,7 @@ impl Worker {
                         PlaybackEvent::Failed(error)
                     }
                 };
+                self.sample_rate.store(0, Ordering::Relaxed);
                 if matches!(
                     interrupt.wait(self.events.send((revision, event))),
                     Ok(Err(_))
@@ -145,9 +147,11 @@ impl Worker {
                 .try_seek(Duration::from_millis(start))
                 .map_err(|_| "Перемотка недоступна для этого источника")?;
         }
-        let rate = u64::from(decoder.channels().get()) * u64::from(decoder.sample_rate().get());
+        let sample_rate = decoder.sample_rate().get();
+        let rate = u64::from(decoder.channels().get()) * u64::from(sample_rate);
         let revision = request.revision;
         let mut output = Output::open(&mut decoder, self.requests.clone(), revision, previous)?;
+        self.sample_rate.store(sample_rate, Ordering::Relaxed);
         interrupt
             .wait(
                 self.events

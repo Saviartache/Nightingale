@@ -104,6 +104,7 @@ pub enum Message {
     Fullscreen,
     Escape,
     Screen(super::fullscreen::Action),
+    Equalizer(super::equalizer::Action),
     Window(super::chrome::Action),
     #[cfg(windows)]
     TaskbarTheme(bool),

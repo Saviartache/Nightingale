@@ -1,4 +1,44 @@
 use super::*;
+use crate::core::equalizer::Curve;
+
+#[test]
+fn live_equalizer_edits_reach_already_buffered_audio_without_interrupting_it() {
+    let current = Request {
+        volume: 0.5,
+        ..Request::default()
+    };
+    let (commands, requests) = watch::channel(current);
+    let (recycle, _feedback) = mpsc::channel(BLOCKS);
+    let (_audio, input) = mpsc::channel(BLOCKS);
+    let mut source = Pcm::new(
+        ChannelCount::new(2).unwrap(),
+        SampleRate::new(8_000).unwrap(),
+        requests,
+        0,
+        input,
+        recycle,
+        [0.5, -0.5].repeat(480),
+    )
+    .unwrap();
+    let frame = |source: &mut Pcm| {
+        let left = source.next().unwrap();
+        assert_eq!(source.next(), Some(-left));
+        left
+    };
+    assert_eq!(frame(&mut source), 0.25);
+    commands.send_modify(|req| req.equalizer.preamp = Some(-6));
+    let quiet = 0.25 * 10_f32.powf(-6.0 / 20.0);
+    for _ in 0..160 {
+        let value = frame(&mut source);
+        assert!((quiet - 1e-6..=0.25).contains(&value));
+    }
+    assert!((frame(&mut source) - quiet).abs() < 1e-6);
+    commands.send_modify(|req| req.equalizer = Curve::default());
+    for _ in 0..160 {
+        frame(&mut source);
+    }
+    assert_eq!(frame(&mut source), 0.25);
+}
 
 #[test]
 fn callback_pauses_without_consuming_and_keeps_stereo_alignment_after_underrun() {
@@ -7,21 +47,19 @@ fn callback_pauses_without_consuming_and_keeps_stereo_alignment_after_underrun()
         paused: true,
         ..Request::default()
     };
-    let (commands, requests) = watch::channel(current.clone());
+    let (commands, requests) = watch::channel(current);
     let (recycle, mut feedback) = mpsc::channel(BLOCKS);
     let (audio, input) = mpsc::channel(BLOCKS);
-    let mut source = Pcm {
-        channels: ChannelCount::new(2).unwrap(),
-        rate: SampleRate::new(8_000).unwrap(),
+    let mut source = Pcm::new(
+        ChannelCount::new(2).unwrap(),
+        SampleRate::new(8_000).unwrap(),
         requests,
-        current,
+        0,
         input,
         recycle,
-        block: vec![1.0, -1.0],
-        offset: 0,
-        silence: 0,
-        until_update: 0,
-    };
+        vec![1.0, -1.0],
+    )
+    .unwrap();
     assert!(source.by_ref().take(160).all(|s| s == 0.0));
     assert!(feedback.try_recv().is_err());
     commands.send_modify(|request| request.paused = false);
