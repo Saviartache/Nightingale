@@ -134,6 +134,24 @@ async fn queue_toggles_after_the_volume_slider_in_the_transport_row() {
 }
 
 #[tokio::test]
+async fn gap_between_queue_rows_does_not_trigger_playback() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = expanded();
+    let _ = model.update(Msg::Screen(Action::ToggleQueue));
+    let window = chrome::Window::default();
+    let (second, _) = click(&renderer, view(&model, &window), "2", Button::Left);
+    let gap = Point::new(second.x, second.y - crate::app::fullscreen::QUEUE_ROW / 2.0);
+    let (_, captured, messages) = interact(
+        &renderer,
+        view(&model, &window),
+        Target("queue gap", Some(gap)),
+        Button::Left,
+        AREA,
+    );
+    assert!(!captured && messages.is_empty());
+}
+
+#[tokio::test]
 async fn queue_rows_and_clear_dispatch_distinct_playback_actions() {
     let renderer = renderer().await;
     let (_temp, mut model) = expanded();

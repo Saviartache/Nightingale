@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::fullscreen::QUEUE_ROW;
 use crate::platform::MediaKey;
-use iced::widget::column;
+use iced::widget::{column, rich_text, span};
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let queue = &model.player.queue;
@@ -24,10 +24,14 @@ pub(super) fn view(model: &Model) -> View<'_> {
         .style(scrollbar::style())
         .height(Fill);
     let header = row![
-        text("Очередь").size(16),
-        text(format!("{} / {len}", queue.rank() + 1))
-            .size(size::LEAD)
-            .color(with_alpha(Color::WHITE, ink::SECONDARY)),
+        rich_text([
+            span::<(), _>("Очередь"),
+            span(format!("  {} / {len}", queue.rank() + 1))
+                .size(size::LEAD)
+                .color(with_alpha(Color::WHITE, ink::SECONDARY)),
+        ])
+        .size(16)
+        .wrapping(text::Wrapping::None),
         Space::new().width(Fill),
         tool(icons::PLAYLIST_REMOVE, Msg::Player(Player::Clear)),
     ]
@@ -89,12 +93,12 @@ fn entry(model: &Model, rank: usize, slot: usize, index_width: f32) -> View<'_> 
     ]
     .spacing(gap::SM)
     .align_y(Center);
-    Button::new(content)
+    let button = Button::new(content)
         .padding([0.0, gap::SM])
-        .height(QUEUE_ROW)
+        .height(QUEUE_ROW - gap::XS)
         .width(Fill)
         .on_press(Msg::Player(action))
         .build()
-        .style(uikit::button::tab(current))
-        .into()
+        .style(uikit::button::tab(current));
+    container(button).height(QUEUE_ROW).into()
 }
