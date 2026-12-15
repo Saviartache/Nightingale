@@ -1,3 +1,6 @@
+#[path = "catalog/queue.rs"]
+mod queue;
+
 use super::{
     Bootstrap, Database, Message, Model, Page, ProviderRegistry, Storage, Track, fetch, lookup,
     remote,

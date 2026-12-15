@@ -55,43 +55,23 @@ impl Playback {
 impl Model {
     pub(super) fn player_action(&mut self, action: Player) -> Task<Message> {
         match action {
-            Player::Play(i) => {
-                if i >= self.rows().len() {
-                    return Task::none();
-                }
-                let replace = self.catalog.page != Page::Queue;
-                if replace {
-                    let mut queue = Queue::restore(self.catalog.tracks.clone(), i);
-                    queue.repeat = self.player.queue.repeat;
-                    if self.player.queue.shuffle {
-                        queue.toggle_shuffle();
-                    }
-                    self.player.queue = queue;
-                }
-                if self.player.queue.select(i) {
-                    return self.start(0, false, replace || self.player.queue.shuffle);
-                }
-            }
-            Player::SelectQueued(index) => {
-                if self.player.queue.select(index) {
-                    return self.start(0, false, self.player.queue.shuffle);
-                }
-            }
-            Player::Append(i) => return self.enqueue_track(i, false),
-            Player::Next(i) => return self.enqueue_track(i, true),
-            Player::Clear => return self.clear_queue(),
-            Player::Remove(i) => return self.remove_queued(i),
+            Player::Play(i) if self.catalog.page != Page::Queue => self.play_catalog_track(i),
+            Player::Play(i) | Player::SelectQueued(i) => self.play_queued(i),
+            Player::Append(i) => self.enqueue_track(i, false),
+            Player::Next(i) => self.enqueue_track(i, true),
+            Player::Clear => self.clear_queue(),
+            Player::Remove(i) => self.remove_queued(i),
             Player::Switch(online) => {
                 let recorded = self.player.active && self.player.recorded;
                 let task = self.start(self.player.position, online, false);
                 self.player.recorded = recorded;
-                return task;
+                task
             }
             Player::Repeat => {
                 self.player.queue.cycle_repeat();
-                return self.prefetch();
+                self.prefetch()
             }
-            Player::Key(key) => return self.handle_key(key),
+            Player::Key(key) => self.handle_key(key),
             Player::Mute => {
                 let gain = if self.config.volume > 0.0 {
                     0.0
@@ -100,10 +80,9 @@ impl Model {
                         .volume_before_mute
                         .unwrap_or_else(|| Config::default().volume)
                 };
-                return self.handle_key(MediaKey::Volume(gain));
+                self.handle_key(MediaKey::Volume(gain))
             }
         }
-        Task::none()
     }
 
     fn handle_key(&mut self, key: MediaKey) -> Task<Message> {

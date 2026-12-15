@@ -51,6 +51,37 @@ impl Model {
             .step_where(forward, ended, available(&self.providers))
     }
 
+    pub(super) fn play_queued(&mut self, index: usize) -> Task<Message> {
+        if !self.player.queue.select(index) {
+            return Task::none();
+        }
+        self.start(0, false, self.player.queue.shuffle)
+    }
+
+    pub(super) fn play_catalog_track(&mut self, index: usize) -> Task<Message> {
+        let Some(track) = self.catalog.tracks.get(index) else {
+            return Task::none();
+        };
+        let queue = &mut self.player.queue;
+        if matches!(self.catalog.page, Page::Search(_)) {
+            if let Some(slot) = queue.tracks.iter().position(|t| t.id == track.id) {
+                return self.play_queued(slot);
+            }
+            queue.insert_next(track.clone());
+            if queue.tracks.len() > 1 {
+                queue.advance(false);
+            }
+        } else {
+            let mut list = Queue::restore(self.catalog.tracks.clone(), index);
+            list.repeat = queue.repeat;
+            if queue.shuffle {
+                list.toggle_shuffle();
+            }
+            *queue = list;
+        }
+        self.start(0, false, true)
+    }
+
     pub(super) fn enqueue_track(&mut self, index: usize, next: bool) -> Task<Message> {
         let Some(track) = self.rows().get(index).cloned() else {
             return Task::none();
