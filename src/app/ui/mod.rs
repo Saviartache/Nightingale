@@ -234,7 +234,6 @@ fn rounded_cover(
     } else {
         let note = icon(icons::MUSIC_NOTE).size((side - controls_height) * 0.75);
         container(note)
-            .padding(iced::padding::top(controls_height))
             .style(move |theme| {
                 let mut style = uikit::container::card(theme);
                 style.border.radius = corners;

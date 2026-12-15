@@ -43,6 +43,23 @@ fn measure(
 }
 
 #[tokio::test]
+async fn missing_artwork_centers_the_note_in_the_whole_cover() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.player.queue.push(remote_track());
+    let symbol = icons::MUSIC_NOTE.to_string();
+    for size in [MINI_SIZE, MINI_MIN_SIZE] {
+        let (window, area) = opened(size);
+        let (note, boxes) = measure(&renderer, view(&model, &window), area, &symbol);
+        let cover = boxes
+            .iter()
+            .find(|r| r.width == r.height && r.contains(note.center()))
+            .expect("square cover");
+        assert_eq!(note.center(), cover.center());
+    }
+}
+
+#[tokio::test]
 async fn focused_band_has_inset_rail_and_keeps_its_label_outside() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
