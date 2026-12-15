@@ -1,13 +1,12 @@
 use super::{Action, Message, Task};
-use crate::core::Track;
-use crate::core::engine::LocalMedia;
+use crate::app::Playback;
+use crate::core::engine::{BINS, LocalMedia, NativePlaybackEngine, Preview, Signal, normalize};
 use crate::storage::Storage;
 use lofty::{config::ParseOptions, prelude::AudioFile, probe::Probe};
 use rodio::{Decoder, Source};
 use std::io::{BufReader, Seek};
 use std::sync::{Arc, Weak};
 
-const BINS: usize = 512;
 // Cap work even for a decoder reporting an incorrect or unbounded duration.
 const SAMPLE_LIMIT: usize = 48_000 * 2 * 60 * 20;
 
@@ -20,9 +19,14 @@ pub(crate) struct Analysis {
 
 #[derive(Default)]
 pub(in crate::app) struct Waveform {
+    track: Option<String>,
     path: Option<String>,
     ticket: u64,
     pending: Option<Arc<()>>,
+    preview_revision: Option<u64>,
+    signal: Option<Arc<Signal>>,
+    version: usize,
+    complete: bool,
     pub(in crate::app) peaks: Arc<[f32]>,
     pub(in crate::app) bitrate_kbps: Option<u32>,
     pub(in crate::app) sample_rate_hz: Option<u32>,
@@ -30,33 +34,92 @@ pub(in crate::app) struct Waveform {
 
 impl Waveform {
     pub(super) fn cancel(&mut self) {
-        if self.pending.take().is_some() {
-            self.path = None;
+        if self.pending.is_some() {
+            self.reset();
         }
     }
 
-    pub(super) fn sync(&mut self, storage: &Storage, track: Option<&Track>) -> Task<Message> {
-        let path = track.and_then(|t| t.local_path.as_deref());
-        if self.path.as_deref() == path {
-            return Task::none();
-        }
-        self.cancel();
-        self.peaks = Arc::default();
-        self.bitrate_kbps = None;
-        self.sample_rate_hz = None;
-        self.path = path.map(str::to_owned);
-        let Some(path) = self.path.clone() else {
+    pub(super) fn sync(
+        &mut self,
+        storage: &Storage,
+        player: &Playback,
+        native: &NativePlaybackEngine,
+    ) -> Task<Message> {
+        let Some(track) = player.queue.current() else {
+            if self.track.is_some() {
+                self.reset();
+            }
             return Task::none();
         };
-        let bitrate = track.and_then(Track::bitrate_kbps);
-        let storage = storage.clone();
+        let path = track.local_path.as_deref().filter(|_| !player.streaming);
+        if self.track.as_deref() != Some(&track.id) || self.path.as_deref() != path {
+            self.reset();
+            self.track = Some(track.id.clone());
+            if let Some(path) = path {
+                self.path = Some(path.to_owned());
+                let path = path.to_owned();
+                let bitrate = track.bitrate_kbps();
+                let storage = storage.clone();
+                return self.start(move |active| analyze(&storage, &path, bitrate, &active));
+            }
+        }
+        if self.complete || !player.active {
+            return Task::none();
+        }
+        self.refresh(native.signal());
+        let revision = native.revision();
+        if !player.streaming
+            || self.preview_revision == Some(revision)
+            || native.sample_rate().is_none()
+        {
+            return Task::none();
+        }
+        self.preview_revision = Some(revision);
+        let Some(preview) = native.preview() else {
+            return Task::none();
+        };
+        let duration = player.duration;
+        self.start(move |active| analyze_stream(preview, duration, &active))
+    }
+
+    fn reset(&mut self) {
+        *self = Self {
+            ticket: self.ticket,
+            ..Self::default()
+        };
+    }
+
+    fn refresh(&mut self, signal: Arc<Signal>) {
+        if self
+            .signal
+            .as_ref()
+            .is_none_or(|s| !Arc::ptr_eq(s, &signal))
+        {
+            self.version = 0;
+            self.signal = Some(signal.clone());
+        }
+        let version = signal.version();
+        if self.version != version {
+            self.version = version;
+            let peaks = signal.peaks();
+            if self.peaks.len() == BINS {
+                Arc::make_mut(&mut self.peaks).copy_from_slice(&peaks);
+            } else {
+                self.peaks = Arc::from(peaks);
+            }
+        }
+    }
+
+    fn start(
+        &mut self,
+        job: impl FnOnce(Weak<()>) -> Option<Analysis> + Send + 'static,
+    ) -> Task<Message> {
         self.ticket = self.ticket.wrapping_add(1);
         let ticket = self.ticket;
         let active = Arc::downgrade(self.pending.insert(Arc::new(())));
         Task::perform(
             async move {
-                let job = move || analyze(&storage, &path, bitrate, &active);
-                match tokio::task::spawn_blocking(job).await {
+                match tokio::task::spawn_blocking(move || job(active)).await {
                     Ok(analysis) => analysis.unwrap_or_default(),
                     Err(_) => {
                         eprintln!(r#"{{"event":"waveform_worker_failed"}}"#);
@@ -70,11 +133,24 @@ impl Waveform {
 
     pub(super) fn loaded(&mut self, ticket: u64, analysis: Analysis) {
         if ticket == self.ticket && self.pending.take().is_some() {
-            self.peaks = analysis.peaks;
+            if !analysis.peaks.is_empty() {
+                self.complete = true;
+                self.peaks = analysis.peaks;
+                self.signal = None;
+            }
             self.bitrate_kbps = analysis.bitrate_kbps;
             self.sample_rate_hz = analysis.sample_rate_hz;
         }
     }
+}
+
+fn analyze_stream(preview: Preview, duration: u64, active: &Weak<()>) -> Option<Analysis> {
+    if active.strong_count() == 0 {
+        return None;
+    }
+    let decoder = preview.decode()?;
+    let analysis = decode(decoder, duration, None, active);
+    (!preview.failed()).then_some(analysis)
 }
 
 fn analyze(
@@ -95,15 +171,27 @@ fn analyze(
         bitrate
     };
     let decoder = Decoder::try_from(file).ok()?;
+    Some(decode(decoder, 0, bitrate_kbps, active))
+}
+
+fn decode(
+    decoder: impl Source,
+    duration_ms: u64,
+    bitrate_kbps: Option<u32>,
+    active: &Weak<()>,
+) -> Analysis {
     let hz = decoder.sample_rate().get();
     let rate = f64::from(hz) * f64::from(decoder.channels().get());
-    let duration = decoder.total_duration().unwrap_or_default();
+    let duration = decoder
+        .total_duration()
+        .filter(|value| !value.is_zero())
+        .unwrap_or_else(|| std::time::Duration::from_millis(duration_ms));
     let total = (rate * duration.as_secs_f64()).round() as usize;
-    Some(Analysis {
+    Analysis {
         peaks: envelope(decoder, total, active).unwrap_or_default(),
         bitrate_kbps,
         sample_rate_hz: Some(hz),
-    })
+    }
 }
 
 fn probe_bitrate(file: &mut std::fs::File) -> Option<u32> {
@@ -141,10 +229,7 @@ fn envelope(
         });
         peaks.push((energy / samples as f32).sqrt());
     }
-    let max = peaks.iter().copied().fold(f32::EPSILON, f32::max);
-    for peak in &mut peaks {
-        *peak = (*peak / max).sqrt();
-    }
+    normalize(&mut peaks);
     Some(peaks.into())
 }
 

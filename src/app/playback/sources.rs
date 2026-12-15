@@ -139,10 +139,12 @@ impl Model {
 
     fn play(&mut self, source: PlaybackSource) -> Task<Message> {
         let streaming = !matches!(source, PlaybackSource::Local(_));
-        if let Err(error) = self
-            .native
-            .play(source, self.player.position, self.config.volume)
-        {
+        if let Err(error) = self.native.play_track(
+            source,
+            self.player.position,
+            self.config.volume,
+            self.player.duration,
+        ) {
             return self.error(error);
         }
         self.player.active = true;

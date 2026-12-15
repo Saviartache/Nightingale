@@ -107,7 +107,10 @@ impl State {
 impl Model {
     pub(super) fn sync_mini(&mut self, entering: bool) -> Task<Message> {
         let queue = &self.player.queue;
-        let wave = self.mini.waveform.sync(&self.storage, queue.current());
+        let wave = self
+            .mini
+            .waveform
+            .sync(&self.storage, &self.player, &self.native);
         let cursor = (queue.rank(), queue.index, queue.shuffle);
         let moved = self.mini.cursor != cursor;
         let changed = self.mini.length != queue.tracks.len();

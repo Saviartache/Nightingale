@@ -40,6 +40,71 @@ fn legacy_mp3_uses_the_encoded_bitrate_and_decoder_sample_rate() {
 }
 
 #[test]
+fn waveform_follows_the_recorded_sections_at_their_actual_positions() {
+    let mut wav = crate::library::tests::wav();
+    let (sections, _) = wav[44..].as_chunks_mut::<32>();
+    for (section, magnitude) in sections.iter_mut().zip([0i16, 2048, 8192, 0]) {
+        section.as_chunks_mut::<2>().0.fill(magnitude.to_le_bytes());
+    }
+    let token = Arc::new(());
+    let decoder = Decoder::try_from(std::io::Cursor::new(wav)).unwrap();
+    let peaks = decode(decoder, 0, None, &Arc::downgrade(&token)).peaks;
+    assert_eq!(peaks.len(), 64);
+    for (section, height) in peaks.as_chunks::<16>().0.iter().zip([0.0, 0.5, 1.0, 0.0]) {
+        assert!(section.iter().all(|sample| *sample == height));
+    }
+}
+
+#[tokio::test]
+async fn switching_between_streams_clears_the_previous_track_and_cancels_its_preview() {
+    use crate::core::Track;
+    use crate::network::Filters;
+
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let (native, _events) = NativePlaybackEngine::new(
+        storage.clone(),
+        crate::network::client().unwrap(),
+        Filters::default(),
+    )
+    .unwrap();
+    let mut player = Playback::default();
+    player.queue.push(Track {
+        id: "remote-a".into(),
+        ..Track::default()
+    });
+    let mut wave = Waveform::default();
+    let _ = wave.sync(&storage, &player, &native);
+    let _ = wave.start(|_| None);
+    let ticket = wave.ticket;
+    let active = Arc::downgrade(wave.pending.as_ref().unwrap());
+    wave.peaks = Arc::from([0.5]);
+    player.queue.tracks[0].id = "remote-b".into();
+    let _ = wave.sync(&storage, &player, &native);
+    assert!(active.upgrade().is_none());
+    wave.loaded(
+        ticket,
+        Analysis {
+            peaks: Arc::from([1.0]),
+            ..Analysis::default()
+        },
+    );
+    assert!(wave.peaks.is_empty());
+}
+
+#[test]
+fn failed_read_ahead_keeps_the_measured_part_of_a_stream() {
+    let mut wave = Waveform {
+        pending: Some(Arc::new(())),
+        peaks: Arc::from([0.5, 0.0]),
+        ..Waveform::default()
+    };
+    wave.loaded(wave.ticket, Analysis::default());
+    assert!(!wave.complete);
+    assert_eq!(&*wave.peaks, &[0.5, 0.0]);
+}
+
+#[test]
 fn envelope_preserves_relative_loudness_silence_and_short_tracks() {
     let token = Arc::new(());
     let active = Arc::downgrade(&token);
