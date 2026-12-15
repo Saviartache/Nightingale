@@ -1,0 +1,66 @@
+use super::super::settings;
+use super::*;
+use iced::widget::Toggler;
+use uikit::layout::gap;
+
+#[derive(Default)]
+struct Labels(Vec<(String, Rectangle)>);
+
+impl Operation for Labels {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        visit(self);
+    }
+
+    fn text(&mut self, _: Option<&Id>, bounds: Rectangle, text: &str) {
+        self.0.push((text.to_owned(), bounds));
+    }
+}
+
+#[tokio::test]
+async fn provider_tiles_separate_rows_and_keep_switches_beside_titles() {
+    let renderer = renderer().await;
+    let (_temp, model) = model();
+    for (width, columns) in [(640.0, 2), (892.0, 3)] {
+        let area = Size::new(width, 1600.0);
+        let mut panel = settings::view(&model);
+        let mut tree = Tree::new(panel.as_widget());
+        let widget = panel.as_widget_mut();
+        let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, area));
+        let mut labels = Labels::default();
+        widget.operate(&mut tree, Layout::new(&node), &renderer, &mut labels);
+
+        let mut labels = labels.0.iter();
+        let mut row_top = 0.0;
+        let mut bottom = 0.0_f32;
+        for (index, service) in model.providers.registered_remote().enumerate() {
+            let (_, title) = labels
+                .find(|(name, _)| name == service.name())
+                .expect("provider title");
+            let (_, hint) = labels
+                .find(|(text, _)| text == service.description())
+                .expect("provider description");
+            if index % columns == 0 {
+                assert!(title.y >= bottom + gap::LG, "{}", service.name());
+                row_top = title.y;
+            }
+            assert_eq!(title.y, row_top, "{}", service.name());
+            assert_eq!(title.x, hint.x);
+            assert!(hint.y >= title.y + title.height + gap::XS);
+            bottom = bottom.max(hint.y + hint.height);
+
+            let x = hint.x + hint.width - Toggler::<Msg>::DEFAULT_SIZE;
+            let switch = Point::new(x, title.center_y());
+            let (_, _, messages) = interact(
+                &renderer,
+                settings::view(&model),
+                Target("provider switch", Some(switch)),
+                Button::Left,
+                area,
+            );
+            assert!(matches!(
+                messages.as_slice(),
+                [Msg::Provider(id, false)] if *id == service.id()
+            ));
+        }
+    }
+}

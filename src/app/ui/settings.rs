@@ -2,8 +2,8 @@ mod playback;
 
 use super::*;
 use crate::app::preferences::Action;
-use iced::widget::column;
-use uikit::layout::Grid;
+use iced::widget::{column, grid};
+use uikit::layout::{Grid, sized};
 use uikit::widgets::Toggle;
 
 pub(super) fn view(model: &Model) -> View<'_> {
@@ -22,7 +22,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
         ]
         .spacing(gap::MD),
         Card::new(continuation(model)),
-        Card::new(providers(model)).padding([gap::MD, gap::LG]),
+        Card::new(providers(model)),
         Card::new(playback::network(model)),
         Card::new(menu(model)),
         Card::new(storage(model)),
@@ -61,6 +61,8 @@ fn section(title: &str) -> iced::widget::Text<'_> {
 }
 
 fn providers(model: &Model) -> View<'_> {
+    const MAX_TILE_WIDTH: f32 = 410.0;
+
     let active = model.providers.remote().count();
     let total = model.providers.registered_remote().count();
     let header = row![
@@ -72,10 +74,8 @@ fn providers(model: &Model) -> View<'_> {
         let id = service.id();
         let state = model.providers.find(id).is_some();
         let hint = service.description();
-        row![
-            column![text(service.name()).size(size::TITLE), muted(hint)]
-                .width(Fill)
-                .spacing(gap::XS),
+        let title = row![
+            section(service.name()),
             service.account().map(|account| {
                 if model.login.pending(id) {
                     return Button::secondary("Проверяем…").hug();
@@ -96,25 +96,41 @@ fn providers(model: &Model) -> View<'_> {
                     .on_press_maybe(state.then_some(action))
             }),
             service.base_url().map(|url| {
+                let address = url.origin().ascii_serialization();
                 Button::secondary("Адрес")
                     .hug()
-                    .on_press(Msg::Dialog(Some(Dialog::BaseUrl(
-                        id,
-                        url.origin().ascii_serialization(),
-                    ))))
+                    .on_press(Msg::Dialog(Some(Dialog::BaseUrl(id, address))))
             }),
             Toggle::new(state).on_toggle(move |on| Msg::Provider(id, on)),
-        ]
-        .align_y(Center)
-        .spacing(gap::SM)
+        ];
+        provider_tile(title, hint)
     });
+    let tiles = grid(services).spacing(gap::MD).height(iced::Shrink);
+    let tiles = if total <= 2 {
+        tiles.columns(total)
+    } else {
+        tiles.fluid(MAX_TILE_WIDTH)
+    };
     column![
         header,
-        Grid::new(total.min(2)).column_gap(gap::XL).extend(services),
+        tiles,
         muted("Отключение приостановит загрузки. Скачанные треки останутся доступны."),
     ]
-    .spacing(gap::SM)
+    .spacing(gap::MD)
     .into()
+}
+
+fn provider_tile<'a>(title: Row<'a, Msg>, hint: &'a str) -> View<'a> {
+    let title = title.height(gap::XL).align_y(Center).spacing(gap::SM);
+    let description = muted(hint)
+        .width(Fill)
+        .line_height(size::LEADING)
+        .wrapping(text::Wrapping::WordOrGlyph);
+    let details = sized(description).min_h(2.0 * size::LEAD * size::LEADING);
+    container(column![title, details].spacing(gap::XS))
+        .padding([gap::SM, gap::MD])
+        .style(uikit::container::list_row)
+        .into()
 }
 
 fn menu(model: &Model) -> View<'_> {

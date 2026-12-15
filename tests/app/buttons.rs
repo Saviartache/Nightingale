@@ -20,6 +20,8 @@ mod icon_geometry;
 mod list_spacing;
 #[path = "mini_controls.rs"]
 mod mini_controls;
+#[path = "provider_layout.rs"]
+mod provider_layout;
 #[path = "render.rs"]
 mod render;
 #[path = "sidebar.rs"]
