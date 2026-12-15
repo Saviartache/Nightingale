@@ -4,111 +4,105 @@ mod presets;
 use super::*;
 use crate::app::equalizer::Action;
 use crate::core::equalizer::{Equalizer, Preset};
-use iced::widget::{column, responsive};
+use crate::platform::desktop::MINI_SIZE;
+use iced::widget::{Stack, column, mouse_area, opaque};
 use uikit::widgets::Toggle;
 
-pub(super) fn view(model: &Model, focus: usize) -> View<'_> {
-    responsive(move |area| {
-        let eq = model.config.equalizer;
-        let rate = model.native.sample_rate();
-        if area.height < 440.0 || area.width < 760.0 {
-            return compact(eq, focus, rate);
-        }
-        let header = row![
-            icon(glyph::SLIDERS).size(22).style(text::primary),
-            heading("Эквалайзер").width(Fill),
-            power(eq, false),
-            tool(glyph::CLOSE, Msg::Equalizer(Action::Toggle)),
-        ]
-        .align_y(Center)
-        .spacing(gap::MD);
-        let panel = column![
-            presets::controls(eq.preset),
-            bands::view(eq, focus, false, rate),
-            footer(eq),
-        ]
-        .spacing(gap::XL)
-        .height(Fill);
-        let content = column![
-            header,
-            Card::new(panel).height(Fill).padding(gap::XL),
-            playback(model),
-        ]
-        .spacing(gap::LG)
-        .width(Fill)
-        .height(Fill)
-        .max_width(960);
-        container(container(content).max_height(650))
-            .padding(gap::XL)
-            .center(Fill)
-            .into()
-    })
-    .into()
+const WIDTH: f32 = 528.0;
+const HEIGHT: f32 = 212.0;
+const CONTROL: f32 = 28.0;
+
+pub(super) fn overlay<'a>(model: &Model, content: impl Into<View<'a>>, max_width: f32) -> View<'a> {
+    // Keep the scrollable in the same widget tree when the panel opens or closes.
+    let layers = Stack::with_capacity(2).push(content);
+    let Some(focus) = model.equalizer_focus else {
+        return layers.into();
+    };
+    let panel = container(controls(model, focus, false))
+        .width(WIDTH)
+        .height(HEIGHT)
+        .padding(gap::MD)
+        .style(|theme| {
+            let mut style = uikit::container::card(theme);
+            style.shadow.blur_radius = gap::LG;
+            style
+        });
+    let aligned = container(opaque(panel))
+        .align_right(Fill)
+        .max_width(max_width);
+    let layer = container(aligned).center_x(Fill).align_bottom(Fill);
+    layers.push(dismiss_on_press(layer)).into()
 }
 
-fn compact(eq: Equalizer, focus: usize, rate: Option<u32>) -> View<'static> {
-    let header = row![
-        power(eq, true),
-        presets::select(eq.preset),
-        Button::neutral("Сброс")
-            .hug()
-            .on_press(Msg::Equalizer(Action::Select(Preset::Flat))),
-        automatic(eq, "Авто"),
-        tool(glyph::CLOSE, Msg::Equalizer(Action::Toggle)),
-    ]
-    .align_y(Center)
-    .spacing(gap::SM);
-    column![header, bands::view(eq, focus, true, rate)]
-        .spacing(gap::XS)
-        .padding([gap::XS, gap::MD])
-        .height(Fill)
+fn dismiss_on_press(content: impl Into<View<'static>>) -> View<'static> {
+    mouse_area(content)
+        .on_press(Msg::Equalizer(Action::Toggle))
+        .on_right_press(Msg::Equalizer(Action::Toggle))
         .into()
 }
 
-fn power(eq: Equalizer, compact: bool) -> Toggle<'static, Msg> {
-    let label = match (compact, eq.enabled) {
-        (true, _) => "EQ",
-        (false, true) => "Включён",
-        (false, false) => "Выключен",
-    };
-    Toggle::new(eq.enabled)
-        .label(label)
-        .on_toggle(|_| Msg::Equalizer(Action::Bypass))
-}
-
-fn automatic(eq: Equalizer, label: &'static str) -> Toggle<'static, Msg> {
-    Toggle::new(eq.automatic())
-        .label(label)
-        .on_toggle(|auto| Msg::Equalizer(Action::Auto(auto)))
-}
-
-fn footer(eq: Equalizer) -> View<'static> {
-    let hint = if !eq.enabled {
-        "Выберите пресет или сдвиньте ползунок, чтобы включить обработку."
-    } else if eq.automatic() {
-        "ПКМ по полосе — сброс на 0 дБ   ·   Enter — сравнить с оригиналом"
-    } else {
-        "Если слышны искажения, уменьшите предусиление или включите автоуровень."
-    };
-    row![muted(hint).width(Fill), automatic(eq, "Автоуровень")]
-        .spacing(gap::MD)
-        .align_y(Center)
-        .into()
-}
-
-fn playback(model: &Model) -> View<'_> {
-    if let Some((true, reason)) = &model.notice {
-        return notice(true, reason);
+pub(super) fn backdrop<'a>(model: &Model, content: View<'a>) -> View<'a> {
+    let mut layers = Stack::with_capacity(2).push(content);
+    if model.equalizer_focus.is_some() {
+        layers = layers.push(dismiss_on_press(Space::new().width(Fill).height(Fill)));
     }
-    let current = model.player.queue.current();
-    let title = current.map_or("Нет трека", |track| track.title.as_str());
-    row![
-        cover(model, current, 36.0),
-        label(title, size::TITLE, LabelTone::Normal),
-        player::controls(model, false),
-        container(player::volume(model)).align_right(Fill),
+    layers.into()
+}
+
+pub(super) fn mini(model: &Model, focus: usize) -> View<'static> {
+    let panel = container(controls(model, focus, true))
+        .max_width(MINI_SIZE.width)
+        .max_height(HEIGHT)
+        .padding([gap::XS, gap::MD]);
+    container(panel).center(Fill).into()
+}
+
+fn controls(model: &Model, focus: usize, mini: bool) -> View<'static> {
+    let eq = model.config.equalizer;
+    column![
+        toolbar(eq, mini),
+        bands::view(eq, focus, model.native.sample_rate()),
     ]
-    .spacing(gap::MD)
-    .align_y(Center)
+    .spacing(if mini { gap::XS } else { gap::SM })
+    .height(Fill)
     .into()
+}
+
+fn toolbar(eq: Equalizer, mini: bool) -> View<'static> {
+    let power = Toggle::new(eq.enabled)
+        .label(if mini { "EQ" } else { "Эквалайзер" })
+        .on_toggle(|_| Msg::Equalizer(Action::Bypass));
+    let label = if mini {
+        "Авто"
+    } else {
+        "Автоуровень"
+    };
+    let auto = Toggle::new(eq.automatic())
+        .label(label)
+        .on_toggle(|auto| Msg::Equalizer(Action::Auto(auto)));
+    let reset = Button::neutral("Сброс")
+        .hug()
+        .height(CONTROL)
+        .padding([0.0, gap::SM])
+        .on_press(Msg::Equalizer(Action::Select(Preset::Flat)));
+    row![
+        power,
+        presets::picker(eq.preset),
+        reset,
+        auto,
+        button(glyph::CLOSE, Action::Toggle),
+    ]
+    .align_y(Center)
+    .spacing(gap::SM)
+    .into()
+}
+
+fn button(symbol: char, action: Action) -> View<'static> {
+    Button::icon(symbol)
+        .width(CONTROL.into())
+        .height(CONTROL)
+        .on_press(Msg::Equalizer(action))
+        .build()
+        .style(uikit::button::tab(false))
+        .into()
 }

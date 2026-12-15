@@ -51,14 +51,12 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
 impl Model {
     pub(super) fn equalizer(&mut self, action: Action) -> Task<Message> {
         if matches!(action, Action::Toggle) {
-            if self.equalizer_focus.take().is_some() {
-                if self.fullscreen.open() {
-                    return self.fullscreen.scroll_queue();
-                }
-                return self.scroll_catalog();
+            if self.equalizer_focus.take().is_some() || self.dialog.is_some() {
+                return Task::none();
             }
             self.equalizer_focus = Some(0);
-            return Task::none();
+            // Release text inputs underneath the panel before handling EQ shortcuts.
+            return iced::widget::operation::focus(iced::widget::Id::unique());
         }
         let Some(focus) = &mut self.equalizer_focus else {
             return Task::none();

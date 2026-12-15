@@ -47,7 +47,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .style(|_, theme| ui::root_style(theme))
         .subscription(|test: &Test| test.app.subscription().map(Step::App))
         .window(crate::platform::desktop::window_settings()?)
-        .window_size(frame::outer(Size::new(1024.0, 680.0)))
+        .window_size(frame::outer(Size::new(1137.0, 762.0)))
         .font(uikit::font::NERD_FONT_BYTES)
         .default_font(uikit::font::NERD_FONT)
         .run()?;
@@ -169,7 +169,7 @@ impl Test {
         let model = self.app.model.as_ref().unwrap();
         let expanded = matches!(self.stage, 7..=9 | 12 | 14..=15);
         assert_eq!(model.fullscreen.open(), expanded, "stage {}", self.stage);
-        let eq = matches!(self.stage, 28 | 29 | 32 | 33);
+        let eq = matches!(self.stage, 7 | 25 | 26 | 28 | 29 | 32 | 33);
         assert_eq!(model.equalizer_focus.is_some(), eq, "stage {}", self.stage);
         match self.stage {
             6 | 11 => self.before_player = Some(size),
@@ -243,12 +243,16 @@ impl Test {
                 if self.stage == 6 {
                     self.app.model.as_mut().unwrap().notice =
                         Some((true, "Видео недоступно. Звук продолжает играть.".into()));
+                    let open = self.app.update(Message::Fullscreen).map(Step::App);
+                    return Task::batch([open, self.advance(Message::Equalizer(EqAction::Toggle))]);
                 }
                 Message::Fullscreen
             }
             7 => {
                 self.app.model.as_mut().unwrap().notice = None;
-                Message::Screen(Action::Panel(Panel::Queue))
+                let close = self.app.update(Message::Escape).map(Step::App);
+                let queue = self.advance(Message::Screen(Action::Panel(Panel::Queue)));
+                return Task::batch([close, queue]);
             }
             8 => {
                 let model = self.app.model.as_mut().unwrap();
@@ -325,11 +329,17 @@ impl Test {
                 return iced::widget::operation::snap_to("songs", bottom).chain(settle());
             }
             24..=26 => return self.resize_queue(size),
-            27 | 31 => {
-                assert!(self.app.model.as_ref().unwrap().rows().is_empty());
-                Message::Equalizer(EqAction::Toggle)
+            27 => {
+                let model = self.app.model.as_ref().unwrap();
+                assert_eq!(model.range().end, 250, "closing EQ moved the queue");
+                let clear = self.app.update(Message::Player(Player::Clear));
+                let open = self.advance(Message::Equalizer(EqAction::Toggle));
+                return Task::batch([clear.map(Step::App), open]);
             }
-            28 => Message::Equalizer(EqAction::Select(Preset::Rock)),
+            28 => {
+                assert!(self.app.model.as_ref().unwrap().rows().is_empty());
+                Message::Equalizer(EqAction::Select(Preset::Rock))
+            }
             29 | 32 => {
                 let eq = self.app.model.as_ref().unwrap().config.equalizer;
                 assert!(eq.enabled);
@@ -341,6 +351,10 @@ impl Test {
                 }
             }
             30 | 34 => Message::Mini,
+            31 => {
+                assert!(self.app.model.as_ref().unwrap().rows().is_empty());
+                Message::Equalizer(EqAction::Toggle)
+            }
             33 => Message::Escape,
             35 => {
                 let model = self.app.model.as_mut().unwrap();
@@ -393,16 +407,24 @@ impl Test {
         let initial = self.before_player.unwrap();
         if self.stage == 26 {
             assert_eq!(size, initial);
-            return self.advance(Message::Player(Player::Clear));
+            return self.advance(Message::Escape);
         }
-        let target = if self.stage == 24 {
-            frame::outer(crate::platform::desktop::MIN_SIZE)
+        let (target, edit) = if self.stage == 24 {
+            self.app.model.as_mut().unwrap().notice =
+                Some((true, "Соединение с источником прервано".into()));
+            (
+                frame::outer(crate::platform::desktop::MIN_SIZE),
+                equalizer::Action::Toggle,
+            )
         } else {
             assert!(size.height < initial.height);
-            initial
+            self.app.model.as_mut().unwrap().notice = None;
+            (initial, equalizer::Action::Select(Preset::Speech))
         };
         self.stage += 1;
-        window::resize(self.app.window.id().unwrap(), target).chain(settle())
+        let edit = self.app.update(Message::Equalizer(edit)).map(Step::App);
+        let resize = window::resize(self.app.window.id().unwrap(), target).chain(settle());
+        Task::batch([edit, resize])
     }
 
     fn advance(&mut self, message: Message) -> Task<Step> {

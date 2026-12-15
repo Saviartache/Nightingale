@@ -31,13 +31,20 @@ pub(super) fn view(model: &Model, corner: f32, mini: bool) -> View<'_> {
             return compact::view(model, track, area);
         }
         let small = area.height < 720.0 || area.width < 1000.0;
-        column![
+        let spacing = if small { gap::MD } else { gap::XL };
+        let display = column![
             header(model, track, mini),
             if mini {
                 artwork(model, track)
             } else {
                 stage(model, track)
             },
+        ]
+        .spacing(spacing)
+        .width(Fill)
+        .height(Fill);
+        column![
+            equalizer::overlay(model, display, FOOTER_WIDTH),
             model.notice.as_ref().map(|(failed, message)| {
                 container(notice(*failed, message))
                     .width(Fill)
@@ -46,7 +53,7 @@ pub(super) fn view(model: &Model, corner: f32, mini: bool) -> View<'_> {
             footer(model, track),
         ]
         .align_x(Center)
-        .spacing(if small { gap::MD } else { gap::XL })
+        .spacing(spacing)
         .padding(if small { [16, 24] } else { [32, 48] })
         .width(Fill)
         .height(Fill)

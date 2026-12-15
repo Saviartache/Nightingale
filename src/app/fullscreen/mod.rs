@@ -54,7 +54,7 @@ impl Screen {
         self.track.is_some()
     }
 
-    pub(super) fn scroll_queue(&self) -> Task<Message> {
+    fn scroll_queue(&self) -> Task<Message> {
         if self.panel != Panel::Queue {
             return Task::none();
         }

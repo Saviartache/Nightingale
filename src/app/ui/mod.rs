@@ -47,8 +47,10 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
             .center(Fill)
             .into();
     }
-    if let Some(focus) = model.equalizer_focus {
-        return equalizer::view(model, focus);
+    if window.mini_layout
+        && let Some(focus) = model.equalizer_focus
+    {
+        return equalizer::mini(model, focus);
     }
     if model.fullscreen.open() {
         return fullscreen::view(model, frame::corner(window), window.in_mini_mode());
@@ -87,17 +89,17 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
             .then(|| tool(icons::COG, Msg::Navigate(Page::Settings))),
     ]
     .spacing(gap::SM);
-    let mut main = column![search, content]
+    let browser = column![search, content]
         .width(Fill)
         .height(Fill)
         .spacing(gap::LG);
+    let mut main = column![equalizer::overlay(model, browser, f32::INFINITY)].spacing(gap::LG);
     if let Some((failed, message)) = &model.notice {
         main = main.push(notice(*failed, message));
     }
+    let sidebar = sidebar::view(model).map(|view| equalizer::backdrop(model, view));
     column![
-        row![sidebar::view(model), main]
-            .spacing(gap::XL)
-            .height(Fill),
+        row![sidebar, main].spacing(gap::XL).height(Fill),
         player::bar(model),
     ]
     .padding(gap::LG)
