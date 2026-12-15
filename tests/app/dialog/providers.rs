@@ -47,7 +47,7 @@ async fn stream_only_links_have_no_download_action() {
 
 #[cfg(feature = "spotify")]
 #[tokio::test]
-async fn spotify_dialog_offers_browser_login_and_an_optional_public_client_id() {
+async fn spotify_dialog_shows_only_the_optional_client_id_and_frame_actions() {
     let renderer = renderer().await;
     let (_temp, model) = model();
     for client_id in ["", "0123456789abcdef0123456789abcdef"] {
@@ -55,11 +55,10 @@ async fn spotify_dialog_offers_browser_login_and_an_optional_public_client_id() 
         let login = content(&renderer, &model, &dialog);
         assert_eq!(login.fields.len(), 1);
         assert_eq!(login.fields[0].0, client_id);
-        let instructions = login.labels.join(" ");
-        assert!(instructions.contains("Подтвердите вход в Spotify Premium в браузере"));
-        assert!(instructions.contains("Client ID"));
-        assert!(instructions.contains("http://127.0.0.1:8989/login"));
-        assert!(instructions.contains("два подтверждения"));
+        assert!(login.labels.is_empty(), "{:?}", login.labels);
+        let field = login.fields[0].1;
+        assert_eq!(field.center(), Rectangle::with_size(AREA).center());
+        assert_eq!(field.width, 484.0);
         assert!(matches!(
             press_enter(&renderer, &model, &dialog).as_slice(),
             [Msg::Account(account::Action::SignIn)]

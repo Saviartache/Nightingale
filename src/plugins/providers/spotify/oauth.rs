@@ -1,7 +1,6 @@
 mod callback;
 
 use super::web;
-use crate::plugins::providers::BROWSER_REDIRECT_URI as REDIRECT;
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use reqwest::{Client, Url, header};
 use serde::Deserialize;
@@ -13,6 +12,7 @@ use tokio::{net::TcpListener, time::Instant};
 #[path = "../../../../tests/plugins/providers/spotify/oauth.rs"]
 mod tests;
 
+const REDIRECT: &str = "http://127.0.0.1:8989/login";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 const INVALID: &str = "Spotify не подтвердил доступ. Войдите заново";
 const OFFLINE: &str = "Не удалось подключиться к Spotify";

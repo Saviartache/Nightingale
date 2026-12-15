@@ -109,9 +109,6 @@ fn unsupported<T>() -> Call<'static, T> {
     Box::pin(async { Err("Операция недоступна у провайдера".into()) })
 }
 
-#[cfg(any(feature = "desktop", feature = "spotify"))]
-pub(crate) const BROWSER_REDIRECT_URI: &str = "http://127.0.0.1:8989/login";
-
 pub trait ProviderAccount: Send + Sync {
     fn browser_sign_in(&self) -> bool {
         false
