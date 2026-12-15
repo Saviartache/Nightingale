@@ -127,7 +127,10 @@ fn section(title: &'static str) -> View<'static> {
 
 fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> View<'a> {
     let active = match page {
-        Page::Service(id) => model.catalog.page.belongs_to_service(id),
+        Page::Service(id) => model.catalog.page.service_id() == Some(id),
+        Page::Home if matches!(model.catalog.page, Page::Search(_)) => {
+            model.catalog.page.service_id().is_none()
+        }
         _ => model.catalog.page == page,
     };
     let count = match page {

@@ -76,13 +76,12 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         _ => catalog::view(model),
     };
     let search = row![
-        catalog::scope(model),
+        catalog::search_kind(model),
         TextInput::new("Поиск или ссылка", &model.catalog.query)
             .id("global-search")
             .on_input(|s| Msg::Input(Field::Search, s))
             .on_submit(Msg::Find)
             .width(Fill),
-        catalog::source(model),
         tool(glyph::SEARCH, Msg::Find),
         link_button(model, ButtonVariant::Secondary),
         if model.importing == 0 {

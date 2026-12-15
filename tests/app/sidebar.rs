@@ -24,6 +24,32 @@ fn row(renderer: &Renderer, model: &Model, label: &str) -> Point {
     point
 }
 
+#[cfg(feature = "hitmo")]
+#[tokio::test]
+async fn clicking_a_service_and_home_reuses_the_search_field_and_kind() {
+    use crate::app::Field;
+    use crate::plugins::providers::CatalogKind;
+
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let kind = Some(CatalogKind::Album);
+    let _ = model.update(Msg::SearchKind(kind));
+    let _ = model.update(Msg::Input(Field::Search, "Луна".into()));
+    let name = model.providers.find("hitmo").unwrap().name();
+    for (label, provider) in [(name, Some("hitmo")), ("Главная", None)] {
+        let (_, actions) = click(&renderer, sidebar(&model).unwrap(), label, Button::Left);
+        let [action]: [_; 1] = actions.try_into().expect("single tab click");
+        let _ = model.update(action);
+        let _ = model.update(Msg::ShowLoading(model.catalog.generation));
+        let Page::Search(query) = &model.catalog.page else {
+            panic!("expected a search");
+        };
+        assert_eq!(query.text, "Луна");
+        assert_eq!(query.scope.provider, provider);
+        assert_eq!(query.scope.kind, kind);
+    }
+}
+
 fn gesture(
     renderer: &Renderer,
     model: &Model,

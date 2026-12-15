@@ -1,4 +1,5 @@
 use super::*;
+use crate::plugins::providers::ProviderCapabilities;
 use futures::{StreamExt, stream};
 
 const SIZE: usize = 10;
@@ -16,14 +17,20 @@ pub(in crate::app) struct Search {
     next: BTreeMap<&'static str, RemotePage>,
 }
 
-impl SearchQuery {
-    fn link(&self) -> bool {
-        self.text.contains("//") || reqwest::Url::parse(self.text.trim()).is_ok()
-    }
+pub(super) fn is_link(text: &str) -> bool {
+    text.contains("//") || reqwest::Url::parse(text.trim()).is_ok()
+}
 
+impl Scope {
+    pub(in crate::app) fn supported_by(self, caps: ProviderCapabilities) -> bool {
+        self.kind.map_or(caps.search, |kind| caps.supports(kind))
+    }
+}
+
+impl SearchQuery {
     pub(super) fn services(&self, providers: &ProviderRegistry) -> Vec<&'static str> {
         // Never send an unrecognized link, including its query string, to a search service.
-        if self.link() {
+        if is_link(&self.text) {
             return providers
                 .track_link(&self.text)
                 .ok()
@@ -35,12 +42,7 @@ impl SearchQuery {
         providers
             .remote()
             .filter(|p| self.scope.provider.is_none_or(|id| id == p.id()))
-            .filter(|p| {
-                let caps = p.capabilities();
-                self.scope
-                    .kind
-                    .map_or(caps.search, |kind| caps.supports(kind))
-            })
+            .filter(|p| self.scope.supported_by(p.capabilities()))
             .map(|p| p.id())
             .collect()
     }
@@ -69,7 +71,7 @@ pub(super) async fn remote(
     offset: usize,
 ) -> Result<Matches, String> {
     let provider = providers.get(id)?;
-    if query.link() {
+    if is_link(&query.text) {
         let track = providers.track_link(&query.text)?;
         return Ok(Matches::Tracks(vec![lookup(&db, &providers, track).await?]));
     }

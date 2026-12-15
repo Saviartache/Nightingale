@@ -176,26 +176,18 @@ impl Model {
             }
             M::Fullscreen => return self.toggle_fullscreen(),
             M::Escape | M::Mini if self.fullscreen.open() => return self.toggle_fullscreen(),
+            M::Navigate(tab @ (Page::Home | Page::Service(_))) => return self.find(Some(tab)),
             M::Navigate(page) => return self.select_page(page),
+            M::Back => {
+                if let Some(parent) = self.catalog.parents.last() {
+                    return self.select_page(parent.clone());
+                }
+            }
+            M::Refresh => return self.select_page(self.catalog.page.clone()),
             M::Filter(action) => return self.filter_playlist(action),
             M::ShowLoading(ticket) => return self.show_loading(ticket),
-            M::Find | M::SearchScope(_) => {
-                if let M::SearchScope(scope) = message {
-                    self.catalog.scope = scope;
-                    if !matches!(&self.catalog.page, Page::Search(q) if q.text == self.catalog.query.trim())
-                    {
-                        return iced::widget::operation::focus("global-search");
-                    }
-                }
-                let query = self.catalog.query.trim();
-                if query.is_empty() {
-                    return self.select_page(Page::Home);
-                }
-                return self.select_page(Page::Search(SearchQuery {
-                    text: query.to_owned(),
-                    scope: self.catalog.scope,
-                }));
-            }
+            M::Find => return self.find(None),
+            M::SearchKind(kind) => return self.set_search_kind(kind),
             M::ShowTracks(show) => {
                 self.catalog.show_tracks = show;
                 self.catalog.first = 0;

@@ -168,17 +168,13 @@ impl Model {
         self.providers
             .configure_filters(&self.filters, self.config.block_ads);
         if !enabled {
-            let scope = &mut self.catalog.scope;
-            if scope.provider == Some(id) {
-                scope.provider = None;
-            }
-            if let Some(kind) = scope.kind
+            if let Some(kind) = self.catalog.search_kind
                 && !self
                     .providers
                     .remote()
                     .any(|p| p.capabilities().supports(kind))
             {
-                scope.kind = None;
+                self.catalog.search_kind = None;
             }
             self.reset_provider_audio(id);
         }
@@ -186,8 +182,8 @@ impl Model {
         let refresh = match (&catalog.page, &catalog.pending_page) {
             (page, pending)
                 if !enabled
-                    && (page.belongs_to_service(id)
-                        || pending.as_ref().is_some_and(|p| p.belongs_to_service(id))) =>
+                    && (page.service_id() == Some(id)
+                        || pending.as_ref().and_then(Page::service_id) == Some(id)) =>
             {
                 self.navigate(self.start_page())
             }

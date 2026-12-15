@@ -78,7 +78,7 @@ struct Catalog {
     quick_access: Vec<usize>,
     remote_page: Option<RemotePage>,
     search: catalog::Search,
-    scope: Scope,
+    search_kind: Option<CatalogKind>,
     query: String,
     generation: u64,
     request: Option<iced::task::Handle>,

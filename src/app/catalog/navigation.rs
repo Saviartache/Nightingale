@@ -9,12 +9,12 @@ pub(super) fn loading_delay(ticket: u64) -> Task<Message> {
 }
 
 impl Page {
-    pub(in crate::app) fn belongs_to_service(&self, id: &str) -> bool {
-        matches!(
-            self,
-            Self::Service(owner) | Self::PublicPlaylist(owner, _) | Self::Browse(owner, _)
-                if *owner == id
-        )
+    pub(in crate::app) fn service_id(&self) -> Option<&'static str> {
+        match self {
+            Self::Service(id) | Self::PublicPlaylist(id, _) | Self::Browse(id, _) => Some(id),
+            Self::Search(query) => query.scope.provider,
+            _ => None,
+        }
     }
 
     pub(in crate::app) fn is_album(&self) -> bool {
@@ -37,6 +37,10 @@ impl Page {
 }
 
 impl Catalog {
+    pub(in crate::app) fn target(&self) -> &Page {
+        self.pending_page.as_ref().unwrap_or(&self.page)
+    }
+
     pub(in crate::app) fn playlist_page(&self, id: i64, name: &str) -> Page {
         if self.smart.contains_key(&id) {
             Page::Smart(id, name.to_owned())
@@ -79,6 +83,46 @@ impl Catalog {
 }
 
 impl Model {
+    pub(in crate::app) fn set_search_kind(&mut self, kind: Option<CatalogKind>) -> Task<Message> {
+        self.catalog.search_kind = kind;
+        if let Page::Search(query) = self.catalog.target()
+            && query.text == self.catalog.query.trim()
+            && !search::is_link(&query.text)
+        {
+            return self.find(None);
+        }
+        operation::focus("global-search")
+    }
+
+    pub(in crate::app) fn find(&mut self, tab: Option<Page>) -> Task<Message> {
+        let text = self.catalog.query.trim();
+        if search::is_link(text) {
+            // Only an explicit submission should open a pasted link.
+            return self.select_page(tab.unwrap_or_else(|| Page::Search(text.into())));
+        }
+        let target = tab.as_ref().unwrap_or_else(|| self.catalog.target());
+        let provider = target.service_id();
+        if text.is_empty() {
+            return self.select_page(provider.map_or(Page::Home, Page::Service));
+        }
+        if let Some(id) = provider {
+            let searchable = self.providers.find(id).is_some_and(|service| {
+                let caps = service.capabilities();
+                caps.search || caps.artists || caps.albums
+            });
+            if !searchable {
+                return self.select_page(Page::Service(id));
+            }
+        }
+        self.select_page(Page::Search(SearchQuery {
+            text: text.to_owned(),
+            scope: Scope {
+                kind: self.catalog.search_kind,
+                provider,
+            },
+        }))
+    }
+
     pub(in crate::app) fn select_page(&mut self, page: Page) -> Task<Message> {
         let page = if let Page::Search(query) = &page
             && let Some(link) = Page::from_link(&self.providers, &query.text)
@@ -89,6 +133,12 @@ impl Model {
         };
         if !page.needs_catalog() {
             return self.navigate(page);
+        }
+        if let Page::Search(query) = &page
+            && page != self.catalog.page
+        {
+            self.catalog.query.clone_from(&query.text);
+            self.catalog.search_kind = query.scope.kind;
         }
         // Keep the displayed page and its row actions together until the next list is ready.
         self.dialog = None;
@@ -135,10 +185,6 @@ impl Model {
             }
         } else if page != catalog.page {
             catalog.parents.clear();
-        }
-        if let Page::Search(query) = &page {
-            catalog.query.clone_from(&query.text);
-            catalog.scope = query.scope;
         }
         catalog.items.clear();
         catalog.show_tracks = false;

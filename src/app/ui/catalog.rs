@@ -8,7 +8,7 @@ mod tracks;
 mod tests;
 
 use super::*;
-pub(super) use discovery::{related, scope, source};
+pub(super) use discovery::{related, search_kind};
 pub(super) use filters::artists;
 use iced::widget::column;
 use uikit::control::CONTROL_HEIGHT;
@@ -83,11 +83,7 @@ fn header(model: &Model) -> View<'_> {
         .into(),
         _ => ellipsis::label(title(model), size::DISPLAY, LabelTone::Normal),
     };
-    let back = model
-        .catalog
-        .parents
-        .last()
-        .map(|page| tool(glyph::ARROW_LEFT, Msg::Navigate(page.clone())));
+    let back = (!model.catalog.parents.is_empty()).then(|| tool(glyph::ARROW_LEFT, Msg::Back));
     let mut header = row![back, heading]
         .height(CONTROL_HEIGHT)
         .spacing(gap::SM)
@@ -130,7 +126,7 @@ fn header(model: &Model) -> View<'_> {
         page,
         Page::Service(_) | Page::PublicPlaylist(..) | Page::Search(_) | Page::Browse(..)
     ) {
-        header = header.push(tool(glyph::REFRESH, Msg::Navigate(page.clone())));
+        header = header.push(tool(glyph::REFRESH, Msg::Refresh));
     }
     if model.catalog.more && model.catalog.remote_page.is_some() {
         header = header.push(
@@ -255,6 +251,18 @@ fn empty(model: &Model) -> View<'_> {
             "Нет доступных записей",
             "Проверьте доступ к сервису или обновите страницу.",
         ),
+        Page::Search(query)
+            if query
+                .scope
+                .provider
+                .and_then(|id| model.providers.find(id))
+                .is_some_and(|p| !query.scope.supported_by(p.capabilities())) =>
+        {
+            (
+                "Сервис не поддерживает этот тип поиска",
+                "Выберите другой тип поиска или смените сервис.",
+            )
+        }
         Page::Search(_) => (
             "Нет совпадений",
             "Попробуйте другое название трека или исполнителя.",

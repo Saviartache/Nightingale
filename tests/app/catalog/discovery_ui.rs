@@ -30,6 +30,25 @@ fn press(renderer: &Renderer, model: &Model, label: &str) -> Msg {
     message
 }
 
+#[cfg(feature = "hitmo")]
+#[tokio::test]
+async fn back_and_refresh_keep_the_service_page_with_an_unsent_query() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let service = Page::Service("hitmo");
+    let album = item(CatalogKind::Album, "12", "Проводник", "Джизус");
+    model.catalog.page = Page::Browse("hitmo", album);
+    model.catalog.parents.push(service.clone());
+    model.catalog.query = "черновик".into();
+    for symbol in [glyph::ARROW_LEFT, glyph::REFRESH] {
+        let action = press(&renderer, &model, &symbol.to_string());
+        let _ = model.update(action);
+        assert!(model.catalog.pending_page.as_ref() == Some(&service));
+        let _ = model.update(Msg::ShowLoading(model.catalog.generation));
+        assert_eq!(model.catalog.query, "черновик");
+    }
+}
+
 #[tokio::test]
 async fn album_header_targets_all_songs_and_prefills_the_playlist_name() {
     let renderer = renderer().await;

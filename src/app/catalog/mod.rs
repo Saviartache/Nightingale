@@ -79,7 +79,7 @@ impl Model {
         catalog.generation = catalog.generation.wrapping_add(1);
         let ticket = catalog.generation;
         let offset = if append { catalog.local_count } else { 0 };
-        let page = catalog.pending_page.as_ref().unwrap_or(&catalog.page);
+        let page = catalog.target();
         let future = fetch(
             self.db.clone(),
             self.providers.clone(),

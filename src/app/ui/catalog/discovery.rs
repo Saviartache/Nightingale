@@ -42,8 +42,7 @@ pub(in crate::app::ui) fn related(model: &Model, track: &Track) -> Option<View<'
     available.then(|| links.into())
 }
 
-pub(in crate::app::ui) fn scope(model: &Model) -> Option<View<'_>> {
-    let scope = model.catalog.scope;
+pub(in crate::app::ui) fn search_kind(model: &Model) -> Option<View<'_>> {
     let mut options = vec![Choice("Треки", None)];
     for (name, kind) in [
         ("Артисты", CatalogKind::Artist),
@@ -60,39 +59,14 @@ pub(in crate::app::ui) fn scope(model: &Model) -> Option<View<'_>> {
     if options.len() == 1 {
         return None;
     }
-    let active = options.iter().find(|c| c.1 == scope.kind).copied();
-    let control = select(options, active, CONTROL_HEIGHT, move |Choice(_, kind)| {
-        let provider = scope.provider.filter(|id| {
-            model.providers.find(id).is_some_and(|p| {
-                let caps = p.capabilities();
-                kind.map_or(caps.search, |k| caps.supports(k))
-            })
-        });
-        Msg::SearchScope(Scope { kind, provider })
+    let active = options
+        .iter()
+        .find(|c| c.1 == model.catalog.search_kind)
+        .copied();
+    let control = select(options, active, CONTROL_HEIGHT, |Choice(_, kind)| {
+        Msg::SearchKind(kind)
     });
     Some(container(control).width(117).into())
-}
-
-pub(in crate::app::ui) fn source(model: &Model) -> Option<View<'_>> {
-    let scope = model.catalog.scope;
-    let mut options = vec![Choice("Все источники", None)];
-    for service in model.providers.remote() {
-        let caps = service.capabilities();
-        if scope.kind.map_or(caps.search, |kind| caps.supports(kind)) {
-            options.push(Choice(service.name(), Some(service.id())));
-        }
-    }
-    if options.len() == 1 {
-        return None;
-    }
-    let active = options.iter().find(|c| c.1 == scope.provider).copied();
-    let control = select(
-        options,
-        active,
-        CONTROL_HEIGHT,
-        move |Choice(_, provider)| Msg::SearchScope(Scope { provider, ..scope }),
-    );
-    Some(container(control).width(164).into())
 }
 
 pub(super) fn items(model: &Model) -> View<'_> {

@@ -2,6 +2,9 @@ use super::*;
 use crate::app::{Dialog, Field, Library, Player, RemotePage, Scope};
 use crate::plugins::providers::{CatalogItem, CatalogKind, CatalogPage};
 
+#[path = "search_tabs.rs"]
+mod search_tabs;
+
 struct Records(&'static str);
 
 fn item(kind: CatalogKind, id: &str, title: &str) -> CatalogItem {
@@ -135,8 +138,9 @@ async fn only_matching_services_receive_a_query_and_a_failed_provider_can_retry(
         provider: Some("two"),
     };
     assert_eq!(query.services(&model.providers), ["two"]);
-    let _ = model.update(Message::SearchScope(query.scope));
+    let _ = model.update(Message::SearchKind(query.scope.kind));
     let _ = model.update(Message::Input(Field::Search, query.text.clone()));
+    let _ = model.update(Message::Navigate(Page::Service("two")));
     let _ = model.update(Message::Find);
     assert!(model.catalog.pending_page == Some(Page::Search(query.clone())));
     query.scope.provider = None;
@@ -181,6 +185,9 @@ async fn artist_url_routes_from_search_and_link_dialog_without_text_search() {
     let (mut model, _startup) = Arc::new(boot).start().unwrap();
     let url = "https://music.hitmo.net/artists/4443713/albums";
     let _ = model.update(Message::Input(Field::Search, url.into()));
+    let _ = model.update(Message::Navigate(Page::Service("hitmo")));
+    assert!(model.catalog.pending_page == Some(Page::Service("hitmo")));
+    assert_eq!(model.catalog.query, url);
     let _ = model.update(Message::Find);
     let target = model.catalog.pending_page.clone().unwrap();
     assert!(
