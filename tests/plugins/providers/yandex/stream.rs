@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::json;
 
-const INFO: &str = "https://storage.mds.yandex.net/file-download-info/abc.123/preview?ts=a&sign=b";
+const INFO: &str = "https://storage.mds.yandex.net/file-download-info/abc.123/192?ts=a&sign=b";
 
 fn variant(kbps: u64, preview: bool) -> Value {
     json!({
@@ -11,27 +11,36 @@ fn variant(kbps: u64, preview: bool) -> Value {
 }
 
 #[test]
-fn prefers_a_full_track_then_the_highest_available_bitrate() {
+fn plays_only_the_highest_bitrate_full_mp3_on_every_attempt() {
     let rows = json!([variant(320, true), variant(128, false), variant(192, false)]);
     let best = choose(&rows).unwrap();
     assert_eq!(best.bitrate, 192);
-    assert!(!best.preview);
     assert_eq!(best.url.query(), Some("ts=a&sign=b&format=json"));
-    let preview = choose(&json!([variant(128, true)])).unwrap();
-    assert!(preview.preview);
-    let source = preview.source("https://mds.storage.yandex.net/get-mp3/example".into());
-    assert!(source.quality.contains("фрагмент"));
+    let source = best.source("https://mds.storage.yandex.net/get-mp3/full".into());
     assert!(matches!(
         source.playback,
-        PlaybackSource::Preview("yandex", _)
-    ));
-    assert!(matches!(
-        best.source("https://mds.storage.yandex.net/get-mp3/full".into())
-            .playback,
         PlaybackSource::Direct("yandex", _)
     ));
+    assert_eq!(source.quality, "192 кбит/с");
     assert!(source.download.is_none());
     assert!(!format!("{source:?}").contains("get-mp3"));
+    let mut full = variant(320, false);
+    full["downloadInfoUrl"] = INFO.replace("file-download-info", "download-info").into();
+    assert_eq!(
+        choose(&json!([full, variant(128, true)])).unwrap().bitrate,
+        320
+    );
+}
+
+#[test]
+fn a_preview_never_becomes_a_playable_source_even_after_a_full_response() {
+    let preview = json!([variant(128, true)]);
+    for _ in 0..2 {
+        assert!(choose(&json!([variant(192, false)])).is_ok());
+        let error = choose(&preview).err().unwrap();
+        assert!(error.contains("фрагмент"));
+        assert!(!error.contains("sign="));
+    }
 }
 
 #[test]
@@ -40,6 +49,9 @@ fn refuses_encrypted_unknown_or_untrusted_variants() {
         ("direct", json!(true)),
         ("codec", json!("flac-mp4")),
         ("preview", Value::Null),
+        ("quality", json!("smart_preview")),
+        ("quality", json!("preview")),
+        ("downloadInfoUrl", json!(INFO.replace("/192?", "/preview?"))),
         ("bitrateInKbps", json!(0)),
         ("downloadInfoUrl", json!(INFO.replace("https:", "http:"))),
         (
@@ -68,6 +80,12 @@ fn manifest_cannot_replace_the_host_path_or_query() {
     assert!(raw.starts_with("https://mds.storage.yandex.net/get-mp3/"));
     assert!(raw.ends_with("/000662aaf6ebd4ee/rmusic/abc-DEF_1/abc"));
     assert!(crate::network::stream_url(&raw).is_ok());
+    let mut alternate = data.clone();
+    alternate["host"] = "storage.mds.yandex.net".into();
+    assert_eq!(
+        media_url(&alternate).unwrap(),
+        raw.replace("mds.storage.", "storage.mds.")
+    );
     for (key, value) in [
         ("host", "mds.storage.yandex.net@evil.org"),
         ("path", "/rmusic/../secret"),

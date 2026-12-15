@@ -149,7 +149,7 @@ impl Model {
 
     pub(super) fn set_provider(&mut self, id: &'static str, enabled: bool) -> Task<Message> {
         if !self.providers.registered_remote().any(|p| p.id() == id)
-            || self.providers.find(id).is_some() == enabled
+            || self.providers.configured(id).is_some() == enabled
         {
             return Task::none();
         }

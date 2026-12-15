@@ -12,6 +12,8 @@ mod tests;
 
 const INVALID: &str = "Яндекс Музыка вернула неверный адрес аудио";
 const UNAVAILABLE: &str = "Яндекс Музыка не предоставила доступный MP3 для этой записи";
+const PREVIEW_ONLY: &str =
+    "Яндекс Музыка предлагает только фрагмент. Проверьте подписку Плюс и доступ к треку";
 
 pub(super) async fn sources(api: &Api, id: &str) -> Result<Vec<AudioSource>, String> {
     let resolve = async {
@@ -31,62 +33,74 @@ pub(super) async fn sources(api: &Api, id: &str) -> Result<Vec<AudioSource>, Str
 struct Variant {
     url: Url,
     bitrate: u64,
-    preview: bool,
 }
 
 impl Variant {
     fn parse(item: &Value) -> Option<Self> {
-        if item["codec"] != "mp3" || item["direct"] != false {
+        if item["codec"] != "mp3" || item["direct"] != false || item["preview"] != false {
             return None;
         }
         let bitrate = item["bitrateInKbps"].as_u64()?;
         let mut url = parse_url(item["downloadInfoUrl"].as_str()?)?;
         if !(1..=512).contains(&bitrate)
             || url.domain() != Some("storage.mds.yandex.net")
-            || !url.path().starts_with("/file-download-info/")
+            || !valid_manifest_path(url.path())
             || url.fragment().is_some()
             || url.query_pairs().any(|(key, _)| key == "format")
         {
             return None;
         }
         url.query_pairs_mut().append_pair("format", "json");
-        Some(Self {
-            url,
-            bitrate,
-            preview: item["preview"].as_bool()?,
-        })
+        Some(Self { url, bitrate })
     }
 
     fn source(self, url: String) -> AudioSource {
-        let (playback, suffix) = if self.preview {
-            (PlaybackSource::Preview("yandex", url), " · фрагмент")
-        } else {
-            (PlaybackSource::Direct("yandex", url), "")
-        };
         AudioSource {
-            playback,
+            playback: PlaybackSource::Direct("yandex", url),
             format: "mp3".into(),
-            quality: format!("{} кбит/с{suffix}", self.bitrate),
+            quality: format!("{} кбит/с", self.bitrate),
             download: None,
         }
     }
 }
 
+fn valid_manifest_path(path: &str) -> bool {
+    let Some((kind, key)) = path.strip_prefix('/').and_then(|s| s.split_once('/')) else {
+        return false;
+    };
+    matches!(kind, "file-download-info" | "download-info")
+        && key
+            .split('/')
+            .all(|s| !matches!(s, "" | "preview" | "smart_preview"))
+}
+
 fn choose(info: &Value) -> Result<Variant, String> {
-    info.as_array()
+    let rows = info
+        .as_array()
         .filter(|list| list.len() <= 64)
-        .ok_or(UNAVAILABLE)?
-        .iter()
-        .filter_map(Variant::parse)
-        .max_by_key(|v| (!v.preview, v.bitrate))
-        .ok_or_else(|| UNAVAILABLE.to_owned())
+        .ok_or(UNAVAILABLE)?;
+    let mut error = UNAVAILABLE;
+    rows.iter()
+        .filter_map(|row| {
+            if row["preview"] == true
+                || matches!(row["quality"].as_str(), Some("preview" | "smart_preview"))
+            {
+                error = PREVIEW_ONLY;
+                None
+            } else {
+                Variant::parse(row)
+            }
+        })
+        .max_by_key(|v| v.bitrate)
+        .ok_or_else(|| error.to_owned())
 }
 
 fn media_url(data: &Value) -> Result<String, String> {
+    let host = data["host"].as_str().ok_or(INVALID)?;
     let path = data["path"].as_str().ok_or(INVALID)?;
     let timestamp = data["ts"].as_str().ok_or(INVALID)?;
     let salt = data["s"].as_str().ok_or(INVALID)?;
-    if data["host"] != "mds.storage.yandex.net"
+    if !matches!(host, "mds.storage.yandex.net" | "storage.mds.yandex.net")
         || !path.starts_with("/rmusic/")
         || path.len() > 4096
         || !path[1..].split('/').all(valid_segment)
@@ -103,9 +117,7 @@ fn media_url(data: &Value) -> Result<String, String> {
         .chain_update(salt)
         .finalize();
     let digest = crate::storage::hex(&checksum);
-    Ok(format!(
-        "https://mds.storage.yandex.net/get-mp3/{digest}/{timestamp}{path}"
-    ))
+    Ok(format!("https://{host}/get-mp3/{digest}/{timestamp}{path}"))
 }
 
 fn valid_segment(s: &str) -> bool {

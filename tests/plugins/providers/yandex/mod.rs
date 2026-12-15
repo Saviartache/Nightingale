@@ -1,14 +1,53 @@
 use crate::core::Track;
 use crate::database::Database;
-use crate::plugins::providers::builtins;
+use crate::plugins::providers::{ProviderRegistry, YandexMusicProvider, builtins};
 use crate::storage::Storage;
 
-#[test]
-fn service_links_and_artwork_are_scoped_to_yandex() {
+#[tokio::test]
+async fn signed_out_service_is_only_in_settings_and_cannot_stream() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();
     let db = Database::open(&storage).unwrap();
     let providers = builtins(db, crate::network::client().unwrap()).unwrap();
+    let registered = providers
+        .registered_remote()
+        .find(|p| p.id() == "yandex")
+        .unwrap();
+    assert!(!registered.account().unwrap().signed_in());
+    assert!(providers.remote().all(|p| p.id() != "yandex"));
+    assert!(providers.services().all(|p| p.id() != "yandex"));
+    let url = "https://music.yandex.ru/track/10994777";
+    let track = registered
+        .track_link(&reqwest::Url::parse(url).unwrap())
+        .unwrap()
+        .unwrap();
+    assert!(!providers.can_stream(&track));
+    assert!(providers.track_link(url).unwrap_err().contains("Войдите"));
+    let playlist = "https://music.yandex.ru/users/test/playlists/1";
+    let artist = "https://music.yandex.ru/artist/1";
+    assert!(providers.playlist_link(playlist).is_none());
+    assert!(providers.catalog_link(artist).is_none());
+    for raw in [playlist, artist] {
+        assert!(providers.track_link(raw).unwrap_err().contains("Войдите"));
+    }
+    for _ in 0..2 {
+        let error = providers.resolve(track.clone(), false).await.unwrap_err();
+        assert!(error.contains("Войдите"));
+    }
+    let mut local = track;
+    local.local_path = Some("music/local.mp3".into());
+    assert!(matches!(
+        providers.resolve(local, false).await.unwrap(),
+        crate::core::PlaybackSource::Local(_)
+    ));
+}
+
+#[test]
+fn service_links_and_artwork_are_scoped_to_yandex() {
+    let mut providers = ProviderRegistry::default();
+    providers
+        .register(YandexMusicProvider::signed_in_for_test())
+        .unwrap();
     let service = providers.services().find(|p| p.id() == "yandex").unwrap();
     let caps = service.capabilities();
     assert!(caps.playback && caps.search && caps.playlists && caps.metadata);
@@ -18,6 +57,7 @@ fn service_links_and_artwork_are_scoped_to_yandex() {
     assert_eq!(track.id, "yandex:10994777");
     assert_eq!(track.source_id, "10994777");
     assert_eq!(providers.badge(&track).name, "Яндекс Музыка");
+    assert!(providers.can_stream(&track));
     assert_eq!(
         providers
             .track_link("https://music.yandex.ru/track/10994777/")
@@ -54,6 +94,10 @@ fn service_links_and_artwork_are_scoped_to_yandex() {
     track.artwork = Some(format!("{cover}?token=private"));
     assert!(providers.bookmark(&track).artwork.is_none());
     providers.apply_disabled(&["yandex".into()].into());
+    assert!(providers.track_link(url).is_err());
+    assert!(!providers.can_stream(&track));
+    providers.apply_disabled(&Default::default());
+    assert!(providers.services().all(|p| p.id() != "yandex"));
     assert!(providers.track_link(url).is_err());
     assert!(!providers.can_stream(&track));
     assert_eq!(providers.badge(&track).name, "Яндекс Музыка");

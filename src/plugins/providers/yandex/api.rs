@@ -36,28 +36,30 @@ impl Api {
         self.session.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn request(
-        &self,
-        path: &str,
-        params: &[(&str, &str)],
-        header: Option<HeaderValue>,
-    ) -> RequestBuilder {
+    fn request(&self, path: &str, params: &[(&str, &str)], header: HeaderValue) -> RequestBuilder {
         let mut url = Url::parse(API).expect("static URL");
         url.set_path(path);
         if !params.is_empty() {
             url.query_pairs_mut().extend_pairs(params);
         }
-        let request = self.client.get(url);
-        match header {
-            Some(header) => request.header(AUTHORIZATION, header),
-            None => request,
-        }
+        self.client.get(url).header(AUTHORIZATION, header)
     }
 
     pub(super) async fn get(&self, path: &str, params: &[(&str, &str)]) -> Result<Value, String> {
-        let header = self.session().header.clone();
+        let (revision, header) = {
+            let session = self.session();
+            let header = session
+                .header
+                .clone()
+                .ok_or("Войдите в Яндекс Музыку в настройках провайдеров")?;
+            (session.revision, header)
+        };
         let request = self.request(path, params, header);
-        decode(&web::fetch(request, "Яндекс Музыка", MAX_BYTES).await?)
+        let raw = web::fetch(request, "Яндекс Музыка", MAX_BYTES).await?;
+        if self.session().revision != revision {
+            return Err("Сеанс Яндекс Музыки изменился".into());
+        }
+        decode(&raw)
     }
 
     fn connect(&self, revision: u64, header: HeaderValue, result: &Value) -> Result<(), String> {
@@ -66,6 +68,12 @@ impl Api {
             && !uid.as_str().is_some_and(super::links::valid_id)
         {
             return Err("Яндекс Музыка не подтвердила вход. Проверьте OAuth-токен".into());
+        }
+        if result["plus"]["hasPlus"] != true {
+            return Err(
+                "Яндекс Музыка не подтвердила подписку Плюс. Проверьте аккаунт и права токена"
+                    .into(),
+            );
         }
         let mut session = self.session();
         if session.revision != revision {
@@ -101,7 +109,7 @@ impl ProviderAccount for Api {
             if api.session().revision != revision {
                 return Err("Вход отменён".into());
             }
-            let request = api.request("/account/status", &[], Some(header.clone()));
+            let request = api.request("/account/status", &[], header.clone());
             let response = web::fetch(request, "Вход в Яндекс Музыку", 256 * 1024).await?;
             api.connect(revision, header, &decode(&response)?)
         })

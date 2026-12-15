@@ -46,7 +46,7 @@ impl Model {
                 _ => return Task::none(),
             },
         };
-        let Some(provider) = self.providers.find(id) else {
+        let Some(provider) = self.providers.configured(id) else {
             return Task::none();
         };
         let Some(account) = provider.account() else {
@@ -89,6 +89,8 @@ impl Model {
                 self.notify(Ok(format!("{name} · выход выполнен")));
             }
         }
+        self.providers
+            .configure_filters(&self.filters, self.config.block_ads);
         self.reset_provider_audio(id);
         self.refresh_suggestions()
     }

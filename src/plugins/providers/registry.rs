@@ -11,8 +11,16 @@ struct Registration {
 }
 
 impl Registration {
-    fn enabled(&self) -> Option<&dyn MusicProvider> {
+    fn configured(&self) -> Option<&dyn MusicProvider> {
         (!self.disabled.load(Ordering::Relaxed)).then_some(self.provider.as_ref())
+    }
+
+    fn enabled(&self) -> Option<&dyn MusicProvider> {
+        let provider = self.configured()?;
+        provider
+            .account()
+            .is_none_or(|a| a.signed_in())
+            .then_some(provider)
     }
 }
 
@@ -54,12 +62,23 @@ impl ProviderRegistry {
             .0
             .get(id)
             .ok_or_else(|| format!("Нет провайдера {id}"))?;
-        entry.enabled().ok_or_else(|| {
-            format!(
-                "Включите «{}» в настройках провайдеров",
-                entry.provider.name()
-            )
-        })
+        if let Some(provider) = entry.enabled() {
+            return Ok(provider);
+        }
+        let action = if entry.configured().is_some() {
+            "Войдите в"
+        } else {
+            "Включите"
+        };
+        Err(format!(
+            "{action} «{}» в настройках провайдеров",
+            entry.provider.name()
+        ))
+    }
+
+    #[cfg(feature = "desktop")]
+    pub(crate) fn configured(&self, id: &str) -> Option<&dyn MusicProvider> {
+        self.0.get(id)?.configured()
     }
 
     pub fn find(&self, id: &str) -> Option<&dyn MusicProvider> {
@@ -108,8 +127,9 @@ impl ProviderRegistry {
         if filters.is_empty() {
             return;
         }
-        for provider in self.iter() {
-            filters.set_enabled(provider.id(), enabled && provider.capabilities().filtering);
+        for entry in self.0.values() {
+            let active = enabled && entry.enabled().is_some_and(|p| p.capabilities().filtering);
+            filters.set_enabled(entry.provider.id(), active);
         }
     }
 
@@ -150,12 +170,22 @@ impl ProviderRegistry {
 
     pub fn track_link(&self, raw: &str) -> Result<Track, String> {
         let url = parse_url(raw).ok_or("Нужна публичная HTTPS-ссылка без учётных данных")?;
-        let services = self.iter().filter(|p| !p.capabilities().file_links);
+        let services = self
+            .0
+            .values()
+            .filter_map(|entry| entry.configured())
+            .filter(|p| !p.capabilities().file_links);
         let files = self.iter().filter(|p| p.capabilities().file_links);
         for provider in services.chain(files) {
+            if provider.account().is_some_and(|a| !a.signed_in())
+                && (provider.playlist_link(&url).is_some() || provider.catalog_link(&url).is_some())
+            {
+                self.get(provider.id())?;
+            }
             let Some(track) = provider.track_link(&url)? else {
                 continue;
             };
+            self.get(provider.id())?;
             if track.provider != provider.id() || track.id.is_empty() || track.source_id.is_empty()
             {
                 return Err("Провайдер вернул неверный идентификатор трека".into());

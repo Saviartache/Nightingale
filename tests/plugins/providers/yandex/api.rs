@@ -28,15 +28,13 @@ fn oauth_header_stays_on_the_music_api_and_out_of_debug_output() {
     assert!(value.is_sensitive());
     let api = Api::new(Client::new());
     let req = api
-        .request("//example.org/test", &[("text", "a & b")], Some(value))
+        .request("//example.org/test", &[("text", "a & b")], value)
         .build()
         .unwrap();
     assert_eq!(req.url().domain(), Some("api.music.yandex.net"));
     assert_eq!(req.headers()[AUTHORIZATION], "OAuth fake-for-test_123");
     assert_eq!(req.url().query(), Some("text=a+%26+b"));
     assert!(!format!("{req:?}").contains("fake-for-test"));
-    let guest = api.request("/search", &[], None).build().unwrap();
-    assert!(!guest.headers().contains_key(AUTHORIZATION));
     for bad in [
         "",
         "http://example.org",
@@ -48,14 +46,24 @@ fn oauth_header_stays_on_the_music_api_and_out_of_debug_output() {
     }
 }
 
+#[tokio::test]
+async fn signed_out_requests_never_fall_back_to_guest_access() {
+    let api = Api::new(Client::new());
+    for path in ["/search", "/tracks/10994777/download-info"] {
+        assert!(api.get(path, &[]).await.unwrap_err().contains("Войдите"));
+    }
+}
+
 #[test]
 fn no_guest_or_stale_response_can_install_a_token() {
     let api = Api::new(Client::new());
     let header = authorization("fake-for-test").unwrap();
-    let user = json!({"account":{"uid":"42"}});
+    let user = json!({"account":{"uid":"42"}, "plus":{"hasPlus":true}});
     for value in [
         json!({"account":{"regionCode":"ru"}}),
-        json!({"account":{"uid":0}}),
+        json!({"account":{"uid":0}, "plus":{"hasPlus":true}}),
+        json!({"account":{"uid":42}, "plus":{"hasPlus":false}}),
+        json!({"account":{"uid":42}, "permissions":{"values":["landing-play"]}}),
     ] {
         assert!(api.connect(0, header.clone(), &value).is_err());
         assert!(!api.signed_in());
@@ -66,6 +74,18 @@ fn no_guest_or_stale_response_can_install_a_token() {
     assert!(!api.signed_in());
     assert!(api.connect(0, header, &user).is_err());
     assert!(!api.signed_in());
+}
+
+impl super::super::YandexMusicProvider {
+    pub(in super::super) fn signed_in_for_test() -> Self {
+        let provider = Self::new(Client::new());
+        let account = json!({"account":{"uid":42}, "plus":{"hasPlus":true}});
+        provider
+            .api
+            .connect(0, authorization("test").unwrap(), &account)
+            .unwrap();
+        provider
+    }
 }
 
 #[test]

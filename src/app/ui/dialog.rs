@@ -144,7 +144,10 @@ fn base_url<'a>(model: &'a Model, id: &str, value: &'a str) -> Modal<'a, Msg> {
 
 fn account<'a>(model: &'a Model, id: &str, token: &'a str) -> Modal<'a, Msg> {
     use crate::app::account::Action;
-    let name = model.providers.find(id).map_or("Сервис", |p| p.name());
+    let name = model
+        .providers
+        .configured(id)
+        .map_or("Сервис", |p| p.name());
     let submit = Msg::Account(Action::SignIn);
     let field = TextInput::new("OAuth-токен", token)
         .id("provider-token")

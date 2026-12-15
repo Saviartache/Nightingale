@@ -63,7 +63,11 @@ fn section(title: &str) -> iced::widget::Text<'_> {
 fn providers(model: &Model) -> View<'_> {
     const MAX_TILE_WIDTH: f32 = 410.0;
 
-    let active = model.providers.remote().count();
+    let active = model
+        .providers
+        .registered_remote()
+        .filter(|p| model.providers.configured(p.id()).is_some())
+        .count();
     let total = model.providers.registered_remote().count();
     let header = row![
         section("Провайдеры"),
@@ -72,7 +76,7 @@ fn providers(model: &Model) -> View<'_> {
     .align_y(Center);
     let services = model.providers.registered_remote().map(|service| {
         let id = service.id();
-        let state = model.providers.find(id).is_some();
+        let state = model.providers.configured(id).is_some();
         let hint = service.description();
         let title = row![
             section(service.name()),

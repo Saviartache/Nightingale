@@ -46,7 +46,7 @@ async fn login_input_is_scoped_to_the_dialog_and_discarded_on_submit_or_escape()
 async fn disabling_the_provider_invalidates_pending_sign_in_across_registry_clones() {
     let (_temp, mut model, _startup) = isolated();
     let worker = model.providers.clone();
-    let account = worker.get("yandex").unwrap().account().unwrap();
+    let account = worker.configured("yandex").unwrap().account().unwrap();
     let login = account.sign_in("fake-for-test".into());
     let _ = model.set_provider("yandex", false);
     let _ = model.set_provider("yandex", true);
@@ -87,10 +87,9 @@ async fn stale_login_errors_cannot_overwrite_the_next_attempt() {
 #[tokio::test]
 async fn sign_out_stops_the_stream_but_preserves_the_queue_and_local_playback() {
     let (_temp, mut model, _startup) = isolated();
-    let track = model
-        .providers
-        .track_link("https://music.yandex.ru/track/10994777")
-        .unwrap();
+    let provider = model.providers.configured("yandex").unwrap();
+    let url = reqwest::Url::parse("https://music.yandex.ru/track/10994777").unwrap();
+    let track = provider.track_link(&url).unwrap().unwrap();
     model.player.queue.tracks.push(track.clone());
     model.player.position = 10_000;
     model.player.active = true;
