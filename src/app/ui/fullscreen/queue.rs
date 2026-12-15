@@ -55,7 +55,7 @@ fn entry(model: &Model, rank: usize, slot: usize, index_width: f32) -> View<'_> 
         (
             LabelTone::Accent,
             Player::Key(MediaKey::Toggle),
-            icon(player::play_icon(model)).size(24).line_height(1.0),
+            icons::mark(player::play_icon(model), icons::COMPACT),
         )
     } else {
         (

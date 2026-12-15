@@ -1,8 +1,13 @@
+use super::{Button, ButtonVariant, Msg, font, glyph};
+use iced::{Fill, Pixels, padding, widget::text};
+use uikit::control::CONTROL_HEIGHT;
+
 // Glyphs from the UI kit's ZedMono Nerd Font Mono.
 pub(super) const HOME: char = '\u{f02dc}';
 pub(super) const MUSIC_BOX_MULTIPLE: char = '\u{f0333}';
 pub(super) const STAR: char = '\u{f04ce}';
 pub(super) const HISTORY: char = '\u{f02da}';
+pub(super) const QUEUE: char = glyph::LIST_UL;
 pub(super) const PLAYLIST_PLAY: char = '\u{f0411}';
 pub(super) const PLAYLIST_PLUS: char = '\u{f0412}';
 pub(super) const PLAYLIST_MINUS: char = '\u{f0410}';
@@ -30,3 +35,42 @@ pub(super) const VOLUME_HIGH: char = '\u{f057e}';
 pub(super) const VOLUME_OFF: char = '\u{f0581}';
 pub(super) const ARROW_COLLAPSE: char = '\u{f0615}';
 pub(super) const ARROW_EXPAND: char = '\u{f0616}';
+
+pub(super) const COMPACT: f32 = 24.0;
+const FILE_MUSIC: char = '\u{f0223}';
+
+pub(super) fn mark(symbol: char, size: f32) -> text::Text<'static> {
+    // Most ZedMono icons span half an em. Fit taller outlines to the same visible edge.
+    let scale = match symbol {
+        glyph::FILE | glyph::BOLT => 0.75,
+        PLAY | FILE_MUSIC => 0.8,
+        PAUSE | glyph::TRASH | glyph::COPY | glyph::PAPERCLIP => 0.86,
+        REPEAT | REPEAT_ONCE => 0.9,
+        _ => 1.0,
+    };
+    font::icon(symbol)
+        .size(size * scale)
+        .line_height(Pixels(size))
+        .wrapping(text::Wrapping::None)
+        .center()
+}
+
+pub(super) fn button(symbol: char) -> Button<'static, Msg> {
+    square(symbol, CONTROL_HEIGHT, font::ICON_SIZE)
+}
+
+pub(super) fn square(symbol: char, side: f32, size: f32) -> Button<'static, Msg> {
+    // The triangle and the short bottom row of the playlist pull the ink left and up.
+    let inset = size * 0.05;
+    let padding = match symbol {
+        PLAY => padding::left(inset),
+        PLAYLIST_PLAY => padding::top(inset).left(inset),
+        glyph::CHEVRON_DOWN => padding::bottom(inset),
+        _ => iced::Padding::ZERO,
+    };
+    Button::new(mark(symbol, size).width(Fill))
+        .width(side.into())
+        .height(side)
+        .padding(padding)
+        .variant(ButtonVariant::Secondary)
+}

@@ -9,7 +9,7 @@ use uikit::widgets::Toggle;
 pub(super) fn view(model: &Model) -> View<'_> {
     let header = row![
         heading("Настройки").width(Fill),
-        Button::icon(icons::THEME_LIGHT_DARK)
+        icons::button(icons::THEME_LIGHT_DARK)
             .variant(ButtonVariant::Neutral)
             .on_press(Msg::NextTheme),
     ]
@@ -97,7 +97,7 @@ fn providers(model: &Model) -> View<'_> {
 fn menu(model: &Model) -> View<'_> {
     let header = row![
         section("Боковое меню"),
-        Button::icon(glyph::EYE)
+        icons::button(glyph::EYE)
             .variant(ButtonVariant::Neutral)
             .on_press_maybe((!model.config.hidden_sidebar.is_empty()).then_some(Msg::ResetSidebar)),
     ]
@@ -121,7 +121,7 @@ fn storage(model: &Model) -> View<'_> {
     column![
         row![
             section("Хранилище"),
-            Button::icon(glyph::COPY)
+            icons::button(glyph::COPY)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Preference(Action::CopyPath)),
         ]
@@ -132,9 +132,9 @@ fn storage(model: &Model) -> View<'_> {
             .size(size::LEAD),
         row![
             muted("Резервная копия").width(Fill),
-            Button::icon(icons::DATABASE_EXPORT).on_press(Msg::Library(Library::Backup)),
-            Button::icon(icons::DATABASE_IMPORT).on_press(Msg::Dialog(Some(Dialog::Restore))),
-            Button::icon(icons::BROOM)
+            icons::button(icons::DATABASE_EXPORT).on_press(Msg::Library(Library::Backup)),
+            icons::button(icons::DATABASE_IMPORT).on_press(Msg::Dialog(Some(Dialog::Restore))),
+            icons::button(icons::BROOM)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Library(Library::ClearCache)),
         ]

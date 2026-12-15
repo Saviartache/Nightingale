@@ -6,14 +6,10 @@ pub(in crate::app::ui) fn control(
     message: impl Into<Option<Msg>>,
     active: bool,
 ) -> View<'static> {
-    let (side, size, play) = match symbol {
-        icons::PLAY | icons::PAUSE => (52, 44, true),
-        icons::SKIP_PREVIOUS | icons::SKIP_NEXT => (44, 38, false),
-        _ => (40, 30, false),
-    };
-    let glyph = icon(symbol).size(size).line_height(1.0);
-    button(container(glyph).center(side))
-        .padding(0)
+    let play = matches!(symbol, icons::PLAY | icons::PAUSE);
+    icons::square(symbol, 44.0, 36.0)
+        .on_press_maybe(message.into())
+        .build()
         .style(move |theme, status| {
             if play {
                 play_style(status)
@@ -21,7 +17,6 @@ pub(in crate::app::ui) fn control(
                 uikit::button::tab(active)(theme, status)
             }
         })
-        .on_press_maybe(message.into())
         .into()
 }
 

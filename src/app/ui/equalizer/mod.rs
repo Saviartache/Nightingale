@@ -83,12 +83,9 @@ fn toolbar(eq: Equalizer) -> View<'static> {
 }
 
 fn button(symbol: char, action: Action) -> View<'static> {
-    let glyph = icon(symbol)
-        .size(font::ICON_SIZE)
-        .line_height(iced::Pixels(CONTROL));
-    iced::widget::button(container(glyph).center(CONTROL))
-        .padding(0)
+    icons::square(symbol, CONTROL, icons::COMPACT)
         .on_press(Msg::Equalizer(action))
+        .build()
         .style(uikit::button::tab(false))
         .into()
 }

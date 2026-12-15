@@ -199,11 +199,11 @@ fn footer<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         Space::new().width(Fill).height(labels_height()).into()
     };
     let toggle = control(
-        icons::PLAYLIST_PLAY,
+        icons::QUEUE,
         Msg::Screen(Action::ToggleQueue),
         model.fullscreen.queue_open,
     );
-    let right = row![player::volume(model), toggle]
+    let right = row![player::volume(model, true), toggle]
         .align_y(Center)
         .spacing(gap::MD);
     let controls = row![
@@ -212,7 +212,7 @@ fn footer<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         container(right).align_right(Fill),
     ]
     .align_y(Center)
-    .spacing(gap::XL);
+    .spacing(gap::SM);
     column![controls, player::timeline(model)]
         .spacing(gap::LG)
         .width(Fill)

@@ -44,7 +44,7 @@ pub(super) fn startup(error: Option<&str>) -> View<'_> {
         Some(reason) => column![
             heading("Не удалось открыть медиатеку"),
             text(reason),
-            Button::icon(glyph::REFRESH)
+            icons::button(glyph::REFRESH)
                 .variant(ButtonVariant::Primary)
                 .on_press(Msg::Retry),
         ],
@@ -85,7 +85,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         if model.importing == 0 {
             file_picker()
         } else {
-            Button::icon(glyph::SPINNER).variant(ButtonVariant::Primary)
+            icons::button(glyph::SPINNER).variant(ButtonVariant::Primary)
         },
         (!model.config.sidebar_visible("settings"))
             .then(|| tool(icons::COG, Msg::Navigate(Page::Settings))),
@@ -112,14 +112,14 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
 fn link_button(model: &Model, variant: ButtonVariant) -> Option<Button<'static, Msg>> {
     model.providers.remote().next()?;
     Some(
-        Button::icon(glyph::LINK)
+        icons::button(glyph::LINK)
             .variant(variant)
             .on_press(Msg::Dialog(Some(Dialog::Link))),
     )
 }
 
 fn file_picker() -> Button<'static, Msg> {
-    Button::icon(glyph::FOLDER_OPEN)
+    icons::button(glyph::FOLDER_OPEN)
         .variant(ButtonVariant::Primary)
         .on_press(Msg::Library(Library::Pick))
 }
@@ -144,9 +144,12 @@ fn notice(failed: bool, message: &str) -> View<'_> {
     let detail = scrollable(detail.width(Fill))
         .direction(scrollbar::vertical())
         .style(scrollbar::style());
-    let marker = row![icon(symbol).size(22), text(title).size(size::TITLE)]
-        .align_y(Center)
-        .spacing(gap::SM);
+    let marker = row![
+        icons::mark(symbol, icons::COMPACT),
+        text(title).size(size::TITLE)
+    ]
+    .align_y(Center)
+    .spacing(gap::SM);
     let marker = container(marker).style(move |theme| container::Style {
         text_color: Some(accent(theme)),
         ..Default::default()
@@ -191,7 +194,7 @@ fn muted(label: &str) -> iced::widget::Text<'_> {
 }
 
 fn tool<'a>(symbol: char, message: impl Into<Option<Msg>>) -> View<'a> {
-    Button::icon(symbol)
+    icons::button(symbol)
         .on_press_maybe(message.into())
         .build()
         .style(uikit::button::tab(false))

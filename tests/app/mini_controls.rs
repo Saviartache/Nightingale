@@ -130,9 +130,9 @@ async fn gain_edits_and_panel_toggles_keep_the_other_panel_independent() {
         assert!(gain > 0);
         let list = area.height - MINI_HEAD - MINI_EQ;
         for (symbol, queue, bands) in [
-            (glyph::BARS, false, true),
+            (icons::QUEUE, false, true),
             (glyph::SLIDERS, false, false),
-            (glyph::BARS, true, false),
+            (icons::QUEUE, true, false),
             (glyph::SLIDERS, true, true),
         ] {
             let name = symbol.to_string();

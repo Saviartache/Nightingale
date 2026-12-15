@@ -15,7 +15,7 @@ pub(super) fn view<'a>(model: &'a Model, track: &'a Track, area: iced::Size) -> 
     let header = row![
         tool(glyph::CHEVRON_DOWN, Msg::Fullscreen),
         labels,
-        split.then(|| player::volume(model)),
+        split.then(|| player::volume(model, false)),
     ]
     .spacing(gap::SM)
     .align_y(Center);

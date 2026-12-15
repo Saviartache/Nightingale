@@ -21,7 +21,7 @@ pub(super) fn list(model: &Model) -> View<'_> {
         if let Some(page) = catalog.remote_page {
             list = list.push(remote_footer(catalog.generation, page));
         } else if catalog.more {
-            let more = Button::icon(glyph::CHEVRON_DOWN)
+            let more = icons::button(glyph::CHEVRON_DOWN)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::More);
             list = list.push(container(more).center_x(Fill));
@@ -38,7 +38,7 @@ fn remote_footer(ticket: u64, page: RemotePage) -> View<'static> {
             .on_show(move |_| Msg::MoreRemote(ticket, page))
             .into(),
         RemotePage::Retry(_) => {
-            let retry = Button::icon(glyph::REFRESH).on_press(Msg::MoreRemote(ticket, page));
+            let retry = icons::button(glyph::REFRESH).on_press(Msg::MoreRemote(ticket, page));
             container(retry).center_x(Fill).into()
         }
     }
@@ -69,7 +69,7 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         time(track.duration_ms)
     };
     let line = row![
-        Button::icon(symbol)
+        icons::button(symbol)
             .variant(selected(current))
             .on_press(Msg::Player(play)),
         cover(model, Some(track), COVER),
@@ -79,15 +79,15 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
             .size(size::LEAD)
             .width(DURATION_WIDTH)
             .align_x(Center),
-        Button::icon(icons::STAR)
+        icons::button(icons::STAR)
             .variant(selected(track.favorite))
             .on_press(Msg::Library(Library::Favorite(index))),
         model.can_download(track).then(|| {
-            Button::icon(glyph::DOWNLOAD)
+            icons::button(glyph::DOWNLOAD)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Transfer(Transfer::Queue(Some(index))))
         }),
-        Button::icon(icons::PLAYLIST_PLUS).on_press(Msg::Library(Library::ChoosePlaylist(index))),
+        icons::button(icons::PLAYLIST_PLUS).on_press(Msg::Library(Library::ChoosePlaylist(index))),
         queue_tools(queue, index),
     ];
     container(line.align_y(Center).spacing(gap::SM))

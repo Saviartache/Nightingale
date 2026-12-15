@@ -2,8 +2,7 @@ use super::super::fullscreen;
 use super::*;
 use crate::app::fullscreen::Action;
 use crate::platform::MediaKey;
-use iced::advanced::Renderer as _;
-use iced::{Color, Theme};
+use iced::Theme;
 
 const COMPACT: Size = Size::new(540.0, 154.0);
 
@@ -90,23 +89,8 @@ async fn compact_cover_and_controls_have_matching_outer_margins() {
 }
 
 fn render_compact(renderer: &mut Renderer, model: &Model, scale: u32) -> image::RgbaImage {
-    let mut view = fullscreen::view(model, uikit::tokens::radius::SURFACE);
-    let mut tree = Tree::new(view.as_widget());
-    let widget = view.as_widget_mut();
-    let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, COMPACT));
-    renderer.reset(node.bounds());
-    widget.draw(
-        &tree,
-        renderer,
-        &Theme::Dracula,
-        &Default::default(),
-        Layout::new(&node),
-        Cursor::Unavailable,
-        &node.bounds(),
-    );
-    let size = Size::new(COMPACT.width as u32 * scale, COMPACT.height as u32 * scale);
-    let rgba = Headless::screenshot(renderer, size, scale as f32, Color::TRANSPARENT);
-    image::RgbaImage::from_raw(size.width, size.height, rgba).unwrap()
+    let view = fullscreen::view(model, uikit::tokens::radius::SURFACE);
+    render::snapshot(renderer, view, COMPACT, &Theme::Dracula, scale)
 }
 
 #[tokio::test]
@@ -174,14 +158,19 @@ async fn queue_toggles_after_the_volume_slider_in_the_transport_row() {
     let renderer = renderer().await;
     let (_temp, mut model) = expanded();
     let window = chrome::Window::default();
-    for area in [Size::new(900.0, 570.0), AREA, Size::new(1920.0, 1080.0)] {
+    for area in [
+        Size::new(720.0, 570.0),
+        Size::new(900.0, 570.0),
+        AREA,
+        Size::new(1920.0, 1080.0),
+    ] {
         let press = |model: &Model, target: Target<'_>| {
             interact(&renderer, view(model, &window), target, Button::Left, area)
         };
         let icon = |symbol: char| press(&model, Target(&symbol.to_string(), None)).0;
         let play = icon(icons::PLAY);
         let speaker = icon(icons::VOLUME_HIGH);
-        let queue = icon(icons::PLAYLIST_PLAY);
+        let queue = icon(icons::QUEUE);
         assert!(play.x < speaker.x && speaker.x < queue.x);
         assert!((play.y - queue.y).abs() < 1.0 && (speaker.y - queue.y).abs() < 1.0);
         let slider = Point::new((speaker.x + queue.x) / 2.0, speaker.y);

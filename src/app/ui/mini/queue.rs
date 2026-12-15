@@ -81,17 +81,12 @@ fn toolbar(model: &Model) -> View<'_> {
 }
 
 fn empty(busy: bool) -> View<'static> {
-    let content = if busy {
-        column![
-            icon(glyph::SPINNER).size(40).line_height(1.0),
-            text("Импортируем музыку…").size(size::LEAD)
-        ]
+    let (symbol, caption) = if busy {
+        (glyph::SPINNER, "Импортируем музыку…")
     } else {
-        column![
-            icon(glyph::DOWNLOAD).size(44).line_height(1.0),
-            text("Перетащите файлы сюда").size(size::LEAD)
-        ]
+        (glyph::DOWNLOAD, "Перетащите файлы сюда")
     };
+    let content = column![icons::mark(symbol, 44.0), text(caption).size(size::LEAD)];
     let zone = DropZone::new(content.align_x(Center).spacing(gap::SM))
         .fill(true)
         .padding(0)
@@ -130,7 +125,7 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
     let current = slot == queue.index;
     let (marker, play) = if current {
         (
-            icon(player::play_icon(model)).size(22).line_height(1.0),
+            icons::mark(player::play_icon(model), icons::COMPACT),
             Player::Key(MediaKey::Toggle),
         )
     } else {
@@ -185,7 +180,7 @@ fn footer(model: &Model) -> View<'_> {
         tool(glyph::PENCIL, Msg::MiniAction(Action::Details)),
         button(glyph::FOLDER, Msg::MiniAction(Action::Library), false),
         tool(glyph::TRASH, Msg::Player(Player::Clear)),
-        tool(glyph::LIST_UL, Msg::MiniAction(Action::Current)),
+        tool(icons::PLAYLIST_PLAY, Msg::MiniAction(Action::Current)),
         Space::new().width(Fill),
         text(count)
             .size(size::MICRO)

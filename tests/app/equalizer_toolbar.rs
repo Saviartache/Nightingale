@@ -1,16 +1,10 @@
 use super::{CONTROL, Equalizer, WIDTH, gap, toolbar};
-use iced::advanced::{
-    Layout, Renderer as _, graphics, layout::Limits, renderer::Headless, widget::Tree,
-};
+use iced::advanced::{Layout, Renderer as _, layout::Limits, renderer::Headless, widget::Tree};
 use iced::{Color, Size, Theme, mouse::Cursor};
 
 #[tokio::test]
 async fn toolbar_controls_share_a_vertical_center_at_normal_and_narrow_widths() {
     let mut renderer = super::super::buttons::renderer().await;
-    graphics::text::font_system()
-        .write()
-        .unwrap()
-        .load_font(uikit::font::NERD_FONT_BYTES.into());
 
     // The full-window overlay and mini player have independent toolbars.
     for width in [WIDTH, 410.0] {

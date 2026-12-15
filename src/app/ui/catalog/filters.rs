@@ -35,7 +35,7 @@ impl std::fmt::Display for Sort {
 pub(super) fn bar(model: &Model) -> View<'_> {
     let rule = &model.catalog.filters.rule;
     let artist = row![
-        icon(icons::ACCOUNT_MUSIC).size(font::ICON_SIZE),
+        icons::mark(icons::ACCOUNT_MUSIC, font::ICON_SIZE),
         label(
             rule.artist.as_deref().unwrap_or("Все исполнители"),
             size::LEAD,
@@ -70,8 +70,8 @@ pub(super) fn bar(model: &Model) -> View<'_> {
             .variant(selected(rule.artist.is_some()))
             .on_press(Msg::Filter(Filter::OpenArtists)),
         container(sort).width(134),
-        Button::icon(arrow).on_press(Msg::Filter(Filter::Reverse)),
-        Button::icon(icons::STAR)
+        icons::button(arrow).on_press(Msg::Filter(Filter::Reverse)),
+        icons::button(icons::STAR)
             .variant(selected(rule.favorites))
             .on_press(Msg::Filter(Filter::Favorites)),
         tool(

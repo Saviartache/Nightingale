@@ -1,4 +1,4 @@
-use super::{Center, View, container, font, gap, icon, radius, row, size, text};
+use super::{Center, View, container, font, gap, icons, radius, row, size, text};
 use crate::plugins::providers::ProviderBadge;
 use iced::{Color, Pixels, Theme};
 use uikit::color::{contrast_ratio, mix, with_alpha};
@@ -19,12 +19,9 @@ pub(super) fn full(badge: ProviderBadge<'_>) -> View<'_> {
 }
 
 fn view<'a>(badge: ProviderBadge<'a>, label: &'a str) -> View<'a> {
-    let mark = badge.icon.map(|glyph| {
-        icon(glyph)
-            .size(22)
-            .line_height(Pixels(HEIGHT))
-            .wrapping(text::Wrapping::None)
-    });
+    let mark = badge
+        .icon
+        .map(|symbol| icons::mark(symbol, icons::COMPACT).line_height(Pixels(HEIGHT)));
     let caption = text(label)
         .font(font::MONO)
         .size(size::BODY)

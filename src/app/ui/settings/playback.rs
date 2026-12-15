@@ -20,7 +20,7 @@ fn autostart(state: &State) -> View<'_> {
             muted(error)
                 .width(Fill)
                 .wrapping(text::Wrapping::WordOrGlyph),
-            Button::icon(glyph::REFRESH)
+            icons::button(glyph::REFRESH)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Preference(Action::Retry)),
         ]

@@ -6,17 +6,22 @@ use crate::core::Track;
 use crate::downloads::Download;
 use crate::storage::Storage;
 use iced::advanced::widget::{Id, Operation, Tree};
-use iced::advanced::{Layout, Shell, clipboard, layout::Limits, renderer::Headless};
+use iced::advanced::{Layout, Shell, clipboard, layout::Limits};
 use iced::mouse::{Button, Cursor, Event as Mouse};
-use iced::{Event, Pixels, Point, Rectangle, Renderer, Size};
+use iced::{Event, Point, Rectangle, Renderer, Size};
+pub(super) use render::renderer;
 use std::sync::Arc;
 
 #[path = "fullscreen_controls.rs"]
 mod fullscreen_controls;
+#[path = "icon_geometry.rs"]
+mod icon_geometry;
 #[path = "list_spacing.rs"]
 mod list_spacing;
 #[path = "mini_controls.rs"]
 mod mini_controls;
+#[path = "render.rs"]
+mod render;
 
 pub(super) const AREA: Size = Size::new(1137.0, 762.0);
 
@@ -32,12 +37,6 @@ impl Operation for Target<'_> {
             self.1 = Some(bounds.center());
         }
     }
-}
-
-pub(super) async fn renderer() -> Renderer {
-    <Renderer as Headless>::new(uikit::font::NERD_FONT, Pixels(16.0), None)
-        .await
-        .expect("headless renderer for desktop tests")
 }
 
 pub(super) fn model() -> (tempfile::TempDir, Model) {
@@ -300,7 +299,7 @@ async fn settings_keep_button_icons_without_decorative_glyphs() {
         .providers
         .registered_remote()
         .map(|service| service.icon().unwrap_or(glyph::LINK));
-    for symbol in [glyph::BOLT, icons::PLAYLIST_PLAY, icons::HOME]
+    for symbol in [glyph::BOLT, icons::QUEUE, icons::PLAYLIST_PLAY, icons::HOME]
         .into_iter()
         .chain(providers)
     {

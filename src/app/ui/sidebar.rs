@@ -16,7 +16,7 @@ const COLLECTION: &[Entry] = &[
 ];
 const PLAYBACK: &[Entry] = &[
     ("history", icons::HISTORY, "История", Page::History),
-    ("queue", icons::PLAYLIST_PLAY, "Очередь", Page::Queue),
+    ("queue", icons::QUEUE, "Очередь", Page::Queue),
 ];
 const FILES: &[Entry] = &[
     (
@@ -148,11 +148,7 @@ fn item(symbol: char, name: &str, action: Msg, active: bool, count: usize) -> Vi
         LabelTone::Normal
     };
     let entry = row![
-        icon(symbol)
-            .size(font::ICON_SIZE)
-            .line_height(1.0)
-            .width(gap::XL)
-            .align_x(Center),
+        icons::mark(symbol, font::ICON_SIZE).width(gap::XL),
         label(name, size::TITLE, tone),
         (count > 0).then(|| Badge::accent(count.to_string())),
     ]

@@ -43,7 +43,7 @@ pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
         }
         match active {
             None => tool(symbol, message),
-            Some(active) => Button::icon(symbol)
+            Some(active) => icons::button(symbol)
                 .variant(selected(active))
                 .on_press_maybe(message)
                 .into(),
@@ -134,20 +134,26 @@ pub(super) fn timeline(model: &Model) -> View<'_> {
         .into()
 }
 
-fn speaker(muted: bool) -> View<'static> {
+fn speaker(muted: bool, large: bool) -> View<'static> {
     let symbol = if muted {
         icons::VOLUME_OFF
     } else {
         icons::VOLUME_HIGH
     };
-    mouse_area(tool(symbol, Msg::Player(Player::Mute)))
+    let mute = Msg::Player(Player::Mute);
+    let button = if large {
+        fullscreen::control(symbol, mute, false)
+    } else {
+        tool(symbol, mute)
+    };
+    mouse_area(button)
         .on_right_press(Msg::Equalizer(Action::Toggle))
         .into()
 }
 
-pub(super) fn volume(model: &Model) -> View<'_> {
+pub(super) fn volume(model: &Model, large: bool) -> View<'_> {
     row![
-        speaker(model.config.volume == 0.0),
+        speaker(model.config.volume == 0.0, large),
         Slider::new(0.0..=1.0, model.config.volume, |v| key(MediaKey::Volume(v)))
             .step(0.01)
             .w(86.0),
@@ -170,8 +176,8 @@ pub(super) fn bar(model: &Model) -> View<'_> {
             .push(tool(glyph::FILE, Msg::Player(Player::Switch(false))));
     }
     let actions = actions
-        .push(volume(model))
-        .push(tool(icons::PLAYLIST_PLAY, Msg::Navigate(Page::Queue)))
+        .push(volume(model, false))
+        .push(tool(icons::QUEUE, Msg::Navigate(Page::Queue)))
         .push(tool(icons::ARROW_COLLAPSE, Msg::Mini));
     Card::new(
         column![
@@ -195,7 +201,7 @@ pub(super) fn compact_controls(model: &Model) -> View<'_> {
     row![
         controls(model, false),
         Space::new().width(Fill),
-        volume(model)
+        volume(model, false)
     ]
     .align_y(Center)
     .into()

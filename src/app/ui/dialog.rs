@@ -122,7 +122,7 @@ fn link(model: &Model) -> Modal<'_, Msg> {
             .on_submit(add.clone())
             .width(Fill),
         (!playlist)
-            .then(|| Button::icon(glyph::DOWNLOAD).on_press(Msg::Library(Library::Link(true)))),
+            .then(|| icons::button(glyph::DOWNLOAD).on_press(Msg::Library(Library::Link(true)))),
     ]
     .spacing(gap::SM);
     let title = if playlist {
@@ -187,17 +187,17 @@ fn track_actions(model: &Model, track: &Track) -> View<'static> {
     let mut actions = Row::new().spacing(gap::SM);
     if !track.artist.is_empty() {
         actions = actions.push(
-            Button::icon(icons::ACCOUNT_MUSIC)
+            icons::button(icons::ACCOUNT_MUSIC)
                 .on_press(Msg::Navigate(Page::Artist(track.artist.clone()))),
         );
     }
     if !track.album.is_empty() {
         actions = actions.push(
-            Button::icon(icons::ALBUM).on_press(Msg::Navigate(Page::Album(track.album.clone()))),
+            icons::button(icons::ALBUM).on_press(Msg::Navigate(Page::Album(track.album.clone()))),
         );
     }
     actions = actions.push(Space::new().width(Fill)).push(
-        Button::icon(icons::PLAYLIST_PLUS)
+        icons::button(icons::PLAYLIST_PLUS)
             .on_press(Msg::Dialog(Some(Dialog::Add(Box::new(track.clone()))))),
     );
     if model
@@ -206,22 +206,22 @@ fn track_actions(model: &Model, track: &Track) -> View<'static> {
         .is_some_and(|p| p.capabilities().external_link)
     {
         actions = actions
-            .push(Button::icon(glyph::EXTERNAL_LINK).on_press(Msg::Library(Library::Original)));
+            .push(icons::button(glyph::EXTERNAL_LINK).on_press(Msg::Library(Library::Original)));
     }
     if track.provider != crate::plugins::providers::LOCAL_LIBRARY && track.local_path.is_none() {
         actions =
-            actions.push(Button::icon(glyph::PAPERCLIP).on_press(Msg::Library(Library::Attach)));
+            actions.push(icons::button(glyph::PAPERCLIP).on_press(Msg::Library(Library::Attach)));
     }
     if let Page::Playlist(id, _) = model.catalog.page {
         actions = actions.push(
-            Button::icon(icons::PLAYLIST_MINUS)
+            icons::button(icons::PLAYLIST_MINUS)
                 .on_press(Msg::Library(Library::Unlink(id, track.id.clone()))),
         );
     }
     if track.local_path.is_some() {
         let remove = Dialog::Remove(Box::new(track.clone()));
         actions = actions.push(
-            Button::icon(glyph::TRASH)
+            icons::button(glyph::TRASH)
                 .variant(ButtonVariant::Danger)
                 .on_press(Msg::Dialog(Some(remove))),
         );

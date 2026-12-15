@@ -65,15 +65,7 @@ fn divider() -> View<'static> {
 }
 
 fn button(symbol: char, action: impl Into<Option<Msg>>, active: bool) -> View<'static> {
-    let size = match symbol {
-        icons::PLAY | icons::PAUSE => 30.0,
-        icons::SKIP_NEXT | icons::SKIP_PREVIOUS => 27.0,
-        _ => 22.0,
-    };
-    let icon = icon(symbol).size(size).line_height(iced::Pixels(CONTROL));
-    Button::new(container(icon).center(CONTROL))
-        .padding(0)
-        .height(CONTROL)
+    icons::square(symbol, CONTROL, icons::COMPACT)
         .on_press_maybe(action.into())
         .build()
         .style(move |theme, status| {
@@ -88,7 +80,7 @@ fn button(symbol: char, action: impl Into<Option<Msg>>, active: bool) -> View<'s
 
 fn controls(model: &Model, panels: &Panels) -> View<'static> {
     let toggles = row![
-        button(glyph::BARS, Msg::MiniAction(Action::Queue), panels.queue),
+        button(icons::QUEUE, Msg::MiniAction(Action::Queue), panels.queue),
         button(glyph::SLIDERS, Msg::MiniAction(Action::Bands), panels.bands),
         button(icons::ARROW_EXPAND, Msg::Mini, false),
     ];
