@@ -1,5 +1,5 @@
 use super::{Msg, View};
-use iced::advanced::widget::{Tree, tree};
+use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Renderer as _, Shell, Widget, layout, mouse, renderer};
 use iced::widget::Space;
 use iced::{Element, Event, Fill, Length, Point, Rectangle, Renderer, Size, Theme, window};
@@ -10,7 +10,7 @@ pub(super) fn panel<'a>(
     full: f32,
     content: impl FnOnce() -> View<'a>,
 ) -> View<'a> {
-    if visible <= 0.0 {
+    if !open && visible <= 0.0 {
         return Space::new().height(0).into();
     }
     if open && visible >= full {
@@ -65,6 +65,22 @@ impl Widget<Msg, Theme, Renderer> for Folding<'_> {
             .layout(tree, renderer, &layout::Limits::new(full, full))
             .move_to(Point::new(0.0, size.height - self.full));
         layout::Node::with_children(size, vec![child])
+    }
+
+    // The queue scrolls to the current track on the first frame, even at zero height.
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        self.content.as_widget_mut().operate(
+            tree,
+            layout.children().next().unwrap(),
+            renderer,
+            operation,
+        );
     }
 
     fn update(

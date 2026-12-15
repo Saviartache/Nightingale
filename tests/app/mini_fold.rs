@@ -21,7 +21,7 @@ fn capture(renderer: &mut Renderer, model: &Model, window: &chrome::Window) -> i
 }
 
 #[tokio::test]
-async fn anchored_folds_hide_the_top_half_and_leave_the_bottom_in_place() {
+async fn anchored_panels_reveal_the_same_bottom_half_when_opening_and_closing() {
     let mut renderer = renderer().await;
     let (_temp, mut model) = model();
     model.player.queue.tracks = vec![remote_track(); 10];
@@ -44,6 +44,15 @@ async fn anchored_folds_hide_the_top_half_and_leave_the_bottom_in_place() {
         assert_eq!(before[(x, y - 10)].0[3], 255);
         assert!(half[(x, y - 10)].0[3] < 128);
         assert_eq!(half[(x, y + 10)].0[3], 255);
+        advance(&mut window, 300);
+        let closed = Size::new(MINI_SIZE.width, MINI_SIZE.height - height);
+        let _ = window.update(chrome::Action::Resized(frame::outer(closed)));
+        let _ = window.toggle_panel(queue);
+        let _ = window.update(chrome::Action::Resized(frame::outer(MINI_SIZE)));
+        advance(&mut window, 100);
+        let opening = capture(&mut renderer, &model, &window);
+        assert!(opening[(x, y - 10)].0[3] < 128);
+        assert_eq!(opening[(x, y + 10)].0[3], 255);
         let top = frame::INSET + MINI_HEAD + if queue { MINI_EQ } else { 0.0 };
         let bottom = top + height;
         let rows = top as u32 + hidden + 1..bottom as u32 - 1;
@@ -55,6 +64,7 @@ async fn anchored_folds_hide_the_top_half_and_leave_the_bottom_in_place() {
                     half[(col, row)],
                     "queue={queue} x={col} y={row}"
                 );
+                assert_eq!(opening[(col, row)], half[(col, row)]);
             }
         }
     }

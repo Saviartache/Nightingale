@@ -93,6 +93,10 @@ impl Panels {
         if self.super_mini() {
             return SUPER_MINI_SIZE;
         }
+        // Windows resizes the native window on every frame. Raise its minimum only at the end.
+        if cfg!(windows) && self.animating() {
+            return Size::new(MINI_MIN_SIZE.width, MINI_HEAD);
+        }
         let header = MINI_HEAD + self.target().bands;
         let height = header + if self.queue { MIN_QUEUE } else { 0.0 };
         Size::new(MINI_MIN_SIZE.width, height)
@@ -106,15 +110,13 @@ impl Panels {
             }
         }
         let from = self.heights();
-        let moving = self.animating();
         let open = if queue {
             &mut self.queue
         } else {
             &mut self.bands
         };
         *open = !*open;
-        let animate = !*open || moving;
-        self.fold = (animate && from != self.target()).then_some(Fold {
+        self.fold = (from != self.target()).then_some(Fold {
             start: None,
             from,
             visible: from,
@@ -153,10 +155,12 @@ impl Window {
         let anchored = self.area.is_some_and(|area| self.anchored(area, current));
         self.panels.toggle(queue, current.height, anchored);
         let height = self.panels.target().outer();
-        let target = if self.panels.animating() {
-            Size::new(current.width, current.height.max(height))
-        } else {
+        let target = if !self.panels.animating() {
             Size::new(current.width, height)
+        } else if cfg!(windows) {
+            current
+        } else {
+            Size::new(current.width, current.height.max(height))
         };
         self.apply_size(id, target, false)
     }

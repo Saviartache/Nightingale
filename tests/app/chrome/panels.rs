@@ -27,7 +27,7 @@ pub(super) fn finish(window: &mut Window) {
 }
 
 #[test]
-fn closing_one_panel_keeps_the_other_at_its_original_height() {
+fn each_panel_opens_and_closes_symmetrically_without_resizing_the_other() {
     for queue in [true, false] {
         let mut window = mini(MINI_SIZE);
         let full = window.panels.heights();
@@ -46,6 +46,16 @@ fn closing_one_panel_keeps_the_other_at_its_original_height() {
         let end = window.panels.heights();
         assert_eq!(end.queue, if queue { 0.0 } else { full.queue });
         assert_eq!(end.bands, if queue { full.bands } else { 0.0 });
+
+        let closed = Size::new(MINI_SIZE.width, MINI_HEAD + end.bands + end.queue);
+        let _ = window.update(Action::Resized(frame::outer(closed)));
+        let _ = window.toggle_panel(queue);
+        assert_eq!(window.panels.heights(), end);
+        advance(&mut window, Duration::from_millis(100));
+        assert_eq!(window.panels.heights(), part);
+        finish(&mut window);
+        assert_eq!(window.panels.heights(), full);
+        assert_eq!(window.chrome.min_size, frame::outer(MINI_MIN_SIZE));
     }
 }
 

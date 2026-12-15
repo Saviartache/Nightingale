@@ -140,7 +140,7 @@ impl Test {
                     task
                 }
             }
-            Step::PanelSize(id, size) => self.panel_size(id, size),
+            Step::PanelSize(id, size) => self.panel_size(id, size, false),
             Step::Capture => window::oldest()
                 .and_then(|id| window::mode(id).map(move |mode| Step::Mode(id, mode))),
             Step::Mode(id, mode) => {
@@ -318,7 +318,7 @@ impl Test {
                 assert_eq!(screen.first, 0);
                 Message::Escape
             }
-            16 => return self.panel_size(self.app.window.id().unwrap(), size),
+            16 => return self.panel_size(self.app.window.id().unwrap(), size, true),
             17 => {
                 let model = self.app.model.as_mut().unwrap();
                 assert!(model.catalog.playlists.is_empty());
@@ -454,16 +454,17 @@ impl Test {
         self.advance(message)
     }
 
-    fn panel_size(&mut self, id: window::Id, size: Size) -> Task<Step> {
+    fn panel_size(&mut self, id: window::Id, size: Size, initial: bool) -> Task<Step> {
+        use crate::app::mini::Action::{Bands, Queue};
         use crate::platform::desktop::{MINI_EQ, MINI_HEAD};
         let panels = &self.app.window.panels;
         let original = self.before_player.unwrap();
-        let expected = if panels.bands {
-            original.height
-        } else if panels.queue {
-            original.height - MINI_EQ
-        } else {
-            MINI_HEAD + 2.0 * frame::INSET
+        let header = MINI_HEAD + 2.0 * frame::INSET;
+        let (expected, action) = match (panels.bands, panels.queue) {
+            (true, true) => (original.height, initial.then_some(Bands)),
+            (false, true) => (original.height - MINI_EQ, Some(Queue)),
+            (false, false) => (header, Some(Bands)),
+            (true, false) => (header + MINI_EQ, Some(Queue)),
         };
         let measure = || {
             settle()
@@ -475,16 +476,18 @@ impl Test {
         }
         assert_eq!(size.width, original.width);
         let corner = placement::check_corner(id, size);
-        let action = if panels.bands {
-            mini::Action::Bands
-        } else if panels.queue {
-            mini::Action::Queue
-        } else {
+        let Some(action) = action else {
+            let model = self.app.model.as_mut().unwrap();
+            assert_eq!(model.mini.first, 46, "queue lost the current track");
+            model.player.queue.index = 0;
             return corner.chain(self.advance(Message::Mini));
         };
-        let close = self.app.update(Message::MiniAction(action)).map(Step::App);
+        if matches!(action, Queue) && !panels.queue {
+            self.app.model.as_mut().unwrap().player.queue.index = 48;
+        }
+        let toggle = self.app.update(Message::MiniAction(action)).map(Step::App);
         assert!(self.app.window.panels.animating());
-        corner.chain(close).chain(measure())
+        corner.chain(toggle).chain(measure())
     }
 
     fn resize_queue(&mut self, size: Size) -> Task<Step> {

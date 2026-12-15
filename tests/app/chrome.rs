@@ -41,6 +41,7 @@ fn compact_modes_keep_eight_pixels_to_the_visible_monitor_edges() {
     let _ = window.toggle_super_mini();
     check(&mut window, without_eq);
     let _ = window.toggle_panel(false);
+    panels_test::finish(&mut window);
     check(&mut window, MINI_SIZE);
     let _ = window.toggle_mini();
     let _ = window.update(Action::Measured(
