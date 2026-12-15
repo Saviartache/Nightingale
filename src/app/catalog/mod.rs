@@ -102,7 +102,8 @@ impl Model {
             self.catalog.tracks = data.tracks;
             self.catalog.remote_page = None;
         }
-        self.catalog.playlists = data.playlists;
+        self.catalog
+            .set_playlists(data.playlists, &mut self.config.recent_playlists);
         self.catalog.local_count = data.local_count;
         self.catalog.more = data.more;
         if !data.append && matches!(self.catalog.page, Page::Search(_)) {

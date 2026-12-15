@@ -2,6 +2,8 @@
 mod pagination;
 #[path = "catalog/queue.rs"]
 mod queue;
+#[path = "catalog/quick_access.rs"]
+mod quick_access;
 
 use super::{
     Bootstrap, Database, Message, Model, Page, ProviderRegistry, Storage, Track, fetch, lookup,

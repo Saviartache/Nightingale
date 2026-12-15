@@ -30,6 +30,8 @@ pub struct Config {
     pub disabled_providers: BTreeSet<String>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden_sidebar: BTreeSet<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub recent_playlists: Vec<i64>,
 }
 
 impl Default for Config {
@@ -52,6 +54,7 @@ impl Default for Config {
             download_limit: 3,
             disabled_providers: BTreeSet::new(),
             hidden_sidebar: BTreeSet::new(),
+            recent_playlists: Vec::new(),
         }
     }
 }

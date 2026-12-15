@@ -66,6 +66,7 @@ struct Catalog {
     show_loading: bool,
     tracks: Vec<Track>,
     playlists: Vec<(i64, String)>,
+    quick_access: Vec<usize>,
     remote_page: Option<RemotePage>,
     query: String,
     generation: u64,

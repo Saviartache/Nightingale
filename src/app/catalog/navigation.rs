@@ -14,6 +14,40 @@ impl Page {
     }
 }
 
+impl Catalog {
+    pub(super) fn set_playlists(&mut self, playlists: Vec<(i64, String)>, recent: &mut Vec<i64>) {
+        const LIMIT: usize = 5;
+        self.playlists = playlists;
+        if let Page::Playlist(id, _) = self.page
+            && recent.first() != Some(&id)
+        {
+            recent.insert(0, id);
+        }
+
+        // Resolve IDs once per catalog load, keeping the library in database ID order.
+        let shortcuts = &mut self.quick_access;
+        shortcuts.clear();
+        recent.retain(|id| {
+            let Ok(index) = self.playlists.binary_search_by_key(id, |p| p.0) else {
+                return false;
+            };
+            if shortcuts.len() == LIMIT || shortcuts.contains(&index) {
+                return false;
+            }
+            shortcuts.push(index);
+            true
+        });
+        for index in (0..self.playlists.len()).rev() {
+            if shortcuts.len() == LIMIT {
+                break;
+            }
+            if !shortcuts.contains(&index) {
+                shortcuts.push(index);
+            }
+        }
+    }
+}
+
 impl Model {
     pub(in crate::app) fn select_page(&mut self, page: Page) -> Task<Message> {
         let page = if let Page::Search(query) = &page

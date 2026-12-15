@@ -111,16 +111,18 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
         }
     }
     if visible("playlists") {
-        list = list.push(section("Быстрый доступ")).push(
-            Button::neutral("+ Новый плейлист")
-                .width(Fill)
-                .on_press(Msg::Dialog(Some(Dialog::Playlist))),
-        );
-        for (id, name) in catalog.playlists.iter().rev().take(5) {
+        list = list.push(section("Быстрый доступ"));
+        for &index in &catalog.quick_access {
+            let (id, name) = &catalog.playlists[index];
             let page = Page::Playlist(*id, name.clone());
             let current = catalog.page == page;
             list = list.push(navigation(icons::PLAYLIST_MUSIC, name, page, current, 0));
         }
+        list = list.push(
+            Button::neutral("+ Новый плейлист")
+                .width(Fill)
+                .on_press(Msg::Dialog(Some(Dialog::Playlist))),
+        );
     }
     let footer = visible("settings").then(|| {
         container(item(icons::COG, "Настройки", Page::Settings)).padding(scrollbar::safe(0))
