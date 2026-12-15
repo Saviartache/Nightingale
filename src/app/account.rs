@@ -23,7 +23,7 @@ impl Login {
         self.request.as_ref().is_some_and(|(key, _)| *key == id)
     }
 
-    fn cancel(&mut self, id: &str) {
+    pub(super) fn cancel(&mut self, id: &str) {
         if self.pending(id) {
             self.request = None;
         }
@@ -46,7 +46,7 @@ impl Model {
                 _ => return Task::none(),
             },
         };
-        let Some(provider) = self.providers.configured(id) else {
+        let Some(provider) = self.providers.registered_service(id) else {
             return Task::none();
         };
         let Some(account) = provider.account() else {
@@ -54,11 +54,9 @@ impl Model {
         };
         let name = provider.name();
         match action {
-            Action::OAuth => {
-                return Task::perform(account.open_oauth(), |r| {
-                    Message::Notice(r.map(|_| String::new()))
-                });
-            }
+            Action::OAuth => Task::perform(account.open_oauth(), |r| {
+                Message::Notice(r.map(|_| String::new()))
+            }),
             Action::SignIn => {
                 if self.login.request.is_some() {
                     return Task::none();
@@ -79,20 +77,19 @@ impl Model {
                 .abortable();
                 self.login.revision = revision;
                 self.login.request = Some((id, handle.abort_on_drop()));
-                return task;
+                task
             }
-            Action::Checked(_, _, Err(error)) => return self.error(error),
-            Action::Checked(_, _, Ok(())) if !account.signed_in() => return Task::none(),
-            Action::Checked(_, _, Ok(())) => self.notify(Ok(format!("{name} · вход выполнен"))),
+            Action::Checked(_, _, Err(error)) => self.error(error),
+            Action::Checked(_, _, Ok(())) if !account.signed_in() => Task::none(),
+            Action::Checked(_, _, Ok(())) => {
+                self.notify(Ok(format!("{name} · вход выполнен")));
+                self.set_provider(id, true)
+            }
             Action::SignOut(_) => {
-                account.sign_out();
                 self.notify(Ok(format!("{name} · выход выполнен")));
+                self.set_provider(id, false)
             }
         }
-        self.providers
-            .configure_filters(&self.filters, self.config.block_ads);
-        self.reset_provider_audio(id);
-        self.refresh_suggestions()
     }
 
     pub(super) fn reset_provider_audio(&mut self, id: &str) {

@@ -63,11 +63,7 @@ fn section(title: &str) -> iced::widget::Text<'_> {
 fn providers(model: &Model) -> View<'_> {
     const MAX_TILE_WIDTH: f32 = 410.0;
 
-    let active = model
-        .providers
-        .registered_remote()
-        .filter(|p| model.providers.configured(p.id()).is_some())
-        .count();
+    let active = model.providers.remote().count();
     let total = model.providers.registered_remote().count();
     let header = row![
         section("Провайдеры"),
@@ -76,12 +72,17 @@ fn providers(model: &Model) -> View<'_> {
     .align_y(Center);
     let services = model.providers.registered_remote().map(|service| {
         let id = service.id();
-        let state = model.providers.configured(id).is_some();
+        let state = model.providers.find(id).is_some();
+        let pending = model.login.pending(id);
+        let mut switch = Toggle::new(state);
+        if !pending {
+            switch = switch.on_toggle(move |on| Msg::Provider(id, on));
+        }
         let hint = service.description();
         let title = row![
             section(service.name()),
             service.account().map(|account| {
-                if model.login.pending(id) {
+                if pending {
                     return Button::secondary("Проверяем…").hug();
                 }
                 let (label, action) = if account.signed_in() {
@@ -95,9 +96,7 @@ fn providers(model: &Model) -> View<'_> {
                         Msg::Dialog(Some(Dialog::Account(id, String::new()))),
                     )
                 };
-                Button::secondary(label)
-                    .hug()
-                    .on_press_maybe(state.then_some(action))
+                Button::secondary(label).hug().on_press(action)
             }),
             service.base_url().map(|url| {
                 let address = url.origin().ascii_serialization();
@@ -105,7 +104,7 @@ fn providers(model: &Model) -> View<'_> {
                     .hug()
                     .on_press(Msg::Dialog(Some(Dialog::BaseUrl(id, address))))
             }),
-            Toggle::new(state).on_toggle(move |on| Msg::Provider(id, on)),
+            switch,
         ];
         provider_tile(title, hint)
     });

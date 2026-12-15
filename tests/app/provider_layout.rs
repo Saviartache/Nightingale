@@ -51,6 +51,25 @@ async fn provider_badges_align_captions_and_fit_full_names() {
     }
 }
 
+#[cfg(feature = "yandex")]
+#[tokio::test]
+async fn disabled_yandex_still_offers_sign_in() {
+    let renderer = renderer().await;
+    let (_temp, model) = model();
+    assert!(model.providers.is_disabled("yandex"));
+    let (_, _, messages) = interact(
+        &renderer,
+        settings::view(&model),
+        Target("Войти", None),
+        Button::Left,
+        Size::new(892.0, 1600.0),
+    );
+    assert!(matches!(
+        messages.as_slice(),
+        [Msg::Dialog(Some(Dialog::Account("yandex", _)))]
+    ));
+}
+
 #[tokio::test]
 async fn provider_tiles_separate_rows_and_keep_switches_beside_titles() {
     let renderer = renderer().await;
@@ -64,6 +83,10 @@ async fn provider_tiles_separate_rows_and_keep_switches_beside_titles() {
         let mut labels = Labels::default();
         widget.operate(&mut tree, Layout::new(&node), &renderer, &mut labels);
 
+        let total = model.providers.registered_remote().count();
+        let active = model.providers.remote().count();
+        let counter = uikit::badge::label(&format!("Включено · {active} из {total}"));
+        assert!(labels.0.iter().any(|(label, _)| label == &counter));
         let mut labels = labels.0.iter();
         let mut row_top = 0.0;
         let mut bottom = 0.0_f32;
@@ -94,7 +117,8 @@ async fn provider_tiles_separate_rows_and_keep_switches_beside_titles() {
             );
             assert!(matches!(
                 messages.as_slice(),
-                [Msg::Provider(id, false)] if *id == service.id()
+                [Msg::Provider(id, enable)]
+                    if *id == service.id() && *enable == model.providers.is_disabled(id)
             ));
         }
     }

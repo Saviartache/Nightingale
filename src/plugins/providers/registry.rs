@@ -44,8 +44,11 @@ impl ProviderRegistry {
     pub fn apply_disabled(&self, disabled: &BTreeSet<String>) {
         for (&id, entry) in self.0.iter() {
             let disable = id != LOCAL_LIBRARY && disabled.contains(id);
-            entry.disabled.store(disable, Ordering::Relaxed);
-            if disable && let Some(account) = entry.provider.account() {
+            let was_disabled = entry.disabled.swap(disable, Ordering::Relaxed);
+            if disable
+                && !was_disabled
+                && let Some(account) = entry.provider.account()
+            {
                 account.sign_out();
             }
         }
@@ -77,8 +80,9 @@ impl ProviderRegistry {
     }
 
     #[cfg(feature = "desktop")]
-    pub(crate) fn configured(&self, id: &str) -> Option<&dyn MusicProvider> {
-        self.0.get(id)?.configured()
+    pub(crate) fn registered_service(&self, id: &str) -> Option<&dyn MusicProvider> {
+        let entry = self.0.get(id)?;
+        (id != LOCAL_LIBRARY).then_some(entry.provider.as_ref())
     }
 
     pub fn find(&self, id: &str) -> Option<&dyn MusicProvider> {

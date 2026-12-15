@@ -117,7 +117,7 @@ fn form<'a>(model: &'a Model, content: impl Into<View<'a>>) -> Modal<'a, Msg> {
 }
 
 fn base_url<'a>(model: &'a Model, id: &str, value: &'a str) -> Modal<'a, Msg> {
-    let provider = model.providers.registered_remote().find(|p| p.id() == id);
+    let provider = model.providers.registered_service(id);
     let name = provider.map_or("Сервис", |p| p.name());
     let default = provider
         .and_then(|p| p.default_base_url())
@@ -146,7 +146,7 @@ fn account<'a>(model: &'a Model, id: &str, token: &'a str) -> Modal<'a, Msg> {
     use crate::app::account::Action;
     let name = model
         .providers
-        .configured(id)
+        .registered_service(id)
         .map_or("Сервис", |p| p.name());
     let submit = Msg::Account(Action::SignIn);
     let field = TextInput::new("OAuth-токен", token)

@@ -1,5 +1,6 @@
 use super::*;
-use crate::app::{Bootstrap, Field};
+use crate::app::{Bootstrap, Field, Page};
+use crate::plugins::providers::{DirectProvider, YandexMusicProvider};
 use crate::storage::Storage;
 use std::sync::Arc;
 
@@ -9,6 +10,33 @@ fn isolated() -> (tempfile::TempDir, Model, Task<Message>) {
     let boot = Bootstrap::isolated(storage).unwrap();
     let (model, startup) = Arc::new(boot).start().unwrap();
     (temp, model, startup)
+}
+
+#[tokio::test]
+async fn yandex_stays_disabled_on_startup_cancel_and_failed_login() {
+    let (_temp, mut model, _startup) = isolated();
+    let disabled = |model: &Model| {
+        assert!(model.config.disabled_providers.contains("yandex"));
+        assert!(model.providers.find("yandex").is_none());
+        assert!(!model.providers.remote().any(|p| p.id() == "yandex"));
+    };
+    disabled(&model);
+    let enable = Message::Provider("yandex", true);
+    let _ = model.update(enable.clone());
+    assert!(matches!(model.dialog, Some(Dialog::Account("yandex", _))));
+    let _ = model.update(Message::Escape);
+    disabled(&model);
+
+    let _ = model.update(enable.clone());
+    let _ = model.update(Message::Input(Field::Token, "fake-for-test".into()));
+    let _task = model.update(Message::Account(Action::SignIn));
+    let _ = model.update(enable);
+    assert!(model.dialog.is_none());
+    disabled(&model);
+    let failed = Action::Checked("yandex", model.login.revision, Err("отказ".into()));
+    let _ = model.update(Message::Account(failed));
+    assert_eq!(model.notice, Some((true, "отказ".into())));
+    disabled(&model);
 }
 
 #[tokio::test]
@@ -46,7 +74,11 @@ async fn login_input_is_scoped_to_the_dialog_and_discarded_on_submit_or_escape()
 async fn disabling_the_provider_invalidates_pending_sign_in_across_registry_clones() {
     let (_temp, mut model, _startup) = isolated();
     let worker = model.providers.clone();
-    let account = worker.configured("yandex").unwrap().account().unwrap();
+    let account = worker
+        .registered_service("yandex")
+        .unwrap()
+        .account()
+        .unwrap();
     let login = account.sign_in("fake-for-test".into());
     let _ = model.set_provider("yandex", false);
     let _ = model.set_provider("yandex", true);
@@ -84,25 +116,57 @@ async fn stale_login_errors_cannot_overwrite_the_next_attempt() {
     assert_eq!(model.notice, Some((true, "отменено".into())));
 }
 
+fn sign_in(model: &mut Model, confirm: &impl Fn()) {
+    let _ = model.update(Message::Provider("yandex", true));
+    let _ = model.update(Message::Input(Field::Token, "fake-for-test".into()));
+    let _task = model.update(Message::Account(Action::SignIn));
+    confirm();
+    assert!(model.providers.find("yandex").is_none());
+    let toggle = Message::Provider("direct", model.providers.is_disabled("direct"));
+    let _ = model.update(toggle);
+    let checked = Action::Checked("yandex", model.login.revision, Ok(()));
+    let _ = model.update(Message::Account(checked));
+    assert!(!model.config.disabled_providers.contains("yandex"));
+    assert!(model.providers.find("yandex").is_some());
+}
+
 #[tokio::test]
 async fn sign_out_stops_the_stream_but_preserves_the_queue_and_local_playback() {
     let (_temp, mut model, _startup) = isolated();
-    let provider = model.providers.configured("yandex").unwrap();
+    let (provider, confirm) = YandexMusicProvider::with_test_login();
+    model.providers = Default::default();
+    model.providers.register(provider).unwrap();
+    model.providers.register(DirectProvider).unwrap();
+    model
+        .providers
+        .apply_disabled(&model.config.disabled_providers);
+    sign_in(&mut model, &confirm);
+    let provider = model.providers.get("yandex").unwrap();
     let url = reqwest::Url::parse("https://music.yandex.ru/track/10994777").unwrap();
     let track = provider.track_link(&url).unwrap().unwrap();
     model.player.queue.tracks.push(track.clone());
     model.player.position = 10_000;
     model.player.active = true;
     model.player.streaming = true;
+    model.catalog.page = Page::Settings;
+    model.catalog.pending_page = Some(Page::Service("yandex"));
     let logout = Message::Account(Action::SignOut("yandex"));
     let _ = model.update(logout.clone());
+    assert!(model.config.disabled_providers.contains("yandex"));
+    assert!(model.providers.find("yandex").is_none());
+    assert!(model.catalog.pending_page.is_none());
+    assert!(!model.providers.can_stream(&track));
     assert!(!model.player.active);
     assert_eq!(model.player.queue.current(), Some(&track));
     assert_eq!(model.player.position, 10_000);
 
+    sign_in(&mut model, &confirm);
     model.player.queue.tracks[0].local_path = Some("music/track.mp3".into());
     model.player.active = true;
     model.player.playing = true;
     let _ = model.update(logout);
+    assert!(model.config.disabled_providers.contains("yandex"));
+    let _ = model.update(Message::Provider("yandex", true));
+    assert!(matches!(model.dialog, Some(Dialog::Account("yandex", _))));
     assert!(model.player.active && model.player.playing);
 }

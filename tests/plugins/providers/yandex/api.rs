@@ -78,13 +78,20 @@ fn no_guest_or_stale_response_can_install_a_token() {
 
 impl super::super::YandexMusicProvider {
     pub(in super::super) fn signed_in_for_test() -> Self {
+        let (provider, confirm) = Self::with_test_login();
+        confirm();
+        provider
+    }
+
+    pub(crate) fn with_test_login() -> (Self, impl Fn()) {
         let provider = Self::new(Client::new());
-        let account = json!({"account":{"uid":42}, "plus":{"hasPlus":true}});
-        provider
-            .api
-            .connect(0, authorization("test").unwrap(), &account)
-            .unwrap();
-        provider
+        let api = provider.api.clone();
+        (provider, move || {
+            let revision = api.session().revision;
+            let account = json!({"account":{"uid":42}, "plus":{"hasPlus":true}});
+            api.connect(revision, authorization("test").unwrap(), &account)
+                .unwrap();
+        })
     }
 }
 

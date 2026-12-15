@@ -63,7 +63,7 @@ impl Bootstrap {
     pub(super) fn start(self: Arc<Self>) -> Result<(Model, Task<Message>), String> {
         let Self {
             storage,
-            config,
+            mut config,
             db,
             client,
             queue: (mut queue, position),
@@ -71,6 +71,9 @@ impl Bootstrap {
         let providers = plugins::providers::builtins(db.clone(), client.clone())?;
         let mut warning = None;
         for service in providers.registered_remote() {
+            if service.account().is_some_and(|a| !a.signed_in()) {
+                config.disabled_providers.insert(service.id().into());
+            }
             if let Some(raw) = config.provider_urls.get(service.id())
                 && let Err(error) = plugins::providers::validate_base_url(raw)
                     .and_then(|url| service.set_base_url(url))

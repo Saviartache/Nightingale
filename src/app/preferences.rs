@@ -110,7 +110,7 @@ impl Model {
         let Some(Dialog::BaseUrl(id, raw)) = &self.dialog else {
             return Task::none();
         };
-        let Some(provider) = self.providers.registered_remote().find(|p| p.id() == *id) else {
+        let Some(provider) = self.providers.registered_service(id) else {
             return Task::none();
         };
         let Some(default) = provider.default_base_url() else {
@@ -148,21 +148,39 @@ impl Model {
     }
 
     pub(super) fn set_provider(&mut self, id: &'static str, enabled: bool) -> Task<Message> {
-        if !self.providers.registered_remote().any(|p| p.id() == id)
-            || self.providers.configured(id).is_some() == enabled
-        {
+        let Some(provider) = self.providers.registered_service(id) else {
             return Task::none();
-        }
+        };
         if enabled {
-            self.config.disabled_providers.remove(id);
+            if self.login.pending(id) {
+                return Task::none();
+            }
+            if provider.account().is_some_and(|a| !a.signed_in()) {
+                return self.show_dialog(Some(Dialog::Account(id, String::new())));
+            }
+            if !self.config.disabled_providers.remove(id) {
+                return Task::none();
+            }
         } else {
-            if !self.saving.stopped
+            if self.config.disabled_providers.contains(id) {
+                if let Some(account) = provider.account() {
+                    self.login.cancel(id);
+                    account.sign_out();
+                }
+                return Task::none();
+            }
+            if provider.capabilities().download
+                && !self.saving.stopped
                 && let Err(error) = self.manager.pause_provider(id)
             {
                 return self.error(error);
             }
             self.config.disabled_providers.insert(id.into());
         }
+        self.refresh_providers(id, enabled)
+    }
+
+    fn refresh_providers(&mut self, id: &str, enabled: bool) -> Task<Message> {
         self.providers
             .apply_disabled(&self.config.disabled_providers);
         self.providers
