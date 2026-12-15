@@ -257,7 +257,11 @@ impl Test {
                 let _ = self.app.update(Message::Player(Player::Mute));
                 self.stage += 1;
                 let id = self.app.window.id().unwrap();
-                return placement::expand_from_corner(id, size, self.before_player.unwrap());
+                return placement::check_corner(id, size).chain(placement::expand_from_corner(
+                    id,
+                    size,
+                    self.before_player.unwrap(),
+                ));
             }
             6 | 11 => {
                 if self.stage == 6 {
@@ -292,9 +296,10 @@ impl Test {
             }
             12 => Message::MiniAction(mini::Action::SuperMini),
             13 => {
+                let corner = placement::check_corner(self.app.window.id().unwrap(), size);
                 let open = self.app.update(Message::Fullscreen).map(Step::App);
                 let queue = self.advance(Message::Screen(Action::ToggleQueue));
-                return Task::batch([open, queue]);
+                return corner.chain(Task::batch([open, queue]));
             }
             14 => {
                 let screen = &self.app.model.as_ref().unwrap().fullscreen;
@@ -307,7 +312,10 @@ impl Test {
                 assert_eq!(screen.first, 0);
                 Message::Escape
             }
-            16 => Message::Mini,
+            16 => {
+                let corner = placement::check_corner(self.app.window.id().unwrap(), size);
+                return corner.chain(self.advance(Message::Mini));
+            }
             17 => {
                 let model = self.app.model.as_mut().unwrap();
                 assert!(model.catalog.playlists.is_empty());

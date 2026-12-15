@@ -1,4 +1,72 @@
 use super::*;
+use crate::platform::desktop::{MINI_EQ, SUPER_MINI_SIZE};
+
+#[test]
+fn compact_modes_keep_eight_pixels_to_the_visible_monitor_edges() {
+    let area = Rectangle::new(Point::new(-1440.0, -180.0), Size::new(1410.0, 960.0));
+    let mut window = opened();
+    let start = Point::new(-1320.0, -100.0);
+    let check = |window: &mut Window, size: Size| {
+        let size = frame::outer(size);
+        let _ = window.update(Action::Resized(size));
+        let position = window.position.unwrap();
+        let right = position.x + size.width - frame::INSET;
+        let bottom = position.y + size.height - frame::INSET;
+        assert_eq!(area.x + area.width - right, 8.0);
+        assert_eq!(area.y + area.height - bottom, 8.0);
+        assert!(!window.outside(size));
+        let _ = window.update(Action::Measured(
+            window.revision,
+            Some(position),
+            Some(area),
+        ));
+        assert_eq!(window.position, Some(position));
+    };
+    let _ = window.toggle_mini();
+    let _ = window.update(Action::Measured(window.revision, Some(start), Some(area)));
+    check(&mut window, MINI_SIZE);
+    let _ = window.toggle_panel(false);
+    let without_eq = Size::new(MINI_SIZE.width, MINI_SIZE.height - MINI_EQ);
+    check(&mut window, without_eq);
+    let _ = window.toggle_super_mini();
+    check(&mut window, SUPER_MINI_SIZE);
+    let _ = window.toggle_super_mini();
+    check(&mut window, without_eq);
+    let _ = window.toggle_panel(false);
+    check(&mut window, MINI_SIZE);
+    let _ = window.toggle_mini();
+    let _ = window.update(Action::Measured(
+        window.revision,
+        window.position,
+        Some(area),
+    ));
+    assert_eq!(window.position, Some(start));
+}
+
+#[test]
+fn dragging_a_mini_player_does_not_snap_it_back_on_focus_or_panel_changes() {
+    let mut window = opened();
+    let area = Rectangle::with_size(Size::new(1920.0, 1080.0));
+    let _ = window.toggle_mini();
+    let _ = window.update(Action::Measured(
+        window.revision,
+        Some(Point::ORIGIN),
+        Some(area),
+    ));
+    let _ = window.update(Action::Resized(frame::outer(MINI_SIZE)));
+    let dragged = Point::new(400.0, 300.0);
+    let _ = window.update(Action::Moved(dragged));
+    let _ = window.update(Action::Refresh);
+    let _ = window.update(Action::Measured(window.revision, Some(dragged), Some(area)));
+    let _ = window.toggle_panel(true);
+    assert_eq!(window.position, Some(dragged));
+    let _ = window.update(Action::Resized(window.chrome.min_size));
+    let _ = window.toggle_super_mini();
+    let tiny = frame::outer(SUPER_MINI_SIZE);
+    let position = window.position.unwrap();
+    assert_eq!(position.x + tiny.width - frame::INSET, 1912.0);
+    assert_eq!(position.y + tiny.height - frame::INSET, 1072.0);
+}
 
 #[test]
 fn expanding_a_mini_player_at_each_corner_stays_on_its_monitor() {
@@ -98,6 +166,9 @@ fn a_size_without_a_desktop_origin_never_moves_the_window() {
     assert_eq!(window.position, None);
     assert_eq!(window.chrome.min_size, area.size());
     assert_eq!(window.fit(window.full_size), area.size());
+    let _ = window.toggle_mini();
+    let _ = window.update(Action::Measured(window.revision, None, Some(area)));
+    assert_eq!(window.position, None);
 }
 
 fn opened() -> Window {

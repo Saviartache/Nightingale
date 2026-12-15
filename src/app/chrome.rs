@@ -53,6 +53,7 @@ pub(super) fn event(event: Event, _: event::Status, id: window::Id) -> Option<Me
 pub(super) struct Window {
     chrome: WindowChrome,
     full_size: Size,
+    full_offset: Option<iced::Vector>,
     position: Option<Point>,
     area: Option<Rectangle>,
     revision: u64,
@@ -72,6 +73,7 @@ impl Default for Window {
                 .framed()
                 .with_min_size(frame::outer(MIN_SIZE)),
             full_size: frame::outer(DEFAULT_SIZE),
+            full_offset: None,
             position: None,
             area: None,
             revision: 0,

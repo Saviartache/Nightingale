@@ -1,6 +1,16 @@
 use super::*;
 use crate::platform::work_area;
 use std::time::Duration;
+use uikit::layout::gap;
+
+fn mini_corner(area: Rectangle, size: Size) -> Point {
+    // Measure the gap from the visible surface, excluding the transparent shadow.
+    let area = area.expand(frame::INSET);
+    Point::new(
+        area.x + (area.width - size.width - gap::SM).max(0.0),
+        area.y + (area.height - size.height - gap::SM).max(0.0),
+    )
+}
 
 impl Window {
     pub(super) fn measure(&mut self, id: window::Id, after_move: bool) -> Task<Message> {
@@ -45,10 +55,17 @@ impl Window {
         }))
     }
 
+    fn anchored(&self, area: Rectangle, size: Size) -> bool {
+        self.mini
+            && self
+                .position
+                .is_some_and(|p| p.distance(mini_corner(area, size)) <= 1.0)
+    }
+
     pub(super) fn outside(&self, size: Size) -> bool {
         self.area.is_some_and(|area| {
             let origin = self.position.unwrap_or_else(|| area.position());
-            !Rectangle::new(origin, size).is_within(&area)
+            !Rectangle::new(origin, size).is_within(&area) && !self.anchored(area, size)
         })
     }
 
@@ -61,6 +78,9 @@ impl Window {
         self.position = position;
         self.area = area;
         let switching = std::mem::take(&mut self.switching);
+        if switching && self.mini {
+            self.full_offset = position.zip(area).map(|(p, area)| p - area.position());
+        }
         if !switching && self.maximized() {
             return Task::none();
         }
@@ -136,13 +156,18 @@ impl Window {
         task
     }
 
-    fn origin_for(&self, current: Size, target: Size, center: bool) -> Option<Point> {
+    fn origin_for(&self, current: Size, target: Size, switching: bool) -> Option<Point> {
         let mut origin = self.position?;
         let area = self.area?;
-        if center {
-            // Round the delta symmetrically so an odd size change is reversible.
-            origin.x += ((current.width - target.width) / 2.0).round();
-            origin.y += ((current.height - target.height) / 2.0).round();
+        if self.mini {
+            if switching || current != target && self.panels.super_mini() {
+                return Some(mini_corner(area, target));
+            }
+            if self.anchored(area, current) {
+                return (current != target).then(|| mini_corner(area, target));
+            }
+        } else if switching && let Some(offset) = self.full_offset {
+            origin = area.position() + offset;
         }
         origin.x = origin.x.clamp(area.x, area.x + area.width - target.width);
         origin.y = origin.y.clamp(area.y, area.y + area.height - target.height);
@@ -151,6 +176,11 @@ impl Window {
 
     pub(super) fn resize_grip(&mut self, id: window::Id) -> Task<Message> {
         self.grip_limit = self.area.map(|area| {
+            let area = if self.mini {
+                area.expand(frame::INSET)
+            } else {
+                area
+            };
             let origin = self.position.unwrap_or_else(|| area.position());
             Size::new(
                 (area.x + area.width - origin.x).floor(),

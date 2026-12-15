@@ -1,8 +1,26 @@
 use super::{Message, Size, Step, Task, chrome, settle, window};
 use crate::platform::work_area;
 use iced::{Point, Rectangle};
+use uikit::window::frame;
 
 const RESIZE_RETRIES: u8 = 6;
+
+pub(super) fn check_corner(id: window::Id, size: Size) -> Task<Step> {
+    work_area::query(id, size).then(move |(position, area)| {
+        let (Some(position), Some(area)) = (position, area) else {
+            return Task::none();
+        };
+        let right = area.x + area.width - position.x - size.width + frame::INSET;
+        let bottom = area.y + area.height - position.y - size.height + frame::INSET;
+        if (right - 8.0).abs() <= 1.0 && (bottom - 8.0).abs() <= 1.0 {
+            Task::none()
+        } else {
+            Task::done(Step::PlacementFailed(format!(
+                "expected 8 px at the right and bottom of {size:?}, got {right} and {bottom}"
+            )))
+        }
+    })
+}
 
 pub(super) fn expand_from_corner(id: window::Id, mini: Size, restored: Size) -> Task<Step> {
     work_area::query(id, mini).then(move |(position, area)| {
