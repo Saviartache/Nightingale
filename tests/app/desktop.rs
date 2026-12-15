@@ -130,7 +130,7 @@ impl Test {
                 settle()
             }
             Step::App(message) => {
-                if self.stage == 16
+                if matches!(self.stage, 13 | 16)
                     && let Message::Window(chrome::Action::Resized(size)) = &message
                 {
                     self.panel_heights.push(size.height);
@@ -242,10 +242,23 @@ impl Test {
         );
         if (matches!(self.stage, 5 | 11 | 31) && size.width >= 700.0)
             || (matches!(self.stage, 6 | 17 | 35) && size.width < 900.0)
-            || (self.stage == 13 && size.height > 100.0)
-            || (self.stage == 16 && size.height < 100.0)
         {
             return settle();
+        }
+        if matches!(self.stage, 13 | 16) {
+            let mini = self.before_player.unwrap();
+            let tiny = frame::outer(crate::platform::desktop::SUPER_MINI_SIZE);
+            let (start, end) = if self.stage == 13 {
+                (mini, tiny)
+            } else {
+                (tiny, mini)
+            };
+            if self.app.window.panels.animating() || size != end {
+                return settle();
+            }
+            assert_eq!(self.app.window.panels.super_mini(), self.stage == 13);
+            self.check_height_progress(start.height, end.height);
+            self.panel_heights.clear();
         }
         self.check_window(size);
         self.check_capture(&frame);
@@ -283,6 +296,7 @@ impl Test {
                     let open = self.app.update(Message::Fullscreen).map(Step::App);
                     return Task::batch([open, self.advance(Message::Equalizer(EqAction::Toggle))]);
                 }
+                self.app.model.as_mut().unwrap().player.queue.index = 24;
                 Message::Fullscreen
             }
             7 => {
@@ -307,7 +321,10 @@ impl Test {
                 assert_eq!(self.app.model.as_ref().unwrap().config.volume, 0.8);
                 Message::Mini
             }
-            12 => Message::MiniAction(mini::Action::SuperMini),
+            12 => {
+                assert_eq!(self.app.model.as_ref().unwrap().mini.first, 22);
+                Message::MiniAction(mini::Action::SuperMini)
+            }
             13 => {
                 let corner = placement::check_corner(self.app.window.id().unwrap(), size);
                 let open = self.app.update(Message::Fullscreen).map(Step::App);
@@ -325,7 +342,12 @@ impl Test {
                 assert_eq!(screen.first, 0);
                 Message::Escape
             }
-            16 => return self.panel_size(self.app.window.id().unwrap(), size, true),
+            16 => {
+                let model = self.app.model.as_mut().unwrap();
+                assert_eq!(model.mini.first, 22, "queue jumped after restoring mini");
+                model.player.queue.index = 0;
+                return self.panel_size(self.app.window.id().unwrap(), size, true);
+            }
             17 => {
                 let model = self.app.model.as_mut().unwrap();
                 assert!(model.catalog.playlists.is_empty());
@@ -461,6 +483,22 @@ impl Test {
         self.advance(message)
     }
 
+    fn check_height_progress(&self, start: f32, end: f32) {
+        let heights = &self.panel_heights;
+        let intermediate = heights
+            .iter()
+            .any(|&h| h > start.min(end) && h < start.max(end));
+        let monotonic = if start < end {
+            heights.is_sorted()
+        } else {
+            heights.is_sorted_by(|a, b| a >= b)
+        };
+        assert!(
+            intermediate && monotonic,
+            "expected progressive resize from {start} to {end}, got {heights:?}"
+        );
+    }
+
     fn panel_size(&mut self, id: window::Id, size: Size, initial: bool) -> Task<Step> {
         use crate::app::mini::Action::{Bands, Queue};
         use crate::platform::desktop::{MINI_EQ, MINI_HEAD};
@@ -488,12 +526,7 @@ impl Test {
             } else {
                 header
             };
-            let heights = &self.panel_heights;
-            assert!(
-                heights.iter().any(|&h| h > start && h < expected)
-                    && heights.windows(2).all(|pair| pair[0] <= pair[1]),
-                "expected progressive opening from {start} to {expected}, got {heights:?}"
-            );
+            self.check_height_progress(start, expected);
         }
         self.panel_heights.clear();
         let corner = placement::check_corner(id, size);
@@ -552,6 +585,9 @@ impl Test {
     fn advance(&mut self, message: Message) -> Task<Step> {
         self.stage += 1;
         let task = self.app.update(message).map(Step::App);
+        if matches!(self.stage, 13 | 16) {
+            assert!(self.app.window.panels.animating(), "stage {}", self.stage);
+        }
         if matches!(self.stage, 18 | 20..=23) {
             return task;
         }

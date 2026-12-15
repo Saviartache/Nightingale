@@ -21,14 +21,20 @@ pub(super) fn corner(window: &Window) -> f32 {
 
 pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool) -> View<'a> {
     if window.mini_layout {
-        if window.panels.super_mini() {
+        let compact = window.compact_height();
+        if compact.is_none() && window.panels.super_mini() {
             return Frame::new(body).radius(super::mini::pill_radius()).into();
         }
-        let frame = Frame::new(stack![body, grip(window)]);
+        let radius = compact.map_or(frame::RADIUS, super::mini::compact_radius);
+        let frame = Frame::new(stack![body, grip(window)]).radius(radius);
         if let Some((height, anchored)) = window.folding_frame() {
-            let frame = container(frame.build().height(height)).height(Fill);
+            let mut frame = frame.build().height(height);
+            if let Some(size) = window.compact_size() {
+                frame = frame.width(size.width);
+            }
+            let frame = container(frame).width(Fill).height(Fill);
             return if anchored {
-                frame.align_bottom(Fill).into()
+                frame.align_right(Fill).align_bottom(Fill).into()
             } else {
                 frame.into()
             };

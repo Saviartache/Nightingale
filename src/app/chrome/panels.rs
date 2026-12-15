@@ -2,8 +2,27 @@ use super::*;
 use crate::platform::desktop::{MINI_EQ, MINI_HEAD, SUPER_MINI_SIZE};
 use iced::time::{Duration, Instant};
 
+mod compact;
+use compact::Compact;
+
 const DURATION: Duration = Duration::from_millis(200);
 const MIN_QUEUE: f32 = MINI_MIN_SIZE.height - MINI_HEAD - MINI_EQ;
+
+fn progress(start: &mut Option<Instant>, now: Instant) -> f32 {
+    let elapsed = now.saturating_duration_since(*start.get_or_insert(now));
+    let t = elapsed.div_duration_f32(DURATION).min(1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn pin_surface(id: window::Id, anchored: bool) -> Task<Message> {
+    #[cfg(target_os = "macos")]
+    return crate::platform::macos::pin_surface(id, Some(anchored)).discard();
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (id, anchored);
+        Task::none()
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::app) struct Heights {
@@ -26,13 +45,11 @@ struct Fold {
 
 impl Fold {
     fn advance(&mut self, now: Instant, target: Heights) {
-        let elapsed = now.saturating_duration_since(*self.start.get_or_insert(now));
-        if elapsed >= DURATION {
+        let eased = progress(&mut self.start, now);
+        if eased >= 1.0 {
             self.visible = target;
             return;
         }
-        let t = elapsed.div_duration_f32(DURATION);
-        let eased = t * t * (3.0 - 2.0 * t);
         let interpolate = |from: f32, to: f32| from + (to - from) * eased;
         self.visible = Heights {
             bands: interpolate(self.from.bands, target.bands),
@@ -46,6 +63,7 @@ pub(in crate::app) struct Panels {
     pub(in crate::app) bands: bool,
     pub(in crate::app) queue_height: f32,
     fold: Option<Fold>,
+    compact: Option<Compact>,
     restore: Option<Size>,
 }
 
@@ -56,6 +74,7 @@ impl Default for Panels {
             bands: true,
             queue_height: MINI_SIZE.height - MINI_HEAD - MINI_EQ,
             fold: None,
+            compact: None,
             restore: None,
         }
     }
@@ -76,6 +95,9 @@ impl Panels {
     }
 
     pub(in crate::app) fn animating(&self) -> bool {
+        if let Some(compact) = &self.compact {
+            return compact.progress < 1.0;
+        }
         self.fold
             .as_ref()
             .is_some_and(|f| f.visible != self.target())
@@ -94,6 +116,7 @@ impl Panels {
     }
 
     pub(super) fn cancel(&mut self) {
+        self.compact = None;
         self.fold = None;
     }
 
@@ -102,6 +125,9 @@ impl Panels {
     }
 
     pub(super) fn minimum(&self) -> Size {
+        if self.compact.is_some() && self.animating() {
+            return Size::new(MINI_MIN_SIZE.width, SUPER_MINI_SIZE.height);
+        }
         if self.super_mini() {
             return SUPER_MINI_SIZE;
         }
@@ -110,13 +136,17 @@ impl Panels {
         Size::new(MINI_MIN_SIZE.width, height)
     }
 
-    fn toggle(&mut self, queue: bool, height: f32, anchored: bool) {
-        if self.queue && self.fold.is_none() {
+    fn remember_queue_height(&mut self, height: f32) {
+        if self.queue && !self.super_mini() && self.fold.is_none() && self.compact.is_none() {
             let header = MINI_HEAD + self.target().bands + 2.0 * frame::INSET;
             if height > header {
                 self.queue_height = height - header;
             }
         }
+    }
+
+    fn toggle(&mut self, queue: bool, height: f32, anchored: bool) {
+        self.remember_queue_height(height);
         let from = self.heights();
         let open = if queue {
             &mut self.queue
@@ -134,26 +164,8 @@ impl Panels {
 }
 
 impl Window {
-    pub(in crate::app) fn toggle_super_mini(&mut self) -> Task<Message> {
-        let Some(id) = self.id().filter(|_| self.mini && !self.switching) else {
-            return Task::none();
-        };
-        let target = self.panels.restore.take().unwrap_or_else(|| {
-            let mut size = self.chrome.sizes[&id];
-            if self.panels.fold.is_some() {
-                size.height = self.panels.target().outer();
-                self.panels.cancel();
-            }
-            self.panels.restore = Some(size);
-            frame::outer(SUPER_MINI_SIZE)
-        });
-        self.chrome.stop_resize();
-        self.chrome.disarm_drag();
-        self.apply_size(id, target, false)
-    }
-
     pub(in crate::app) fn toggle_panel(&mut self, queue: bool) -> Task<Message> {
-        if self.panels.super_mini() {
+        if self.panels.super_mini() || self.panels.compact.is_some() {
             return Task::none();
         }
         let Some(id) = self.id().filter(|_| self.mini && !self.switching) else {
@@ -163,10 +175,7 @@ impl Window {
         let anchored = self.area.is_some_and(|area| self.anchored(area, current));
         self.panels.toggle(queue, current.height, anchored);
         if self.panels.animating() {
-            #[cfg(target_os = "macos")]
-            return crate::platform::macos::pin_surface(id, Some(anchored)).discard();
-            #[cfg(not(target_os = "macos"))]
-            return Task::none();
+            return pin_surface(id, anchored);
         }
         let size = Size::new(current.width, self.panels.target().outer());
         self.apply_size(id, size, false)
@@ -174,6 +183,20 @@ impl Window {
 
     pub(super) fn panel_frame(&mut self, id: window::Id, now: Instant) -> Task<Message> {
         let target = self.panels.target();
+        if let Some(compact) = &mut self.panels.compact {
+            if compact.progress >= 1.0 {
+                return Task::none();
+            }
+            let size = compact.advance(now);
+            if self.panels.restore.is_none()
+                && let Some(fold) = &mut self.panels.fold
+            {
+                fold.advance(now, target);
+            }
+            let task = self.apply_size(id, size, false);
+            self.confirm_panel_size(id, self.chrome.sizes[&id]);
+            return task;
+        }
         let Some(fold) = &mut self.panels.fold else {
             return Task::none();
         };
@@ -198,6 +221,12 @@ impl Window {
     }
 
     pub(super) fn confirm_panel_size(&mut self, id: window::Id, size: Size) {
+        if let Some(compact) = &self.panels.compact {
+            if compact.arrived(size) {
+                self.panels.cancel();
+            }
+            return;
+        }
         let Some((height, _)) = self.folding_frame() else {
             return;
         };
@@ -213,6 +242,9 @@ impl Window {
     }
 
     pub(in crate::app) fn folding_frame(&self) -> Option<(f32, bool)> {
+        if let Some(compact) = &self.panels.compact {
+            return Some((compact.size().height, compact.anchored));
+        }
         let fold = self.panels.fold.as_ref()?;
         Some((fold.visible.outer(), fold.anchored))
     }

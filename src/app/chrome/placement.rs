@@ -3,7 +3,7 @@ use crate::platform::work_area;
 use std::time::Duration;
 use uikit::layout::gap;
 
-fn mini_corner(area: Rectangle, size: Size) -> Point {
+pub(super) fn mini_corner(area: Rectangle, size: Size) -> Point {
     // Measure the gap from the visible surface, excluding the transparent shadow.
     let area = area.expand(frame::INSET);
     Point::new(
@@ -119,7 +119,8 @@ impl Window {
         let requested = match (switching, self.mini) {
             (true, true) => frame::outer(MINI_SIZE),
             (true, false) => self.full_size,
-            (false, _) => current,
+            // A delayed monitor query can report the bounds of an earlier frame.
+            (false, _) => self.compact_size().unwrap_or(current),
         };
         self.apply_size(id, requested, switching)
     }
@@ -191,10 +192,13 @@ impl Window {
         task
     }
 
-    fn origin_for(&self, current: Size, target: Size, switching: bool) -> Option<Point> {
+    pub(super) fn origin_for(&self, current: Size, target: Size, switching: bool) -> Option<Point> {
         let mut origin = self.position?;
         let area = self.area?;
         if self.mini {
+            if let Some(position) = self.compact_origin(target) {
+                return Some(position);
+            }
             if switching || current != target && self.panels.super_mini() {
                 return Some(mini_corner(area, target));
             }

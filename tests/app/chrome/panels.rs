@@ -27,6 +27,40 @@ pub(super) fn finish(window: &mut Window) {
 }
 
 #[test]
+fn super_mini_animates_both_dimensions_and_reverses_at_the_current_frame() {
+    let mut window = mini(MINI_SIZE);
+    let origin = window.position.unwrap();
+    let full = frame::outer(MINI_SIZE);
+    let tiny = frame::outer(SUPER_MINI_SIZE);
+    let halfway = Size::new(
+        ((full.width + tiny.width) * 0.5).round(),
+        ((full.height + tiny.height) * 0.5).round(),
+    );
+    let middle = origin + (full - halfway).into();
+    for (entering, end) in [(true, tiny), (false, full)] {
+        let before = window.position;
+        let _ = window.toggle_super_mini();
+        assert_eq!(window.panels.super_mini(), entering);
+        assert!(window.panels.animating());
+        assert_eq!(window.position, before);
+        advance(&mut window, Duration::from_millis(100));
+        assert_eq!(window.position, Some(middle));
+        assert_eq!(window.folding_frame(), Some((halfway.height, true)));
+        let _ = window.update(Action::Measured(window.revision, before, window.area));
+        assert_eq!(window.position, Some(middle));
+        let _ = window.update(Action::Resized(halfway));
+        let _ = window.toggle_super_mini();
+        assert_eq!(window.folding_frame(), Some((halfway.height, true)));
+        assert_eq!(window.position, Some(middle));
+        let _ = window.toggle_super_mini();
+        finish(&mut window);
+        assert_eq!(window.position, Some(origin + (full - end).into()));
+        let _ = window.update(Action::Resized(end));
+        assert!(window.folding_frame().is_none());
+    }
+}
+
+#[test]
 fn opening_grows_the_window_with_the_panel_even_when_resize_events_lag() {
     for queue in [true, false] {
         let mut window = mini(MINI_SIZE);

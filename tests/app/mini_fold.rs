@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::ui;
+use crate::platform::desktop::SUPER_MINI_SIZE;
 use iced::time::{Duration, Instant};
 
 pub(super) fn advance(window: &mut chrome::Window, ms: u64) {
@@ -17,6 +18,46 @@ fn capture(
 ) -> image::RgbaImage {
     let body = ui::frame(window, view(model, window), false);
     render::snapshot(renderer, body, frame::outer(size), &iced::Theme::Light, 1)
+}
+
+#[tokio::test]
+async fn compact_player_retraces_the_same_frames_without_flashing() {
+    let mut renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let mut track = remote_track();
+    track.title = "Title".into();
+    track.artist = "Performer".into();
+    model.artwork.set_test_preview(&track);
+    model.player.queue.tracks = vec![track; 10];
+    let (mut window, _) = opened(MINI_SIZE);
+    let mut frames = Vec::new();
+    let samples = [0, 20, 40, 100, 160, 180, 200];
+    for closing in [true, false] {
+        let _ = window.toggle_super_mini();
+        let start = Instant::now();
+        for ms in samples {
+            let _ = window.update(chrome::Action::PanelFrame(
+                start + Duration::from_millis(ms),
+            ));
+            let outer = window.compact_size().unwrap();
+            let size = outer - frame::outer(Size::ZERO);
+            if ms == 200 {
+                assert_eq!(size, if closing { SUPER_MINI_SIZE } else { MINI_SIZE });
+            }
+            let _ = window.update(chrome::Action::Resized(outer));
+            let shot = capture(&mut renderer, &model, &window, size);
+            if closing {
+                let center = shot.width() / 2;
+                let mut rows = frame::INSET as u32..shot.height() - frame::INSET as u32;
+                assert!(rows.all(|y| shot[(center, y)].0[3] == 255));
+                frames.push(shot);
+            } else {
+                let expected = frames.pop().unwrap();
+                assert_eq!(shot.dimensions(), expected.dimensions());
+                assert!(shot == expected, "different pixels at {ms}ms");
+            }
+        }
+    }
 }
 
 #[tokio::test]

@@ -54,6 +54,7 @@ async fn album_controls_close_or_collapse_without_interrupting_playback() {
     assert!(matches!(yellow, Msg::MiniAction(Action::SuperMini)));
     let _ = model.mini_update(&mut window, yellow);
     assert!(window.panels.super_mini());
+    mini_fold::advance(&mut window, 200);
     let _ = window.update(chrome::Action::Resized(frame::outer(SUPER_MINI_SIZE)));
     let hit = |target: Target<'_>| press(&renderer, &model, &window, SUPER_MINI_SIZE, target).1;
     for (symbol, key) in [
@@ -68,6 +69,8 @@ async fn album_controls_close_or_collapse_without_interrupting_playback() {
     let restore = hit(Target("cover", Some(Point::new(15.0, 15.0))));
     let _ = model.mini_update(&mut window, restore);
     assert!(!window.panels.super_mini());
+    mini_fold::advance(&mut window, 200);
+    let _ = window.update(chrome::Action::Resized(frame::outer(area)));
     assert!(model.player.playing);
     assert_eq!(model.player.position, 15_000);
 }
@@ -91,6 +94,7 @@ async fn artist_click_restores_global_search_without_dragging_or_changing_playba
         let (mut window, _) = opened(MINI_SIZE);
         if area == SUPER_MINI_SIZE {
             let _ = window.toggle_super_mini();
+            mini_fold::advance(&mut window, 200);
             let _ = window.update(chrome::Action::Resized(frame::outer(area)));
         }
         let (_, message) = press(&renderer, &model, &window, area, Target(name, None));

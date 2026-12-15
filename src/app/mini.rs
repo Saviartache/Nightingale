@@ -96,6 +96,10 @@ impl State {
 
     fn scroll(&mut self, row: usize) -> Task<Message> {
         self.first = row.saturating_sub(2);
+        self.restore_scroll()
+    }
+
+    fn restore_scroll(&self) -> Task<Message> {
         let offset = AbsoluteOffset {
             x: 0.0,
             y: self.first as f32 * ROW,
@@ -135,7 +139,9 @@ impl Model {
             Message::FindArtist(name) if window.mini => {
                 Task::batch([window.toggle_mini(), self.find_artist(name)])
             }
-            Message::Escape if window.panels.super_mini() => window.toggle_super_mini(),
+            Message::Escape if window.panels.super_mini() => {
+                self.mini_action(window, Action::SuperMini)
+            }
             Message::Equalizer(_) if window.panels.super_mini() => Task::none(),
             Message::Escape if window.panels.queue && self.mini.search.is_some() => {
                 self.mini_action(window, Action::Search)
@@ -160,7 +166,11 @@ impl Model {
         match action {
             Action::SuperMini => {
                 self.equalizer_focus = None;
-                return window.toggle_super_mini();
+                let task = window.toggle_super_mini();
+                if window.panels.queue && !window.panels.super_mini() && self.mini.first > 0 {
+                    return Task::batch([task, self.mini.restore_scroll()]);
+                }
+                return task;
             }
             Action::CycleBadge => {
                 self.mini.badge = match self.mini.badge {
