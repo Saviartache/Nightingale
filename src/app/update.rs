@@ -160,6 +160,7 @@ impl Model {
                 message,
                 M::Exit(_)
                     | M::Saved(_)
+                    | M::ConfigSaved(_)
                     | M::Download(_)
                     | M::Imported(_)
                     | M::MiniImported(_)
@@ -286,6 +287,7 @@ impl Model {
             M::Dialog(dialog) => return self.show_dialog(dialog),
             M::Input(field, text) => self.input(field, text),
             M::Saved(result) => return self.saved(result),
+            M::ConfigSaved(result) => return self.config_saved(result),
             M::Close => return self.close(false),
             M::Exit(Err(error)) => {
                 self.saving.closing = false;
@@ -337,11 +339,11 @@ impl Model {
             Message::ResetSidebar => self.config.hidden_sidebar.clear(),
             Message::MoveService(from, to) => self.move_service(from, to),
             Message::ResetServiceOrder => self.config.service_order.clear(),
-            Message::Block(enabled) => {
+            Message::Block(enabled) if self.config.block_ads != enabled => {
                 self.config.block_ads = enabled;
                 self.providers.configure_filters(&self.filters, enabled);
                 self.clear_audio_cache();
-                return self.prefetch();
+                return Task::batch([self.save_config(), self.prefetch()]);
             }
             Message::RefreshRules => {
                 let filters = self.filters.clone();

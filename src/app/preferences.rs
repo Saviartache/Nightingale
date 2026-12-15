@@ -178,7 +178,7 @@ impl Model {
             }
             self.config.disabled_providers.insert(id.into());
         }
-        self.refresh_providers(id, enabled)
+        Task::batch([self.save_config(), self.refresh_providers(id, enabled)])
     }
 
     fn refresh_providers(&mut self, id: &str, enabled: bool) -> Task<Message> {

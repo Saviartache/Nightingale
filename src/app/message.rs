@@ -204,6 +204,7 @@ pub enum Message {
     RefreshRules,
     Limit(usize),
     Saved(Result<(), String>),
+    ConfigSaved(Result<(), String>),
     Notice(Result<String, String>),
     ExpireError(tokio::time::Instant),
     Dismiss,

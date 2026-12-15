@@ -3066,6 +3066,7 @@ dependencies = [
  "gtk",
  "httparse",
  "iced",
+ "iced_runtime",
  "image",
  "lofty",
  "md-5",

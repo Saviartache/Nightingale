@@ -25,8 +25,17 @@ impl Write {
     }
 }
 
+#[derive(Default, PartialEq, Eq)]
+enum ConfigWrite {
+    #[default]
+    Idle,
+    Writing,
+    Pending,
+}
+
 #[derive(Default)]
 pub(super) struct Saving {
+    config: ConfigWrite,
     running: Option<Write>,
     pending: Option<Write>,
     context: Option<ContextCursor>,
@@ -166,6 +175,43 @@ impl Model {
         self.finish()
     }
 
+    pub(super) fn save_config(&mut self) -> Task<Message> {
+        if self.saving.config != ConfigWrite::Idle {
+            self.saving.config = ConfigWrite::Pending;
+            return Task::none();
+        }
+        self.saving.config = ConfigWrite::Writing;
+        Task::perform(self.write_config(), Message::ConfigSaved)
+    }
+
+    pub(super) fn config_saved(&mut self, result: Result<(), String>) -> Task<Message> {
+        let previous = std::mem::take(&mut self.saving.config);
+        if let Err(error) = result {
+            self.notify(Err(format!("Не удалось сохранить настройки · {error}")));
+        }
+        if previous == ConfigWrite::Pending && !self.saving.closing {
+            return self.save_config();
+        }
+        self.finish()
+    }
+
+    fn write_config(&self) -> impl Future<Output = Result<(), String>> + use<> {
+        let storage = self.storage.clone();
+        let mut config = self.config.clone();
+        config.repeat = match self.player.queue.repeat {
+            Repeat::All => "all",
+            Repeat::One => "one",
+            Repeat::Off => "off",
+        }
+        .into();
+        config.shuffle = self.player.queue.shuffle;
+        async move {
+            tokio::task::spawn_blocking(move || storage.save_config(&config))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+    }
+
     pub(super) fn close(&mut self, restore: bool) -> Task<Message> {
         if self.saving.closing {
             return Task::none();
@@ -184,6 +230,7 @@ impl Model {
 
     pub(super) fn finish(&mut self) -> Task<Message> {
         if !self.saving.closing
+            || self.saving.config != ConfigWrite::Idle
             || self.saving.running.is_some()
             || !self.saving.stopped
             || self.saving.removals != 0
@@ -191,29 +238,18 @@ impl Model {
         {
             return Task::none();
         }
-        let queue = &self.player.queue;
-        self.config.repeat = match queue.repeat {
-            Repeat::All => "all",
-            Repeat::One => "one",
-            Repeat::Off => "off",
-        }
-        .into();
-        self.config.shuffle = queue.shuffle;
-        let storage = self.storage.clone();
-        let config = self.config.clone();
+        let config = self.write_config();
         let db = self.db.clone();
         let restore = self.saving.restore;
-        let snapshot = if config.restore_queue {
-            queue.snapshot(|t| self.providers.bookmark(t))
+        let snapshot = if self.config.restore_queue {
+            self.player.queue.snapshot(|t| self.providers.bookmark(t))
         } else {
             Queue::default()
         };
         let position = self.player.position;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || storage.save_config(&config))
-                    .await
-                    .map_err(|e| e.to_string())??;
+                config.await?;
                 if restore {
                     db.restore().await
                 } else {

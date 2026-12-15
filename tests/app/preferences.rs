@@ -1,3 +1,6 @@
+#[path = "preferences/plugins.rs"]
+mod plugins;
+
 use super::*;
 use crate::plugins::providers::DirectProvider;
 use std::sync::Arc;
