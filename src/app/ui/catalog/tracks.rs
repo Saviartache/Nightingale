@@ -21,7 +21,10 @@ pub(super) fn list(model: &Model) -> View<'_> {
         if let Some(page) = catalog.remote_page {
             list = list.push(remote_footer(catalog.generation, page));
         } else if catalog.more {
-            list = list.push(Button::neutral("Показать ещё").hug().on_press(Msg::More));
+            let more = Button::icon(glyph::CHEVRON_DOWN)
+                .variant(ButtonVariant::Neutral)
+                .on_press(Msg::More);
+            list = list.push(container(more).center_x(Fill));
         }
     }
     scrollable(list.padding(scrollbar::safe(0)))
@@ -38,10 +41,10 @@ fn remote_footer(ticket: u64, page: RemotePage) -> View<'static> {
             .anticipate(TRACK_ROW)
             .on_show(move |_| Msg::MoreRemote(ticket, page))
             .into(),
-        RemotePage::Retry(_) => Button::secondary("Повторить")
-            .hug()
-            .on_press(Msg::MoreRemote(ticket, page))
-            .into(),
+        RemotePage::Retry(_) => {
+            let retry = Button::icon(glyph::REFRESH).on_press(Msg::MoreRemote(ticket, page));
+            container(retry).center_x(Fill).into()
+        }
     }
 }
 
@@ -84,13 +87,11 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
             .variant(selected(track.favorite))
             .on_press(Msg::Library(Library::Favorite(index))),
         model.can_download(track).then(|| {
-            Button::neutral("Скачать")
-                .hug()
+            Button::icon(glyph::DOWNLOAD)
+                .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Transfer(Transfer::Queue(Some(index))))
         }),
-        Button::secondary("Добавить")
-            .hug()
-            .on_press(Msg::Library(Library::ChoosePlaylist(index))),
+        Button::icon(icons::PLAYLIST_PLUS).on_press(Msg::Library(Library::ChoosePlaylist(index))),
         queue_tools(queue, index),
     ];
     container(line.align_y(Center).spacing(gap::SM))

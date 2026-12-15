@@ -5,7 +5,7 @@ use iced::advanced::{Layout, layout::Limits, renderer::Headless};
 use iced::{Pixels, Rectangle, Renderer, Size};
 use std::sync::Arc;
 
-const CREATE: &str = "+ Новый плейлист";
+const CREATE: &str = "\u{f0412}";
 
 #[derive(Default)]
 struct Shortcuts(Vec<String>);

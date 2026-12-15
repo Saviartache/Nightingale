@@ -105,21 +105,25 @@ fn link(model: &Model) -> Modal<'_, Msg> {
         (false, true) => "Вставьте ссылку на трек или открытый плейлист подключённого сервиса.",
         (false, false) => "Включите провайдер в настройках, чтобы добавлять ссылки.",
     };
-    let body = column![
-        muted(hint),
+    let playlist = model.providers.playlist_link(model.link.trim()).is_some();
+    let input = row![
         TextInput::new("https://", &model.link)
             .id("track-link")
             .on_input(|s| Msg::Input(Field::Link, s))
-            .on_submit(add.clone()),
+            .on_submit(add.clone())
+            .width(Fill),
+        (!playlist)
+            .then(|| Button::icon(glyph::DOWNLOAD).on_press(Msg::Library(Library::Link(true)))),
     ]
-    .spacing(gap::MD);
-    let modal = form(model, body).on_enter(add);
-    if model.providers.playlist_link(model.link.trim()).is_some() {
-        return modal.title("Открыть плейлист");
-    }
-    modal
-        .title("Добавить в плейлист по ссылке")
-        .frame_action("Скачать", Msg::Library(Library::Link(true)))
+    .spacing(gap::SM);
+    let title = if playlist {
+        "Открыть плейлист"
+    } else {
+        "Добавить в плейлист по ссылке"
+    };
+    form(model, column![muted(hint), input].spacing(gap::MD))
+        .title(title)
+        .on_enter(add)
 }
 
 fn quality<'a>(
@@ -173,56 +177,64 @@ fn details<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
     ]
     .spacing(gap::LG)
     .align_y(Center);
-    let panel = column![header, editor(track)].spacing(gap::MD);
-    let mut modal = form(model, container(scrollable(panel)).max_height(360))
+    let panel = column![header, track_actions(model, track), editor(track)]
+        .spacing(gap::MD)
+        .padding(scrollbar::safe(0));
+    let panel = scrollable(panel).style(scrollbar::style());
+    form(model, container(panel).max_height(360))
         .title("О треке · сохранить изменения")
         .max_width(690.0)
         .on_enter(Msg::Library(Library::Edit))
-        .frame_action(
-            "Добавить",
-            Msg::Dialog(Some(Dialog::Add(Box::new(track.clone())))),
+}
+
+fn track_actions(model: &Model, track: &Track) -> View<'static> {
+    let mut actions = Row::new().spacing(gap::SM);
+    if !track.artist.is_empty() {
+        actions = actions.push(
+            Button::icon(icons::ACCOUNT_MUSIC)
+                .on_press(Msg::Navigate(Page::Artist(track.artist.clone()))),
         );
+    }
+    if !track.album.is_empty() {
+        actions = actions.push(
+            Button::icon(icons::ALBUM).on_press(Msg::Navigate(Page::Album(track.album.clone()))),
+        );
+    }
+    actions = actions.push(Space::new().width(Fill)).push(
+        Button::icon(icons::PLAYLIST_PLUS)
+            .on_press(Msg::Dialog(Some(Dialog::Add(Box::new(track.clone()))))),
+    );
     if model
         .providers
         .find(&track.provider)
         .is_some_and(|p| p.capabilities().external_link)
     {
-        modal = modal.frame_action("В браузере", Msg::Library(Library::Original));
+        actions = actions
+            .push(Button::icon(glyph::EXTERNAL_LINK).on_press(Msg::Library(Library::Original)));
     }
     if track.provider != crate::plugins::providers::LOCAL_LIBRARY && track.local_path.is_none() {
-        modal = modal.frame_action("Привязать файл", Msg::Library(Library::Attach));
+        actions =
+            actions.push(Button::icon(glyph::PAPERCLIP).on_press(Msg::Library(Library::Attach)));
     }
     if let Page::Playlist(id, _) = model.catalog.page {
-        modal = modal.frame_action(
-            "Убрать",
-            Msg::Library(Library::Unlink(id, track.id.clone())),
+        actions = actions.push(
+            Button::icon(icons::PLAYLIST_MINUS)
+                .on_press(Msg::Library(Library::Unlink(id, track.id.clone()))),
         );
     }
     if track.local_path.is_some() {
         let remove = Dialog::Remove(Box::new(track.clone()));
-        modal = modal.frame_action("Удалить файл", Msg::Dialog(Some(remove)));
+        actions = actions.push(
+            Button::icon(glyph::TRASH)
+                .variant(ButtonVariant::Danger)
+                .on_press(Msg::Dialog(Some(remove))),
+        );
     }
-    modal
+    actions.into()
 }
 
 fn editor(track: &Track) -> View<'_> {
-    let mut pages = Row::new().spacing(gap::SM);
-    if !track.artist.is_empty() {
-        pages = pages.push(
-            Button::neutral("Исполнитель")
-                .hug()
-                .on_press(Msg::Navigate(Page::Artist(track.artist.clone()))),
-        );
-    }
-    if !track.album.is_empty() {
-        pages = pages.push(
-            Button::neutral("Альбом")
-                .hug()
-                .on_press(Msg::Navigate(Page::Album(track.album.clone()))),
-        );
-    }
     column![
-        pages,
         TextInput::new("Название", &track.title)
             .on_input(|s| Msg::Input(Field::Title, s))
             .on_submit(Msg::Library(Library::Edit)),

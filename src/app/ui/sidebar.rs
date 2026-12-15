@@ -66,48 +66,25 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
     {
         return None;
     }
-    let item = |symbol, label: &'static str, page: Page| {
-        let selected = catalog.page == page
-            || matches!(
-                (&page, &catalog.page),
-                (Page::Service(service), Page::PublicPlaylist(provider, _)) if service == provider
-            );
-        let count = match page {
-            Page::Queue => model.player.queue.tracks.len(),
-            Page::Library => catalog.playlists.len(),
-            Page::Downloads => model
-                .downloads
-                .values()
-                .filter(|progress| matches!(progress.status, Status::Running | Status::Queued))
-                .count(),
-            _ => 0,
-        };
-        navigation(symbol, label, page, selected, count)
-    };
     let mut list = Column::new().spacing(gap::XS);
-    for (id, symbol, label, page) in COLLECTION {
-        if visible(id) {
-            list = list.push(item(*symbol, label, page.clone()));
-        }
+    if let Some(items) = group(model, COLLECTION) {
+        list = list.push(items);
     }
     if services {
         list = list.push(section("Сервисы"));
         for service in model.providers.services() {
-            list = list.push(item(
-                service.icon().unwrap_or(icons::MUSIC_NOTE),
-                service.name(),
+            let symbol = service.icon();
+            list = list.push(navigation(
+                model,
+                symbol.unwrap_or(icons::MUSIC_NOTE),
                 Page::Service(service.id()),
+                symbol.is_none().then(|| service.name()),
             ));
         }
     }
     for (title, items) in [("Плеер", PLAYBACK), ("На устройстве", FILES)] {
-        if items.iter().any(|(id, ..)| visible(id)) {
-            list = list.push(section(title));
-        }
-        for (id, symbol, label, page) in items {
-            if visible(id) {
-                list = list.push(item(*symbol, label, page.clone()));
-            }
+        if let Some(items) = group(model, items) {
+            list = list.push(section(title)).push(items);
         }
     }
     if visible("playlists") {
@@ -115,18 +92,15 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
         for &index in &catalog.quick_access {
             let (id, name) = &catalog.playlists[index];
             let page = Page::Playlist(*id, name.clone());
-            let current = catalog.page == page;
-            list = list.push(navigation(icons::PLAYLIST_MUSIC, name, page, current, 0));
+            list = list.push(navigation(model, icons::PLAYLIST_MUSIC, page, Some(name)));
         }
         list = list.push(
-            Button::neutral("+ Новый плейлист")
-                .width(Fill)
+            Button::icon(icons::PLAYLIST_PLUS)
+                .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Dialog(Some(Dialog::Playlist))),
         );
     }
-    let footer = visible("settings").then(|| {
-        container(item(icons::COG, "Настройки", Page::Settings)).padding(scrollbar::safe(0))
-    });
+    let footer = visible("settings").then(|| navigation(model, icons::COG, Page::Settings, None));
     let menu = column![
         scrollable(list.padding(scrollbar::safe(0)))
             .direction(scrollbar::vertical())
@@ -139,35 +113,56 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
     Some(menu.into())
 }
 
+fn group(model: &Model, entries: &[Entry]) -> Option<View<'static>> {
+    let mut items = entries
+        .iter()
+        .filter(|(id, ..)| model.config.sidebar_visible(id))
+        .map(|(_, symbol, _, page)| navigation(model, *symbol, page.clone(), None));
+    Some(row![items.next()?].extend(items).spacing(gap::SM).into())
+}
+
 fn section(title: &'static str) -> View<'static> {
     container(muted(title).size(size::BODY))
-        .padding(iced::Padding::new(gap::XS).top(gap::SM).left(gap::MD))
+        .padding(iced::Padding::new(gap::XS).top(gap::SM))
         .into()
 }
 
-fn navigation(symbol: char, label: &str, page: Page, active: bool, count: usize) -> View<'_> {
+fn navigation<'a>(model: &Model, symbol: char, page: Page, name: Option<&'a str>) -> View<'a> {
+    let active = model.catalog.page == page
+        || matches!(
+            (&page, &model.catalog.page),
+            (Page::Service(service), Page::PublicPlaylist(provider, _)) if service == provider
+        );
+    let count = match page {
+        Page::Queue => model.player.queue.tracks.len(),
+        Page::Library => model.catalog.playlists.len(),
+        Page::Downloads => model
+            .downloads
+            .values()
+            .filter(|progress| matches!(progress.status, Status::Running | Status::Queued))
+            .count(),
+        _ => 0,
+    };
     let tone = if active {
         LabelTone::Accent
     } else {
         LabelTone::Normal
     };
-    Button::new(
-        row![
-            icon(symbol)
-                .size(font::ICON_SIZE)
-                .line_height(text::LineHeight::Relative(1.0))
-                .width(gap::XL)
-                .align_x(Center),
-            (page != Page::Queue).then(|| ellipsis::label(label, size::TITLE, tone)),
-            (count > 0).then(|| Badge::accent(count.to_string())),
-        ]
-        .align_y(Center)
-        .spacing(gap::SM),
-    )
-    .height(34)
-    .width(Fill)
-    .on_press(Msg::Navigate(page))
-    .build()
-    .style(uikit::button::tab(active))
-    .into()
+    let entry = row![
+        icon(symbol)
+            .size(font::ICON_SIZE)
+            .line_height(1.0)
+            .width(uikit::control::CONTROL_HEIGHT)
+            .align_x(Center),
+        name.map(|name| label(name, size::TITLE, tone)),
+        (count > 0).then(|| Badge::accent(count.to_string())),
+    ]
+    .align_y(Center);
+    Button::new(entry)
+        .padding(0)
+        .width(if name.is_some() { Fill } else { iced::Shrink })
+        .on_press(Msg::Navigate(page))
+        .build()
+        .style(uikit::button::tab(active))
+        .into()
 }

@@ -44,8 +44,8 @@ fn header(model: &Model) -> View<'_> {
         .align_y(Center);
     if page == &Page::Library {
         header = header.push(
-            Button::primary("Новый плейлист")
-                .hug()
+            Button::icon(icons::PLAYLIST_PLUS)
+                .variant(ButtonVariant::Primary)
                 .on_press(Msg::Dialog(Some(Dialog::Playlist))),
         );
     }
@@ -63,8 +63,8 @@ fn header(model: &Model) -> View<'_> {
     }
     if model.catalog.more && model.catalog.remote_page.is_some() {
         header = header.push(
-            Button::neutral("Ещё из медиатеки")
-                .hug()
+            Button::icon(glyph::CHEVRON_DOWN)
+                .variant(ButtonVariant::Neutral)
                 .on_press_maybe(model.catalog.request.is_none().then_some(Msg::More)),
         );
     }
@@ -77,33 +77,27 @@ fn header(model: &Model) -> View<'_> {
                 queue.tracks.len()
             )))
             .push(
-                Button::neutral("Очистить")
-                    .hug()
+                Button::icon(icons::PLAYLIST_REMOVE)
+                    .variant(ButtonVariant::Neutral)
                     .on_press(Msg::Player(Player::Clear)),
             );
     }
     if matches!(page, Page::PublicPlaylist(..) | Page::Queue) && !model.rows().is_empty() {
-        header = header.push(
-            Button::secondary("В плейлист")
-                .hug()
-                .on_press(Msg::Dialog(Some(Dialog::CopyPlaylist))),
-        );
+        header = header
+            .push(Button::icon(glyph::SAVE).on_press(Msg::Dialog(Some(Dialog::CopyPlaylist))));
     }
     if matches!(
         page,
         Page::Album(_) | Page::Playlist(..) | Page::PublicPlaylist(..) | Page::Queue
     ) && model.rows().iter().any(|t| model.can_download(t))
     {
-        header = header.push(
-            Button::secondary("Скачать доступные")
-                .hug()
-                .on_press(Msg::Transfer(Transfer::Queue(None))),
-        );
+        header = header
+            .push(Button::icon(glyph::DOWNLOAD).on_press(Msg::Transfer(Transfer::Queue(None))));
     }
     if !model.rows().is_empty() && page != &Page::Queue {
         header = header.push(
-            Button::primary("Слушать")
-                .hug()
+            Button::icon(icons::PLAY)
+                .variant(ButtonVariant::Primary)
                 .on_press(Msg::Player(Player::Play(0))),
         );
     }
@@ -146,11 +140,11 @@ fn empty(model: &Model) -> View<'_> {
         ),
         Page::Library => (
             "Плейлистов пока нет",
-            "Создайте первый плейлист или нажмите «Добавить» рядом с треком.",
+            "Создайте первый плейлист или нажмите на значок списка с плюсом рядом с треком.",
         ),
         Page::Playlist(..) => (
             "Плейлист пуст",
-            "Нажмите «Добавить» рядом с треком и выберите этот плейлист.",
+            "Нажмите на значок списка с плюсом рядом с треком и выберите этот плейлист.",
         ),
         Page::Service(_) => (
             "Подборки пока недоступны",
@@ -197,25 +191,16 @@ fn empty(model: &Model) -> View<'_> {
     .align_x(Center)
     .spacing(gap::MD);
     if matches!(page, Page::Home) {
-        let mut actions = row![
-            Button::primary("Выбрать файлы")
-                .hug()
-                .on_press(Msg::Library(Library::Pick)),
-        ];
+        let mut actions = row![file_picker()];
         if let Some(service) = model.providers.services().next() {
-            actions = actions.push(
-                Button::secondary(service.name())
-                    .hug()
-                    .on_press(Msg::Navigate(Page::Service(service.id()))),
-            );
+            let button = service
+                .icon()
+                .map_or_else(|| Button::secondary(service.name()).hug(), Button::icon);
+            actions = actions.push(button.on_press(Msg::Navigate(Page::Service(service.id()))));
         }
         body = body.push(actions.spacing(gap::SM));
-    } else if page == &Page::Downloaded && model.providers.remote().next().is_some() {
-        body = body.push(
-            Button::primary("Добавить ссылку")
-                .hug()
-                .on_press(Msg::Dialog(Some(Dialog::Link))),
-        );
+    } else if page == &Page::Downloaded {
+        body = body.push(link_button(model, ButtonVariant::Primary));
     }
     container(body).center(Fill).into()
 }

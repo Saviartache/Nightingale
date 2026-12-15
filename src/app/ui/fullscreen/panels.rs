@@ -53,14 +53,11 @@ pub(super) fn queue(model: &Model) -> View<'_> {
         .id("fullscreen-queue")
         .style(scrollbar::style())
         .height(Fill);
-    let clear = Button::neutral("Очистить")
-        .hug()
-        .on_press(Msg::Player(Player::Clear));
     column![
         row![
             heading("Очередь").width(Fill),
             text(format!("{} / {len}", queue.rank() + 1)).size(size::TITLE),
-            clear,
+            control(icons::PLAYLIST_REMOVE, Msg::Player(Player::Clear), None),
         ]
         .spacing(gap::SM)
         .align_y(Center),
@@ -81,14 +78,12 @@ pub(super) fn lyrics(model: &Model) -> View<'_> {
     let follow = timed && model.fullscreen.follow;
     let current = active(lines, model.player.position);
     let toggle = timed.then(|| {
-        let title = if follow {
-            "Весь текст"
+        let symbol = if follow {
+            icons::TEXT_LONG
         } else {
-            "Автопрокрутка"
+            icons::ARROW_COLLAPSE_DOWN
         };
-        Button::neutral(title)
-            .hug()
-            .on_press(Msg::Screen(Action::Follow(!follow)))
+        control(symbol, Msg::Screen(Action::Follow(!follow)), None)
     });
     let content = if follow {
         let index = current.unwrap_or(0);

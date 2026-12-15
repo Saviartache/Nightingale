@@ -12,6 +12,10 @@ mod settings;
 mod sidebar;
 mod viewport;
 
+#[cfg(all(test, feature = "desktop-test"))]
+#[path = "../../../tests/app/buttons.rs"]
+mod buttons;
+
 use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, Transfer};
 use ellipsis::{Tone as LabelTone, label};
 pub(super) use frame::{frame, root_style};
@@ -34,7 +38,9 @@ pub(super) fn startup(error: Option<&str>) -> View<'_> {
         Some(reason) => column![
             heading("Не удалось открыть медиатеку"),
             text(reason),
-            Button::primary("Повторить").on_press(Msg::Retry),
+            Button::icon(glyph::REFRESH)
+                .variant(ButtonVariant::Primary)
+                .on_press(Msg::Retry),
         ],
         None => column![heading("Nightingale"), muted("Открываем медиатеку…")],
     };
@@ -68,25 +74,18 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         Page::Downloads => downloads::view(model),
         _ => catalog::view(model),
     };
-    let import = if model.importing == 0 {
-        "Импорт"
-    } else {
-        "Импорт…"
-    };
     let search = row![
         TextInput::new("Поиск треков и исполнителей", &model.catalog.query)
             .on_input(|s| Msg::Input(Field::Search, s))
             .on_submit(Msg::Find)
             .width(Fill),
         tool(glyph::SEARCH, Msg::Find),
-        model.providers.remote().next().map(|_| {
-            Button::secondary("По ссылке")
-                .hug()
-                .on_press(Msg::Dialog(Some(Dialog::Link)))
-        }),
-        Button::primary(import)
-            .hug()
-            .on_press_maybe((model.importing == 0).then_some(Msg::Library(Library::Pick))),
+        link_button(model, ButtonVariant::Secondary),
+        if model.importing == 0 {
+            file_picker()
+        } else {
+            Button::icon(glyph::SPINNER).variant(ButtonVariant::Primary)
+        },
         (!model.config.sidebar_visible("settings"))
             .then(|| tool(icons::COG, Msg::Navigate(Page::Settings))),
     ]
@@ -107,6 +106,21 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
     .padding(gap::LG)
     .spacing(gap::LG)
     .into()
+}
+
+fn link_button(model: &Model, variant: ButtonVariant) -> Option<Button<'static, Msg>> {
+    model.providers.remote().next()?;
+    Some(
+        Button::icon(glyph::LINK)
+            .variant(variant)
+            .on_press(Msg::Dialog(Some(Dialog::Link))),
+    )
+}
+
+fn file_picker() -> Button<'static, Msg> {
+    Button::icon(glyph::FOLDER_OPEN)
+        .variant(ButtonVariant::Primary)
+        .on_press(Msg::Library(Library::Pick))
 }
 
 fn notice(failed: bool, message: &str) -> View<'_> {

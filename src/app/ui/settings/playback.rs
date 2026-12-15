@@ -20,8 +20,8 @@ fn autostart(state: &State) -> View<'_> {
             muted(error)
                 .width(Fill)
                 .wrapping(text::Wrapping::WordOrGlyph),
-            Button::neutral("Повторить")
-                .hug()
+            Button::icon(glyph::REFRESH)
+                .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Preference(Action::Retry)),
         ]
         .spacing(gap::SM)

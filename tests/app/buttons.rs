@@ -1,0 +1,202 @@
+use super::{
+    Dialog, Library, Model, Msg, Page, Player, Transfer, View, catalog, dialog, glyph, icons, view,
+};
+use crate::app::{Bootstrap, chrome};
+use crate::core::Track;
+use crate::downloads::Download;
+use crate::storage::Storage;
+use iced::advanced::widget::{Id, Operation, Tree};
+use iced::advanced::{Layout, Shell, clipboard, layout::Limits, renderer::Headless};
+use iced::mouse::{Button, Cursor, Event as Mouse};
+use iced::{Event, Pixels, Point, Rectangle, Renderer, Size};
+use std::sync::Arc;
+
+pub(super) const AREA: Size = Size::new(1137.0, 762.0);
+
+struct Target<'a>(&'a str, Option<Point>);
+
+impl Operation for Target<'_> {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        visit(self);
+    }
+
+    fn text(&mut self, _: Option<&Id>, bounds: Rectangle, text: &str) {
+        if self.1.is_none() && text == self.0 {
+            self.1 = Some(bounds.center());
+        }
+    }
+}
+
+pub(super) async fn renderer() -> Renderer {
+    <Renderer as Headless>::new(uikit::font::NERD_FONT, Pixels(16.0), None)
+        .await
+        .expect("headless renderer for desktop tests")
+}
+
+pub(super) fn model() -> (tempfile::TempDir, Model) {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let boot = Bootstrap::isolated(storage).unwrap();
+    let (model, _) = Arc::new(boot).start().unwrap();
+    (temp, model)
+}
+
+pub(super) fn click(
+    renderer: &Renderer,
+    view: View<'_>,
+    label: &str,
+    button: Button,
+) -> (Point, Vec<Msg>) {
+    let (point, captured, messages) = interact(renderer, view, label, button);
+    if button == Button::Left {
+        assert!(captured, "uncaptured click on {label}");
+    }
+    (point, messages)
+}
+
+fn interact(
+    renderer: &Renderer,
+    mut view: View<'_>,
+    label: &str,
+    button: Button,
+) -> (Point, bool, Vec<Msg>) {
+    let mut tree = Tree::new(view.as_widget());
+    let limits = Limits::new(Size::ZERO, AREA);
+    let widget = view.as_widget_mut();
+    let node = widget.layout(&mut tree, renderer, &limits);
+    let layout = Layout::new(&node);
+    let mut target = Target(label, None);
+    widget.operate(&mut tree, layout, renderer, &mut target);
+    let point = target.1.unwrap_or_else(|| panic!("missing {label:?}"));
+    assert!(layout.bounds().contains(point));
+    let mut messages = Vec::new();
+    let mut captured = false;
+    for event in [Mouse::ButtonPressed(button), Mouse::ButtonReleased(button)] {
+        let mut shell = Shell::new(&mut messages);
+        widget.update(
+            &mut tree,
+            &Event::Mouse(event),
+            layout,
+            Cursor::Available(point),
+            renderer,
+            &mut clipboard::Null,
+            &mut shell,
+            &layout.bounds(),
+        );
+        if matches!(event, Mouse::ButtonPressed(_)) {
+            captured = shell.is_event_captured();
+        }
+    }
+    (point, captured, messages)
+}
+
+fn remote_track() -> Track {
+    Download::direct("https://example.org/song.flac")
+        .unwrap()
+        .track
+}
+
+#[tokio::test]
+async fn toolbar_icons_dispatch_actions_and_keep_busy_import_disabled() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let window = chrome::Window::default();
+    model.catalog.tracks.push(remote_track());
+    let press = |symbol: char| {
+        let panel = view(&model, &window);
+        click(&renderer, panel, &symbol.to_string(), Button::Left)
+    };
+    let (link, messages) = press(glyph::LINK);
+    assert!(matches!(
+        messages.as_slice(),
+        [Msg::Dialog(Some(Dialog::Link))]
+    ));
+    let (folder, messages) = press(glyph::FOLDER_OPEN);
+    assert!(matches!(messages.as_slice(), [Msg::Library(Library::Pick)]));
+    let (play, messages) = press(icons::PLAY);
+    assert!(matches!(
+        messages.as_slice(),
+        [Msg::Player(Player::Play(0))]
+    ));
+    assert!(link.x < folder.x && folder.y < play.y);
+    assert!((folder.x - play.x).abs() < 1.0);
+    model.importing = 1;
+    let (busy, captured, messages) = interact(
+        &renderer,
+        view(&model, &window),
+        &glyph::SPINNER.to_string(),
+        Button::Left,
+    );
+    assert_eq!(folder, busy);
+    assert!(!captured && messages.is_empty());
+}
+
+#[tokio::test]
+async fn playlist_and_queue_icons_act_on_the_track_or_whole_list() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let track = remote_track();
+    model.catalog.tracks.push(track.clone());
+    let action = |model: &Model, symbol: char| {
+        let panel = catalog::view(model);
+        click(&renderer, panel, &symbol.to_string(), Button::Left).1
+    };
+    assert!(matches!(
+        action(&model, glyph::DOWNLOAD).as_slice(),
+        [Msg::Transfer(Transfer::Queue(Some(0)))]
+    ));
+    assert!(matches!(
+        action(&model, icons::PLAYLIST_PLUS).as_slice(),
+        [Msg::Library(Library::ChoosePlaylist(0))]
+    ));
+    assert!(matches!(
+        action(&model, glyph::PLUS).as_slice(),
+        [Msg::Player(Player::Append(0))]
+    ));
+    model.catalog.page = Page::Queue;
+    model.player.queue.push(track);
+    assert!(matches!(
+        action(&model, glyph::DOWNLOAD).as_slice(),
+        [Msg::Transfer(Transfer::Queue(None))]
+    ));
+    assert!(matches!(
+        action(&model, glyph::SAVE).as_slice(),
+        [Msg::Dialog(Some(Dialog::CopyPlaylist))]
+    ));
+    assert!(matches!(
+        action(&model, icons::PLAYLIST_REMOVE).as_slice(),
+        [Msg::Player(Player::Clear)]
+    ));
+}
+
+#[tokio::test]
+async fn dialog_icons_keep_playlist_and_file_actions_separate() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.catalog.page = Page::Playlist(42, "Mix".into());
+    let press = |dialog: &Dialog, symbol: char| {
+        let panel = dialog::show(&model, dialog, 0.0);
+        click(&renderer, panel, &symbol.to_string(), Button::Left).1
+    };
+    assert!(matches!(
+        press(&Dialog::Link, glyph::DOWNLOAD).as_slice(),
+        [Msg::Library(Library::Link(true))]
+    ));
+
+    let mut track = remote_track();
+    let remote = Dialog::Details(Box::new(track.clone()));
+    assert!(matches!(
+        press(&remote, glyph::PAPERCLIP).as_slice(),
+        [Msg::Library(Library::Attach)]
+    ));
+    track.local_path = Some("music/song.flac".into());
+    let local = Dialog::Details(Box::new(track.clone()));
+    assert!(matches!(
+        press(&local, icons::PLAYLIST_MINUS).as_slice(),
+        [Msg::Library(Library::Unlink(42, id))] if *id == track.id
+    ));
+    assert!(matches!(
+        press(&local, glyph::TRASH).as_slice(),
+        [Msg::Dialog(Some(Dialog::Remove(item)))] if item.id == track.id
+    ));
+}

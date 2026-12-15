@@ -9,8 +9,8 @@ use uikit::widgets::Toggle;
 pub(super) fn view(model: &Model) -> View<'_> {
     let header = row![
         heading("Настройки").width(Fill),
-        Button::neutral("Сменить тему")
-            .hug()
+        Button::icon(icons::THEME_LIGHT_DARK)
+            .variant(ButtonVariant::Neutral)
             .on_press(Msg::NextTheme),
     ]
     .align_y(Center);
@@ -88,8 +88,8 @@ fn providers(model: &Model) -> View<'_> {
 fn menu(model: &Model) -> View<'_> {
     let header = row![
         section(glyph::BARS, "Боковое меню"),
-        Button::neutral("Показать всё")
-            .hug()
+        Button::icon(glyph::EYE)
+            .variant(ButtonVariant::Neutral)
             .on_press_maybe((!model.config.hidden_sidebar.is_empty()).then_some(Msg::ResetSidebar)),
     ]
     .align_y(Center);
@@ -121,8 +121,8 @@ fn storage(model: &Model) -> View<'_> {
     column![
         row![
             section(glyph::FOLDER, "Хранилище"),
-            Button::neutral("Копировать путь")
-                .hug()
+            Button::icon(glyph::COPY)
+                .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Preference(Action::CopyPath)),
         ]
         .align_y(Center),
@@ -131,16 +131,16 @@ fn storage(model: &Model) -> View<'_> {
             .wrapping(text::Wrapping::WordOrGlyph)
             .size(size::LEAD),
         row![
-            Button::secondary("Создать копию базы")
-                .width(Fill)
-                .on_press(Msg::Library(Library::Backup)),
-            Button::secondary("Восстановить базу")
-                .width(Fill)
-                .on_press(Msg::Dialog(Some(Dialog::Restore))),
-            Button::neutral("Очистить кеш")
-                .width(Fill)
+            muted("Резервная копия"),
+            Button::icon(icons::DATABASE_EXPORT).on_press(Msg::Library(Library::Backup)),
+            Button::icon(icons::DATABASE_IMPORT).on_press(Msg::Dialog(Some(Dialog::Restore))),
+            Space::new().width(Fill),
+            muted("Кеш"),
+            Button::icon(icons::BROOM)
+                .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Library(Library::ClearCache)),
         ]
+        .align_y(Center)
         .spacing(gap::SM),
     ]
     .spacing(gap::MD)

@@ -6,15 +6,9 @@ use uikit::widgets::ProgressBar;
 pub(super) fn view(model: &Model) -> View<'_> {
     let header = row![
         container(heading("Загрузки")).width(Fill),
-        Button::secondary("Скачано")
-            .hug()
-            .on_press(Msg::Navigate(Page::Downloaded)),
+        Button::icon(icons::DOWNLOAD_CIRCLE).on_press(Msg::Navigate(Page::Downloaded)),
+        link_button(model, ButtonVariant::Primary),
     ]
-    .push(model.providers.remote().next().map(|_| {
-        Button::primary("Добавить ссылку")
-            .hug()
-            .on_press(Msg::Dialog(Some(Dialog::Link)))
-    }))
     .align_y(Center)
     .spacing(gap::SM);
     let rows = if model.downloads.is_empty() {

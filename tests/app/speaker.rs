@@ -1,70 +1,9 @@
-use super::{Msg, Player, View, icons, speaker};
-use crate::app::{Bootstrap, Model, Page, chrome, equalizer::Action, ui};
+use super::super::buttons::{AREA, click, model, renderer};
+use super::{Msg, Player, icons, speaker};
+use crate::app::{Model, Page, chrome, equalizer::Action, ui};
 use crate::core::equalizer::Preset;
-use crate::storage::Storage;
-use iced::advanced::widget::{Id, Operation, Tree};
-use iced::advanced::{Layout, Shell, clipboard, layout::Limits, renderer::Headless};
-use iced::mouse::{Button, Cursor, Event as Mouse};
-use iced::{Event, Pixels, Point, Rectangle, Renderer, Size};
-use std::sync::Arc;
+use iced::mouse::Button;
 use uikit::font::glyph;
-
-const AREA: Size = Size::new(1137.0, 762.0);
-
-struct Target<'a>(&'a str, Option<Point>);
-
-impl Operation for Target<'_> {
-    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
-        visit(self);
-    }
-
-    fn text(&mut self, _: Option<&Id>, bounds: Rectangle, text: &str) {
-        if text == self.0 {
-            self.1 = Some(bounds.center());
-        }
-    }
-}
-
-async fn renderer() -> Renderer {
-    <Renderer as Headless>::new(uikit::font::NERD_FONT, Pixels(16.0), None)
-        .await
-        .expect("headless renderer for desktop tests")
-}
-
-fn click(
-    renderer: &Renderer,
-    mut view: View<'_>,
-    label: &str,
-    button: Button,
-) -> (Point, Vec<Msg>) {
-    let mut tree = Tree::new(view.as_widget());
-    let limits = Limits::new(Size::ZERO, AREA);
-    let widget = view.as_widget_mut();
-    let node = widget.layout(&mut tree, renderer, &limits);
-    let layout = Layout::new(&node);
-    let mut target = Target(label, None);
-    widget.operate(&mut tree, layout, renderer, &mut target);
-    let point = target.1.unwrap_or_else(|| panic!("missing {label}"));
-    assert!(layout.bounds().contains(point));
-    let mut messages = Vec::new();
-    for event in [Mouse::ButtonPressed(button), Mouse::ButtonReleased(button)] {
-        let mut shell = Shell::new(&mut messages);
-        widget.update(
-            &mut tree,
-            &Event::Mouse(event),
-            layout,
-            Cursor::Available(point),
-            renderer,
-            &mut clipboard::Null,
-            &mut shell,
-            &layout.bounds(),
-        );
-        if matches!(event, Mouse::ButtonPressed(Button::Left)) {
-            assert!(shell.is_event_captured(), "uncaptured click on {label}");
-        }
-    }
-    (point, messages)
-}
 
 #[tokio::test]
 async fn speaker_clicks_distinguish_mute_from_equalizer_in_both_states() {
@@ -86,10 +25,7 @@ async fn speaker_clicks_distinguish_mute_from_equalizer_in_both_states() {
 #[tokio::test]
 async fn equalizer_keeps_player_interactive_and_intercepts_catalog_clicks() {
     let renderer = renderer().await;
-    let temp = tempfile::tempdir().unwrap();
-    let storage = Storage::at(temp.path().join("store")).unwrap();
-    let boot = Bootstrap::isolated(storage).unwrap();
-    let (mut model, _startup) = Arc::new(boot).start().unwrap();
+    let (_temp, mut model) = model();
     let window = chrome::Window::default();
     let press = |model: &mut Model, label: &str, button| {
         let (point, messages) = click(&renderer, ui::view(model, &window), label, button);

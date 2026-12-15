@@ -7,6 +7,7 @@ use uikit::control::CONTROL_HEIGHT;
 use uikit::{color, skeleton};
 
 const FRAME: Duration = Duration::from_millis(40);
+const ACTIONS: usize = 5;
 const WIDTHS: [(f32, f32); 3] = [(0.76, 0.42), (0.54, 0.34), (0.67, 0.48)];
 
 pub(super) fn rows(count: usize) -> View<'static> {
@@ -109,14 +110,12 @@ fn draw_row(renderer: &mut Renderer, row: Rectangle, widths: (f32, f32), tone: C
     bar(0.0, 0.0, side, side, radius::CONTROL);
     bar(cover, 0.0, COVER, COVER, radius::CONTROL);
     let mut end = row.width;
-    let action = 2.0 * side - gap::SM;
-    let actions = [side, side, action, action, side];
-    let needed = actions.iter().sum::<f32>() + 4.0 * gap::SM;
+    let needed = ACTIONS as f32 * side + (ACTIONS - 1) as f32 * gap::SM;
     if row.width - text - DURATION_WIDTH - needed >= 120.0 {
-        let height = side - gap::SM;
-        for (index, width) in actions.into_iter().enumerate() {
-            end -= width;
-            bar(end + gap::XS, 0.0, width - gap::SM, height, radius::CONTROL);
+        let size = side - gap::SM;
+        for index in 0..ACTIONS {
+            end -= side;
+            bar(end + gap::XS, 0.0, size, size, radius::CONTROL);
             if index > 0 {
                 end -= gap::SM;
             }
