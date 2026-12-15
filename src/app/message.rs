@@ -156,6 +156,7 @@ pub enum Message {
     Limit(usize),
     Saved(Result<(), String>),
     Notice(Result<String, String>),
+    ExpireError(tokio::time::Instant),
     Dismiss,
 }
 

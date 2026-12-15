@@ -153,22 +153,6 @@ impl App {
 }
 
 impl Model {
-    pub(super) fn notify(&mut self, result: Result<String, String>) {
-        match result {
-            Ok(text) if text.is_empty() => {}
-            Ok(text) => self.notice = Some((false, text)),
-            Err(error) => {
-                eprintln!(r#"{{"event":"operation_failed"}}"#);
-                self.notice = Some((true, error));
-            }
-        }
-    }
-
-    pub(super) fn error(&mut self, error: String) -> Task<Message> {
-        self.notify(Err(error));
-        Task::none()
-    }
-
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
         use Message as M;
         if self.saving.closing
@@ -270,6 +254,7 @@ impl Model {
             M::Transfer(action) => return self.transfer(action),
             M::Download(event) => return self.download_event(*event),
             M::Notice(result) => self.notify(result),
+            M::ExpireError(started) => self.expire_error(started),
             M::Dismiss => self.notice = None,
             M::Details(index) => {
                 if let Some(track) = self.rows().get(index).cloned() {

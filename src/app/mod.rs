@@ -11,6 +11,7 @@ mod fullscreen;
 mod library;
 mod message;
 mod mini;
+mod notice;
 mod persistence;
 mod playback;
 mod preferences;
@@ -97,6 +98,7 @@ pub(crate) struct Model {
     saving: Saving,
     dialog: Option<Dialog>,
     notice: Option<(bool, String)>,
+    last_error_at: Option<tokio::time::Instant>,
     playlist_name: String,
     link: String,
     importing: usize,
@@ -127,6 +129,9 @@ impl App {
         Subscription::batch([
             iced::event::listen_with(chrome::event),
             self.window.motion(),
+            self.model
+                .as_deref()
+                .map_or_else(Subscription::none, Model::error_timer),
             uikit::tray::events().filter_map(tray::message),
             #[cfg(windows)]
             Subscription::run(crate::platform::taskbar::changes).map(Message::TaskbarTheme),

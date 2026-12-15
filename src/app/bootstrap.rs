@@ -108,6 +108,7 @@ impl Bootstrap {
             saving: Saving::default(),
             dialog: None,
             notice: None,
+            last_error_at: None,
             playlist_name: String::new(),
             link: String::new(),
             importing: 0,
