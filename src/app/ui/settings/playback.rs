@@ -86,7 +86,7 @@ pub(super) fn queue(model: &Model) -> View<'static> {
 pub(super) fn network(model: &Model) -> View<'static> {
     let config = &model.config;
     let limit = config.download_limit as u8;
-    let mut limits = column![
+    let limits = column![
         row![
             text("Одновременных загрузок").size(size::LEAD).width(Fill),
             Badge::accent(limit.to_string()),
@@ -96,22 +96,22 @@ pub(super) fn network(model: &Model) -> View<'static> {
     ]
     .width(Fill)
     .spacing(gap::XS);
-    if !model.filters.is_empty() {
-        limits = limits.push(
-            row![
-                Toggle::new(config.block_ads)
-                    .label("Блокировать рекламу и трекеры")
-                    .on_toggle(Msg::Block),
-                tool(glyph::REFRESH, Msg::RefreshRules),
-            ]
-            .spacing(gap::SM)
-            .align_y(Center),
-        );
-    }
+    let filters = (!model.filters.is_empty()).then(|| {
+        let blocking = Toggle::new(config.block_ads)
+            .label("Блокировать рекламу и трекеры")
+            .on_toggle(Msg::Block);
+        row![
+            container(blocking).width(Fill),
+            tool(glyph::REFRESH, Msg::RefreshRules),
+        ]
+        .spacing(gap::SM)
+        .align_y(Center)
+    });
     let downloads = column![
         Toggle::new(!config.ask_quality)
             .label("Скачивать трек в один клик")
             .on_toggle(|on| Msg::Preference(Action::AskQuality(!on))),
+        filters,
         muted("Включая опцию, я подтверждаю право на скачивание. Плеер выберет лучшее качество. Для нескольких треков нужно подтверждение."),
     ]
     .width(Fill)

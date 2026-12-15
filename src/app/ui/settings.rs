@@ -110,11 +110,9 @@ fn storage(model: &Model) -> View<'_> {
             .wrapping(text::Wrapping::WordOrGlyph)
             .size(size::LEAD),
         row![
-            muted("Резервная копия"),
+            muted("Резервная копия").width(Fill),
             Button::icon(icons::DATABASE_EXPORT).on_press(Msg::Library(Library::Backup)),
             Button::icon(icons::DATABASE_IMPORT).on_press(Msg::Dialog(Some(Dialog::Restore))),
-            Space::new().width(Fill),
-            muted("Кеш"),
             Button::icon(icons::BROOM)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Library(Library::ClearCache)),

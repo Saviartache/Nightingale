@@ -261,6 +261,9 @@ async fn settings_keep_button_icons_without_decorative_glyphs() {
     let mut tree = Tree::new(panel.as_widget());
     let widget = panel.as_widget_mut();
     let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, AREA));
+    let mut cache = Target("Кеш", None);
+    widget.operate(&mut tree, Layout::new(&node), &renderer, &mut cache);
+    assert!(cache.1.is_none());
     let providers = model
         .providers
         .registered_remote()
@@ -278,4 +281,45 @@ async fn settings_keep_button_icons_without_decorative_glyphs() {
     let theme = icons::THEME_LIGHT_DARK.to_string();
     let (_, messages) = click(&renderer, panel, &theme, Button::Left);
     assert!(matches!(messages.as_slice(), [Msg::NextTheme]));
+}
+
+#[tokio::test]
+async fn settings_actions_align_with_the_right_edge_at_different_widths() {
+    let renderer = renderer().await;
+    let (_temp, model) = model();
+    let step = uikit::control::CONTROL_HEIGHT + uikit::layout::gap::SM;
+    for width in [640.0, AREA.width] {
+        let press = |symbol: char| {
+            let (point, captured, messages) = interact(
+                &renderer,
+                super::settings::view(&model),
+                Target(&symbol.to_string(), None),
+                Button::Left,
+                Size::new(width, 1400.0),
+            );
+            assert!(captured);
+            (point, messages)
+        };
+        let (copy, _) = press(glyph::COPY);
+        let (export, backup) = press(icons::DATABASE_EXPORT);
+        let (import, restore) = press(icons::DATABASE_IMPORT);
+        let (broom, clear) = press(icons::BROOM);
+        assert_eq!(broom.x, copy.x);
+        assert_eq!(import, Point::new(broom.x - step, broom.y));
+        assert_eq!(export, Point::new(import.x - step, broom.y));
+        assert!(matches!(backup.as_slice(), [Msg::Library(Library::Backup)]));
+        assert!(matches!(
+            restore.as_slice(),
+            [Msg::Dialog(Some(Dialog::Restore))]
+        ));
+        assert!(matches!(
+            clear.as_slice(),
+            [Msg::Library(Library::ClearCache)]
+        ));
+        if !model.filters.is_empty() {
+            let (refresh, messages) = press(glyph::REFRESH);
+            assert_eq!(refresh.x, copy.x);
+            assert!(matches!(messages.as_slice(), [Msg::RefreshRules]));
+        }
+    }
 }
