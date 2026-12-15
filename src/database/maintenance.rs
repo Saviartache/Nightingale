@@ -2,7 +2,7 @@ use rusqlite::backup::{Backup, NO_PROGRESS, StepResult};
 use rusqlite::{Connection, MAIN_DB, OpenFlags};
 use tempfile::NamedTempFile;
 
-use super::{APP_ID, Database, DbResult, MIGRATIONS, media, migrate};
+use super::{APP_ID, Database, DbResult, MIGRATIONS, context, media, migrate};
 
 const SNAPSHOT: &str = "backups/database.sqlite3";
 
@@ -87,7 +87,7 @@ fn verify(snapshot: &Connection, db: &Connection) -> DbResult<()> {
         [],
         |row| row.get(0),
     )?;
-    if !valid {
+    if !valid || context::load(snapshot).is_err() {
         return Err("Повреждена очередь в резервной копии".into());
     }
     Ok(())

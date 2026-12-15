@@ -98,11 +98,14 @@ impl Model {
         let text = self.catalog.query.trim();
         if search::is_link(text) {
             // Only an explicit submission should open a pasted link.
-            return self.select_page(tab.unwrap_or_else(|| Page::Search(text.into())));
+            let page = tab.unwrap_or_else(|| Page::Search(text.into()));
+            self.catalog.invalidate_tabs();
+            return self.select_page(page);
         }
         let target = tab.as_ref().unwrap_or_else(|| self.catalog.target());
         let provider = target.service_id();
         if text.is_empty() {
+            self.catalog.invalidate_tabs();
             return self.select_page(provider.map_or(Page::Home, Page::Service));
         }
         if let Some(id) = provider {
@@ -114,13 +117,19 @@ impl Model {
                 return self.select_page(Page::Service(id));
             }
         }
-        self.select_page(Page::Search(SearchQuery {
+        let query = SearchQuery {
             text: text.to_owned(),
             scope: Scope {
                 kind: self.catalog.search_kind,
                 provider,
             },
-        }))
+        };
+        if tab.is_some()
+            && let Some(task) = self.restore_tab(&query)
+        {
+            return task;
+        }
+        self.select_page(Page::Search(query))
     }
 
     pub(in crate::app) fn select_page(&mut self, page: Page) -> Task<Message> {
@@ -134,6 +143,7 @@ impl Model {
         if !page.needs_catalog() {
             return self.navigate(page);
         }
+        self.catalog.prepare_tabs(&page);
         if let Page::Search(query) = &page
             && page != self.catalog.page
         {
@@ -156,20 +166,27 @@ impl Model {
 
     pub(super) fn commit_page(&mut self) -> Task<Message> {
         match self.catalog.pending_page.take() {
-            Some(page) if page != self.catalog.page => self.show_page(page),
+            Some(page) if page != self.catalog.page => {
+                self.show_page(page);
+                self.scroll_catalog()
+            }
             _ => Task::none(),
         }
     }
 
     pub(in crate::app) fn navigate(&mut self, page: Page) -> Task<Message> {
+        self.catalog.prepare_tabs(&page);
         self.dialog = None;
         self.catalog.pending_page = None;
         self.catalog.show_loading = page.needs_catalog();
-        Task::batch([self.show_page(page), self.load(false)])
+        self.show_page(page);
+        Task::batch([self.scroll_catalog(), self.load(false)])
     }
 
-    fn show_page(&mut self, page: Page) -> Task<Message> {
+    pub(super) fn show_page(&mut self, page: Page) {
         let catalog = &mut self.catalog;
+        catalog.save_tab();
+        catalog.list_id = 0;
         if catalog.parents.last() == Some(&page) {
             catalog.parents.pop();
         } else if let Page::Browse(_, target) = &page
@@ -202,7 +219,6 @@ impl Model {
         if self.catalog.visible == 0 {
             self.catalog.visible = 24;
         }
-        self.scroll_catalog()
     }
 
     pub(in crate::app) fn scroll_catalog(&self) -> Task<Message> {

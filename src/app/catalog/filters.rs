@@ -177,7 +177,11 @@ impl Model {
             self.check_downloads();
         }
         self.catalog.first = 0;
-        Task::batch([self.scroll_catalog(), self.load_art()])
+        Task::batch([
+            self.scroll_catalog(),
+            self.refilter_queue(),
+            self.load_art(),
+        ])
     }
 
     pub(super) fn check_downloads(&mut self) {

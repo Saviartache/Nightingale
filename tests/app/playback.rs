@@ -1,3 +1,5 @@
+#[path = "playback/context.rs"]
+mod context;
 #[path = "playback/continuation.rs"]
 mod continuation;
 #[path = "navigation.rs"]

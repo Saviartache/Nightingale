@@ -40,7 +40,7 @@ pub(super) struct State {
     matches: Vec<usize>,
     pub(super) first: usize,
     pub(super) visible: usize,
-    cursor: (usize, usize, bool),
+    cursor: (usize, usize, bool, Option<usize>),
     length: usize,
 }
 
@@ -111,7 +111,8 @@ impl Model {
             .mini
             .waveform
             .sync(&self.storage, &self.player, &self.native);
-        let cursor = (queue.rank(), queue.index, queue.shuffle);
+        let context = queue.context.as_ref().map(|c| c.list.index);
+        let cursor = (queue.rank(), queue.index, queue.shuffle, context);
         let moved = self.mini.cursor != cursor;
         let changed = self.mini.length != queue.tracks.len();
         self.mini.cursor = cursor;

@@ -54,7 +54,11 @@ async fn version_two_catalog_gains_empty_preview_storage_without_losing_metadata
     {
         let old = Connection::open(storage.resolve("database.sqlite3").unwrap()).unwrap();
         old.execute_batch(
-            "DROP TABLE smart_playlists; DROP TABLE artwork_previews; PRAGMA user_version=2;",
+            "DROP TABLE playback_context;
+             DROP TABLE playback_context_tracks;
+             DROP TABLE smart_playlists;
+             DROP TABLE artwork_previews;
+             PRAGMA user_version=2;",
         )
         .unwrap();
     }

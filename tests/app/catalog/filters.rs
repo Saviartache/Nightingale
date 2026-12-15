@@ -79,11 +79,10 @@ async fn playlist_search_does_not_change_global_search_or_source_order() {
         ["b", "a"]
     );
     let _ = model.update(Message::Player(Player::Play(model.row_slot(1))));
-    assert_eq!(
-        model.player.queue.tracks,
-        [tracks[1].clone(), tracks[0].clone()]
-    );
-    assert_eq!(model.player.queue.index, 1);
+    let list = &model.player.queue.context.as_ref().unwrap().list;
+    assert_eq!(list.tracks, [tracks[1].clone(), tracks[0].clone()]);
+    assert_eq!(list.index, 1);
+    assert_eq!(model.player.queue.tracks, [tracks[0].clone()]);
     let _ = model.update(Message::Details(model.row_slot(0)));
     assert!(matches!(model.dialog, Some(Dialog::Details(ref t)) if t.id == "test:b"));
     let _ = model.show_dialog(None);

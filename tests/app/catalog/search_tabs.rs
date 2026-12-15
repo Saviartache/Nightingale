@@ -7,6 +7,133 @@ fn pending_search(model: &Model) -> &SearchQuery {
     query
 }
 
+async fn load_search(model: &mut Model) -> u64 {
+    let query = pending_search(model).clone();
+    let ticket = model.catalog.generation;
+    let result = fetch(
+        model.db.clone(),
+        model.providers.clone(),
+        Page::Search(query),
+        0,
+    )
+    .await;
+    let _ = model.loaded(ticket, result);
+    ticket
+}
+
+#[tokio::test]
+async fn switching_services_restores_rows_scroll_and_pagination_without_reusing_request_ids() {
+    let (_temp, mut model) = opened_catalog().await;
+    model.providers = ProviderRegistry::default();
+    model.providers.register(Service("one")).unwrap();
+    model.providers.register(Service("two")).unwrap();
+    let _ = model.update(Message::Input(Field::Search, "song".into()));
+    let _ = model.update(Message::Navigate(Page::Service("one")));
+    let first = load_search(&mut model).await;
+    let songs: Vec<_> = (0..10)
+        .map(|i| Service("one").track(&i.to_string()))
+        .collect();
+    let _ = model.update(Message::Remote(
+        first,
+        0,
+        "one",
+        Ok(Matches::Tracks(songs.clone())),
+    ));
+    let _ = model.update(Message::Player(Player::Play(3)));
+    let _ = model.update(Message::Scroll(4, 3));
+    let _ = model.update(Message::Navigate(Page::Service("two")));
+    let second = load_search(&mut model).await;
+    let other = Service("two").track("other");
+    let _ = model.update(Message::Remote(
+        second,
+        0,
+        "two",
+        Ok(Matches::Tracks(vec![other.clone()])),
+    ));
+    let _ = model.update(Message::Navigate(Page::Service("one")));
+    let restored = model.catalog.generation;
+    assert_ne!(restored, first);
+    assert_ne!(restored, second);
+    assert!(model.catalog.request.is_none() && model.catalog.pending_page.is_none());
+    assert_eq!(model.catalog.list_id, first);
+    assert_eq!(model.catalog.first, 4);
+    assert_eq!(model.rows(), songs);
+    let page = RemotePage::Next(10);
+    assert_eq!(model.catalog.remote_page, Some(page));
+    let _ = model.update(Message::MoreRemote(restored, page));
+    assert!(model.catalog.request.is_some());
+    let _ = model.update(Message::Remote(
+        restored,
+        10,
+        "one",
+        Ok(Matches::Tracks(vec![Service("one").track("extra")])),
+    ));
+    assert_eq!(model.rows().len(), 11);
+    let context = model.player.queue.context.as_ref().unwrap();
+    assert_eq!(context.list.tracks, model.rows());
+    assert_eq!(context.list.index, 3);
+    let _ = model.update(Message::Navigate(Page::Service("two")));
+    assert_eq!(model.rows(), &[other]);
+    assert_eq!(model.catalog.first, 0);
+    assert_eq!(model.catalog.list_id, second);
+    let _ = model.update(Message::Refresh);
+    assert_eq!(pending_search(&model).scope.provider, Some("two"));
+    let _ = model.update(Message::Navigate(Page::Service("one")));
+    assert_eq!(model.rows().len(), 11);
+    let _ = model.update(Message::Find);
+    assert_eq!(pending_search(&model).scope.provider, Some("one"));
+}
+
+#[tokio::test]
+async fn all_services_restores_typed_items_and_cancels_the_outgoing_request() {
+    let (_temp, mut model) = opened_catalog().await;
+    model.providers = ProviderRegistry::default();
+    model.providers.register(Records("one")).unwrap();
+    let _ = model.update(Message::SearchKind(Some(CatalogKind::Artist)));
+    let _ = model.update(Message::Input(Field::Search, "Луна".into()));
+    let _ = model.update(Message::Navigate(Page::Home));
+    let all = load_search(&mut model).await;
+    let entry = item(CatalogKind::Artist, "42", "Луна");
+    let _ = model.update(Message::Remote(
+        all,
+        0,
+        "one",
+        Ok(Matches::Items(vec![entry.clone()])),
+    ));
+    let _ = model.update(Message::Navigate(Page::Service("one")));
+    let pending = load_search(&mut model).await;
+    let _ = model.update(Message::Navigate(Page::Home));
+    let _ = model.update(Message::Remote(pending, 0, "one", Err("stale".into())));
+    assert!(model.catalog.request.is_none() && !model.catalog.show_loading);
+    assert!(model.catalog.items == [("one", entry)]);
+    assert_eq!(model.catalog.list_id, all);
+    assert!(model.notice.is_none());
+    let _ = model.update(Message::Navigate(Page::Service("one")));
+    assert_eq!(pending_search(&model).scope.provider, Some("one"));
+    let _ = model.update(Message::SearchKind(Some(CatalogKind::Album)));
+    let _ = model.update(Message::Navigate(Page::Home));
+    assert_eq!(pending_search(&model).scope.kind, Some(CatalogKind::Album));
+}
+
+#[tokio::test]
+async fn failed_searches_and_invalidated_tabs_are_reloaded() {
+    let (_temp, mut model) = opened_catalog().await;
+    model.providers.register(Service("one")).unwrap();
+    let _ = model.update(Message::Input(Field::Search, "song".into()));
+    for result in [Err("offline".into()), Ok(Matches::Tracks(Vec::new()))] {
+        let _ = model.update(Message::Navigate(Page::Service("one")));
+        let ticket = load_search(&mut model).await;
+        let success = result.is_ok();
+        let _ = model.update(Message::Remote(ticket, 0, "one", result));
+        let _ = model.update(Message::Navigate(Page::Queue));
+        if success {
+            model.catalog.invalidate_tabs();
+        }
+        let _ = model.update(Message::Navigate(Page::Service("one")));
+        assert_eq!(pending_search(&model).scope.provider, Some("one"));
+    }
+}
+
 #[tokio::test]
 async fn tabs_use_the_latest_text_and_return_to_global_results() {
     let (_temp, mut model) = opened_catalog().await;

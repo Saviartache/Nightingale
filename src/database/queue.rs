@@ -1,6 +1,6 @@
 use rusqlite::{Transaction, params};
 
-use super::{Database, DbResult, catalog::store_unknown, query};
+use super::{Database, DbResult, catalog::store_unknown, context, query};
 use crate::core::{Track, queue::Queue};
 
 fn insert_slots(
@@ -27,7 +27,7 @@ fn insert_slots(
     Ok(())
 }
 
-fn clear_position(tx: &Transaction<'_>) -> DbResult<()> {
+pub(super) fn clear_position(tx: &Transaction<'_>) -> DbResult<()> {
     tx.prepare_cached("UPDATE playback_queue SET position_ms=NULL WHERE position_ms IS NOT NULL")?
         .execute([])?;
     Ok(())
@@ -81,6 +81,7 @@ impl Database {
             insert_slots(&tx, tracks, 0, queue.index, position_ms, |slot| {
                 ranks.get(slot).copied().unwrap_or_default()
             })?;
+            context::save(&tx, &queue)?;
             tx.commit()?;
             Ok(())
         })
@@ -181,6 +182,10 @@ impl Database {
                 }
             } else if legacy && legacy_shuffle {
                 queue.toggle_shuffle();
+            }
+            match context::load(db) {
+                Ok(context) => queue.context = context,
+                Err(_) => eprintln!(r#"{{"event":"invalid_playback_context"}}"#),
             }
             Ok((queue, current.1))
         })

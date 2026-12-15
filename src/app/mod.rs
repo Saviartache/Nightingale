@@ -78,6 +78,8 @@ struct Catalog {
     quick_access: Vec<usize>,
     remote_page: Option<RemotePage>,
     search: catalog::Search,
+    tabs: catalog::Tabs,
+    list_id: u64,
     search_kind: Option<CatalogKind>,
     query: String,
     generation: u64,

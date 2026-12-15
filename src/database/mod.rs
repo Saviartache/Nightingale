@@ -1,6 +1,7 @@
 #[cfg(any(feature = "desktop", test))]
 mod artwork;
 mod catalog;
+mod context;
 mod downloads;
 mod history;
 mod maintenance;
@@ -33,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../scripts/migrations/002_queue_order.sql"),
     include_str!("../../scripts/migrations/003_artwork_previews.sql"),
     include_str!("../../scripts/migrations/004_smart_playlists.sql"),
+    include_str!("../../scripts/migrations/005_playback_context.sql"),
 ];
 const APP_ID: i32 = 0x4e47414c;
 

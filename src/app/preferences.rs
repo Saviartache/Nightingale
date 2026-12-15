@@ -136,6 +136,7 @@ impl Model {
         if !changed {
             return Task::none();
         }
+        self.catalog.invalidate_tabs();
         Task::batch([self.refresh_audio_origin(id), self.refresh_suggestions()])
     }
 
@@ -181,6 +182,7 @@ impl Model {
     }
 
     fn refresh_providers(&mut self, id: &str, enabled: bool) -> Task<Message> {
+        self.catalog.invalidate_tabs();
         self.providers
             .apply_disabled(&self.config.disabled_providers);
         self.providers

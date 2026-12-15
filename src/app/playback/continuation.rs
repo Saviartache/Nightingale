@@ -113,9 +113,14 @@ impl Model {
             Err(error) => return self.error(error),
         };
         let queue = &mut self.player.queue;
+        let (queue, provider, hidden) = match &mut queue.context {
+            Some(context) => (&mut context.list, context.provider.as_deref(), true),
+            None => (queue, None, false),
+        };
         let before = queue.tracks.len();
         for track in tracks
             .into_iter()
+            .filter(|t| provider.is_none_or(|id| id == t.provider))
             .filter(queue::available(&self.providers))
             .take(MAX_ADDED - state.added)
         {
@@ -127,7 +132,14 @@ impl Model {
         }
         state.added += count;
         let advance = waiting && self.step_queue(true, true);
-        let save = self.save_appended(count);
+        if advance && hidden {
+            return self.start(0, false, true);
+        }
+        let save = if hidden {
+            self.save(true)
+        } else {
+            self.save_appended(count)
+        };
         if advance {
             return Task::batch([save, self.start(0, false, false)]);
         }

@@ -17,6 +17,16 @@ pub(in crate::app) struct Search {
     next: BTreeMap<&'static str, RemotePage>,
 }
 
+impl Search {
+    pub(super) fn complete(&self) -> bool {
+        self.pending.is_empty()
+            && self
+                .next
+                .values()
+                .all(|page| matches!(page, RemotePage::Next(_)))
+    }
+}
+
 pub(super) fn is_link(text: &str) -> bool {
     text.contains("//") || reqwest::Url::parse(text.trim()).is_ok()
 }
@@ -163,10 +173,16 @@ impl Model {
     ) -> Task<Message> {
         if ticket != self.catalog.generation
             || !matches!(self.catalog.page, Page::Search(_))
+            || self
+                .catalog
+                .page
+                .service_id()
+                .is_some_and(|scope| scope != id)
             || offset >= LIMIT
         {
             return Task::none();
         }
+        let previous = self.catalog.tracks.len();
         let search = &mut self.catalog.search;
         if !search.pending.is_empty() && search.pending.get(id) != Some(&offset) {
             return Task::none();
@@ -208,6 +224,6 @@ impl Model {
                     RemotePage::Retry(n) => (true, *n),
                 });
         }
-        self.load_art()
+        Task::batch([self.extend_catalog_queue(previous), self.load_art()])
     }
 }

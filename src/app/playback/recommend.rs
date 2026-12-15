@@ -14,6 +14,7 @@ const BATCH: usize = 5;
 const ARTISTS: usize = 2;
 
 pub(super) struct Seed {
+    provider: Option<Arc<str>>,
     recent: Vec<String>,
     data: String,
     ends: Vec<[usize; 3]>,
@@ -21,20 +22,30 @@ pub(super) struct Seed {
 
 impl Seed {
     pub(super) fn new(queue: &Queue) -> Self {
-        let recent = (0..=queue.rank())
-            .rev()
+        let provider = queue.context.as_ref().and_then(|c| c.provider.as_deref());
+        let context = queue.context.as_ref().map(|c| &c.list);
+        let lists = std::iter::once(queue).chain(context);
+        let recent = lists
+            .clone()
+            .flat_map(|list| {
+                (0..=list.rank())
+                    .rev()
+                    .filter_map(move |rank| list.tracks.get(list.slot(rank)?))
+            })
+            .filter(|t| provider.is_none_or(|id| t.provider == id))
             .take(8)
-            .filter_map(|rank| queue.tracks.get(queue.slot(rank)?))
             .map(|t| artists::primary(t).to_owned())
             .collect();
+        let count = queue.tracks.len() + context.map_or(0, |list| list.tracks.len());
+        let tracks = lists.flat_map(|list| &list.tracks);
         let mut bytes = 0;
-        for track in &queue.tracks {
+        for track in tracks.clone() {
             bytes += track.id.len() + track.artist.len() + track.title.len();
         }
         // Pack exact values in two allocations on the UI thread, including embedded separators.
         let mut data = String::with_capacity(bytes);
-        let mut ends = Vec::with_capacity(queue.tracks.len());
-        for track in &queue.tracks {
+        let mut ends = Vec::with_capacity(count);
+        for track in tracks {
             data.push_str(&track.id);
             let id = data.len();
             data.push_str(&track.artist);
@@ -42,7 +53,12 @@ impl Seed {
             data.push_str(&track.title);
             ends.push([id, artist, data.len()]);
         }
-        Self { recent, data, ends }
+        Self {
+            provider: provider.map(Arc::from),
+            recent,
+            data,
+            ends,
+        }
     }
 }
 
@@ -52,6 +68,7 @@ fn identity(artist: &str, title: &str) -> (String, String) {
 }
 
 struct Seen {
+    provider: Option<Arc<str>>,
     ids: Arc<HashSet<String>>,
     songs: HashSet<(String, String)>,
 }
@@ -67,6 +84,7 @@ impl Seen {
             start = end;
         }
         Self {
+            provider: seed.provider,
             ids: Arc::new(ids),
             songs,
         }
@@ -159,10 +177,11 @@ pub(super) async fn find(
         .await
         .map_err(|_| "Не удалось обработать очередь")?;
     let registry = providers.clone();
+    let provider = seen.provider.clone();
     let names = artists.iter().map(|a| a.name.clone()).collect();
     let tracks = db
         .suggestions(names, seen.ids.clone(), move |t| {
-            queue::available(&registry)(t)
+            provider.as_deref().is_none_or(|id| t.provider == id) && queue::available(&registry)(t)
         })
         .await?;
     if artists.is_empty() {

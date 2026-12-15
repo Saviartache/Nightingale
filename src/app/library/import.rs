@@ -87,6 +87,7 @@ impl Model {
     }
 
     fn append_imported(&mut self, tracks: Vec<Track>) -> Task<Message> {
+        self.catalog.invalidate_tabs();
         let count = tracks.len();
         self.player.append(tracks.into_iter());
         if self.saving.closing {

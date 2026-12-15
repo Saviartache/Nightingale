@@ -83,3 +83,32 @@ async fn profile_large_queue_and_fts() {
     db.save_playback(full, 0).await.unwrap();
     eprintln!("Full queue rewrite with 5 new tracks {:?}", start.elapsed());
 }
+
+#[tokio::test]
+async fn profile_large_catalog_context() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let mut queue = Queue::default();
+    let list = Queue::restore((0..SIZE).map(generate).collect(), 0);
+    queue.play_from(list, None, false);
+    let start = Instant::now();
+    db.save_playback(queue, 0).await.unwrap();
+    eprintln!(
+        "Initial playback context ({SIZE} rows) {:?}",
+        start.elapsed()
+    );
+
+    let mut times = [Duration::ZERO; 20];
+    for (i, elapsed) in times.iter_mut().enumerate() {
+        let track = generate(i + 1);
+        let start = Instant::now();
+        db.checkpoint_context(0, 0, track, i + 1).await.unwrap();
+        *elapsed = start.elapsed();
+    }
+    report("Context checkpoint with new track", times);
+    let (queue, _) = db.playback(false).await.unwrap();
+    assert_eq!(queue.tracks, [generate(20)]);
+    let list = queue.context.unwrap().list;
+    assert_eq!((list.tracks.len(), list.index), (SIZE, 20));
+    assert!(db.get(generate(21).id).await.unwrap().is_none());
+}

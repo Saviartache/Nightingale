@@ -181,3 +181,26 @@ fn restoring_a_shuffle_keeps_both_directions_even_after_selection() {
     assert!(!list.restore_order(vec![1]));
     assert_eq!(list.shuffle_order().unwrap(), order);
 }
+
+#[test]
+fn shuffled_context_visits_each_row_once_without_growing_the_visible_queue() {
+    let mut visible = Queue::default();
+    visible.toggle_shuffle();
+    visible.play_from(queue(12, 4), None, false);
+    let mut visited = vec![visible.current().unwrap().id.clone()];
+    while let Some(next) = visible.upcoming(true).cloned() {
+        assert!(visible.advance(true));
+        assert_eq!(visible.current(), Some(&next));
+        visited.push(next.id);
+        assert!(visited.len() <= 12);
+    }
+    assert_eq!(visited.iter().collect::<BTreeSet<_>>().len(), 12);
+    assert_eq!(visible.tracks.len(), 1);
+    visible.repeat = Repeat::All;
+    assert!(visible.advance(true));
+    assert_eq!(visible.current().unwrap().id, "4");
+    assert!(visible.previous());
+    assert_eq!(visible.current().unwrap().id, visited[11]);
+    visible.toggle_shuffle();
+    assert!(!visible.context.unwrap().list.shuffle);
+}

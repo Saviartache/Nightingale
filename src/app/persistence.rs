@@ -16,6 +16,7 @@ enum Write {
 pub(super) struct Saving {
     running: Option<Write>,
     pending: Option<Write>,
+    context_index: Option<usize>,
     pub(super) closing: bool,
     pub(super) stopped: bool,
     pub(super) removals: usize,
@@ -61,10 +62,24 @@ impl Model {
         };
         let queue = &self.player.queue;
         let index = queue.index;
+        let context_index = queue.context.as_ref().map(|context| context.list.index);
+        let moved = context_index != self.saving.context_index;
+        let write = match write {
+            Append(_) if moved => Full,
+            Position if moved && queue.context.as_ref().and_then(|c| c.slot) != Some(index) => Full,
+            _ => write,
+        };
         let position = self.player.position;
         let db = self.db.clone();
         let task = match write {
             Position if queue.current().is_none() => return Task::none(),
+            Position if moved && let Some(slot) = context_index => {
+                let track = self.providers.bookmark(&queue.tracks[index]);
+                Task::perform(
+                    async move { db.checkpoint_context(index, position, track, slot).await },
+                    Message::Saved,
+                )
+            }
             Position => Task::perform(
                 async move { db.checkpoint(index, position).await },
                 Message::Saved,
@@ -99,6 +114,7 @@ impl Model {
                 )
             }
         };
+        self.saving.context_index = context_index;
         self.saving.running = Some(write);
         task
     }

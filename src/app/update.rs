@@ -233,6 +233,7 @@ impl Model {
                 };
             }
             M::Imported(result) => {
+                self.catalog.invalidate_tabs();
                 self.importing = self.importing.saturating_sub(1);
                 self.notify(result);
                 if self.saving.closing {
@@ -242,10 +243,12 @@ impl Model {
             }
             M::MiniImported(result) => return self.mini_imported(result),
             M::Updated(result) => {
+                self.catalog.invalidate_tabs();
                 self.notify(result);
                 return self.load(false);
             }
             M::PlaylistAdded(id, result) => {
+                self.catalog.invalidate_tabs();
                 self.notify(result);
                 if matches!(
                     self.catalog.page,

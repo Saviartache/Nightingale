@@ -1,3 +1,4 @@
+mod context;
 mod continuation;
 mod events;
 mod prefetch;
@@ -18,6 +19,8 @@ use sources::Sources;
 
 pub(super) struct Playback {
     pub(super) queue: Queue,
+    catalog_list: Option<u64>,
+    queued_only: bool,
     pub(super) position: u64,
     pub(super) duration: u64,
     pub(super) speed: u16,
@@ -57,6 +60,8 @@ impl Playback {
             duration: queue.current().map_or(0, |t| t.duration_ms),
             position,
             queue,
+            catalog_list: None,
+            queued_only: false,
             speed: NORMAL_SPEED,
             active: false,
             playing: false,
@@ -222,6 +227,7 @@ impl Model {
             return Task::none();
         };
         self.interrupt();
+        self.player.queued_only = false;
         self.player.position = position;
         self.player.duration = track.duration_ms;
         self.player.recorded = false;

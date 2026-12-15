@@ -47,7 +47,7 @@ impl Database {
     }
 }
 
-fn validate(track: &Track) -> DbResult<()> {
+pub(super) fn validate(track: &Track) -> DbResult<()> {
     for field in [&track.id, &track.provider, &track.source_id, &track.title] {
         if field.trim().is_empty() || field.len() > 8192 || field.contains('\0') {
             return Err("Некорректный идентификатор или название трека".into());

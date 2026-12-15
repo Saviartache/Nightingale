@@ -153,12 +153,14 @@ impl Model {
     }
 
     pub(super) fn changed(&mut self, track: Track) -> Task<Message> {
+        self.catalog.invalidate_tabs();
         self.update_catalog_track(&track);
-        for item in &mut self.player.queue.tracks {
-            if item.id == track.id {
-                item.clone_from(&track);
-            }
-        }
+        let queue = &mut self.player.queue;
+        update_queued_track(queue, &track);
+        let changed = queue
+            .context
+            .as_mut()
+            .is_some_and(|c| update_queued_track(&mut c.list, &track));
         self.publish();
         let task = if matches!(
             self.catalog.page,
@@ -168,7 +170,12 @@ impl Model {
         } else {
             self.load_art()
         };
-        Task::batch([task, self.prefetch()])
+        let save = if changed {
+            self.save(true)
+        } else {
+            Task::none()
+        };
+        Task::batch([task, save, self.prefetch()])
     }
 
     pub(super) fn removed(&mut self, id: String, result: Result<(), String>) -> Task<Message> {
@@ -177,18 +184,18 @@ impl Model {
             self.notify(Err(error));
             return self.finish();
         }
+        self.catalog.invalidate_tabs();
         let current = self.player.queue.current().is_some_and(|t| t.id == id);
         if current && (self.player.active || self.player.starting()) {
             self.stop();
         }
         let queue = &mut self.player.queue;
-        for i in (0..queue.tracks.len()).rev() {
-            if queue.tracks[i].id == id {
-                if queue.tracks[i].provider == LOCAL_LIBRARY {
-                    queue.remove(i);
-                } else {
-                    queue.tracks[i].local_path = None;
-                }
+        remove_copy_from_queue(queue, &id);
+        if let Some(context) = &mut queue.context {
+            remove_copy_from_queue(&mut context.list, &id);
+            context.boundary = None;
+            if context.list.tracks.is_empty() || queue.tracks.is_empty() {
+                queue.context = None;
             }
         }
         if current {
@@ -203,6 +210,30 @@ impl Model {
             self.load(false),
             self.refresh_suggestions(),
         ])
+    }
+}
+
+fn update_queued_track(queue: &mut Queue, track: &Track) -> bool {
+    let mut changed = false;
+    for item in &mut queue.tracks {
+        if item.id == track.id && item != track {
+            item.clone_from(track);
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn remove_copy_from_queue(queue: &mut Queue, id: &str) {
+    for i in (0..queue.tracks.len()).rev() {
+        if queue.tracks[i].id != id {
+            continue;
+        }
+        if queue.tracks[i].provider == LOCAL_LIBRARY {
+            queue.remove(i);
+        } else {
+            queue.tracks[i].local_path = None;
+        }
     }
 }
 

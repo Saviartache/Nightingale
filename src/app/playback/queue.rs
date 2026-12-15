@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::queue::Repeat;
+use crate::core::queue::Destination;
 
 const RESTART_MS: u64 = 5_000;
 
@@ -19,6 +19,7 @@ impl Playback {
             self.queue.push(track);
         }
         if previous == 0 && !self.queue.tracks.is_empty() {
+            self.queued_only = true;
             self.reset_position();
         }
         self.queue.tracks.len() - previous
@@ -26,11 +27,10 @@ impl Playback {
 }
 
 impl Model {
-    fn neighbor(&self, forward: bool) -> Option<usize> {
-        let queue = &self.player.queue;
-        queue
-            .destination_rank(forward, false, available(&self.providers))
-            .filter(|&rank| rank != queue.rank())
+    fn neighbor(&self, forward: bool) -> Option<Destination> {
+        self.player
+            .queue
+            .neighbor(forward, available(&self.providers))
     }
 
     pub(in crate::app) fn can_skip(&self, forward: bool) -> bool {
@@ -41,17 +41,20 @@ impl Model {
     }
 
     pub(super) fn skip_track(&mut self, forward: bool) -> Task<Message> {
+        let before = self.player.queue.tracks.len();
         if (forward || self.player.position < RESTART_MS)
-            && let Some(rank) = self.neighbor(forward)
-            && self.player.queue.move_to_rank(rank)
+            && let Some(target) = self.neighbor(forward)
+            && self.player.queue.move_to(target)
         {
+            let rewrite = before != self.player.queue.tracks.len();
+            self.player.queued_only = false;
             if self.player.playing || self.player.starting() {
-                return self.start(0, false, false);
+                return self.start(0, false, rewrite);
             }
             self.stop();
             self.player.reset_position();
             self.player.recorded = false;
-            return Task::batch([self.save(false), self.follow_queue()]);
+            return Task::batch([self.save(rewrite), self.follow_queue()]);
         }
         if !forward && self.player.position > 0 {
             return self.handle_key(MediaKey::Seek(0));
@@ -79,56 +82,6 @@ impl Model {
         self.start(0, false, self.player.queue.shuffle)
     }
 
-    pub(super) fn play_catalog_track(&mut self, index: usize) -> Task<Message> {
-        let Some(track) = self
-            .catalog
-            .tracks
-            .get(index)
-            .filter(|t| !self.providers.external_only(t))
-        else {
-            return Task::none();
-        };
-        if matches!(self.catalog.page, Page::Search(_)) {
-            let queue = &mut self.player.queue;
-            if let Some(slot) = queue.tracks.iter().position(|t| t.id == track.id) {
-                return self.play_queued(slot);
-            }
-            queue.insert_next(track.clone());
-            if queue.tracks.len() > 1 {
-                queue.advance(false);
-            }
-        } else {
-            let Some(mut list) = self.catalog_queue(index) else {
-                return Task::none();
-            };
-            let queue = &mut self.player.queue;
-            list.repeat = queue.repeat;
-            if queue.shuffle {
-                list.toggle_shuffle();
-            }
-            *queue = list;
-            self.player.continuation.added = 0;
-        }
-        self.start(0, false, true)
-    }
-
-    fn catalog_queue(&self, index: usize) -> Option<Queue> {
-        let mut tracks = Vec::with_capacity(self.row_count());
-        let mut selected = None;
-        for rank in 0..self.row_count() {
-            let slot = self.row_slot(rank);
-            let track = &self.catalog.tracks[slot];
-            if self.providers.external_only(track) {
-                continue;
-            }
-            if slot == index {
-                selected = Some(tracks.len());
-            }
-            tracks.push(track.clone());
-        }
-        Some(Queue::restore(tracks, selected?))
-    }
-
     pub(super) fn enqueue_track(&mut self, index: usize, next: bool) -> Task<Message> {
         let Some(track) = self
             .rows()
@@ -144,6 +97,7 @@ impl Model {
             self.player.queue.push(track);
         }
         if self.player.queue.tracks.len() == 1 {
+            self.player.queued_only = true;
             self.player.reset_position();
         }
         let message = if next {
@@ -180,6 +134,8 @@ impl Model {
     pub(super) fn clear_queue(&mut self) -> Task<Message> {
         self.stop();
         self.player.queue.clear();
+        self.player.catalog_list = None;
+        self.player.queued_only = false;
         self.player.continuation.added = 0;
         self.player.reset_position();
         if self.catalog.page == Page::Queue {
@@ -194,33 +150,27 @@ impl Model {
         if index >= queue.tracks.len() {
             return Task::none();
         }
-        if queue.tracks.len() == 1 {
+        if index != queue.index {
+            self.player.queue.remove(index);
+            return Task::batch([self.save(true), self.load_art(), self.prefetch()]);
+        }
+        let next = self.neighbor(true);
+        if next.is_none() && queue.tracks.len() == 1 {
             return self.clear_queue();
         }
-        let current = index == queue.index;
-        let last = queue.rank() + 1 == queue.tracks.len();
-        let wrap = last && queue.repeat == Repeat::All;
-        let resume = (self.player.playing || self.player.starting()) && (!last || wrap);
-        if current {
-            self.stop();
+        let resume = self.player.playing || self.player.starting();
+        self.stop();
+        let queue = &mut self.player.queue;
+        let moved = next.is_some_and(|target| queue.move_to(target));
+        // A catalog step can already have replaced the current row in place.
+        if !moved || queue.index != index {
+            queue.remove(index);
         }
-        self.player.queue.remove(index);
-        if current {
-            let playable = !wrap
-                && self
-                    .player
-                    .queue
-                    .current()
-                    .is_some_and(available(&self.providers));
-            self.player.reset_position();
-            if resume && (playable || self.step_queue(true, false)) {
-                return self.start(0, false, true);
-            }
-            if wrap && !resume && self.step_queue(true, false) {
-                self.player.reset_position();
-            }
+        if resume && moved {
+            return self.start(0, false, true);
         }
-        Task::batch([self.save(true), self.load_art(), self.prefetch()])
+        self.player.reset_position();
+        Task::batch([self.save(true), self.follow_queue()])
     }
 
     pub(super) fn follow_queue(&mut self) -> Task<Message> {

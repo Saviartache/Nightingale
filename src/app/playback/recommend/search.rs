@@ -77,7 +77,11 @@ pub(super) async fn fetch(
 ) -> Result<Vec<Track>, String> {
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut calls = Vec::new();
+    let provider = seen.provider.as_deref();
     for service in providers.remote() {
+        if provider.is_some_and(|id| service.id() != id) {
+            continue;
+        }
         let caps = service.capabilities();
         if !caps.search || !caps.playback {
             continue;

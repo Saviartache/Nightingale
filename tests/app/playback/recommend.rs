@@ -141,6 +141,45 @@ async fn searches_enabled_services_and_rejects_repeats_wrong_owners_and_unrelate
 }
 
 #[tokio::test]
+async fn scoped_recommendations_only_use_the_original_service_and_exclude_both_queues() {
+    let (_temp, db) = database();
+    let foreign = |id| Track {
+        id: format!("other:{id}"),
+        provider: "other".into(),
+        ..song(id, "Зима")
+    };
+    let mut queue = Queue::restore(vec![song(1, "Лето"), foreign(2)], 0);
+    let context = Queue::restore(vec![song(3, "Лето"), song(4, "Лето")], 1);
+    queue.play_from(context, Some("test".into()), false);
+    assert!(queue.advance(false));
+    assert_eq!(queue.current(), Some(&foreign(2)));
+    let saved = song(5, "Лето");
+    db.import_playlist(
+        "Mix".into(),
+        vec![saved.clone(), foreign(6), song(3, "Лето")],
+    )
+    .await
+    .unwrap();
+    let online = song(7, "Лето");
+    let mut alternative = song(8, "Лето");
+    alternative.title = song(4, "Лето").title;
+    let (mut providers, calls) = registry(Ok(vec![song(1, "Лето"), alternative, online.clone()]));
+    let other_calls = Arc::default();
+    providers
+        .register(Service {
+            id: "other",
+            calls: Arc::clone(&other_calls),
+            results: Ok(vec![foreign(9)]),
+        })
+        .unwrap();
+    let seed = Seed::new(&queue);
+    let found = find(db, providers, seed, true).await.unwrap();
+    assert_eq!(found, [saved, online]);
+    assert_eq!(*calls.lock().unwrap(), ["Лето"]);
+    assert!(other_calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn empty_metadata_falls_back_to_saved_artists_even_when_search_fails() {
     let (_temp, db) = database();
     let (providers, calls) = registry(Err("offline".into()));

@@ -20,7 +20,9 @@ async fn external_links_stay_out_of_playback_until_a_local_copy_is_attached() {
     }
     let _ = model.update(Message::Player(Player::Play(3)));
     assert_eq!(model.player.queue.current(), Some(&attached));
-    assert_eq!(model.player.queue.tracks, [local, attached]);
+    let context = model.player.queue.context.as_ref().unwrap();
+    assert_eq!(context.list.tracks, [local, attached.clone()]);
+    assert_eq!(model.player.queue.tracks, [attached]);
 }
 
 #[tokio::test]

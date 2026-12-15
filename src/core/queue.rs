@@ -1,6 +1,11 @@
 use crate::core::Track;
 use std::hash::{BuildHasher, RandomState};
 
+mod context;
+pub use context::Context;
+#[cfg(feature = "desktop")]
+pub(crate) use context::Destination;
+
 #[cfg(test)]
 #[path = "../../tests/core/queue.rs"]
 mod tests;
@@ -19,6 +24,7 @@ pub struct Queue {
     pub index: usize,
     pub repeat: Repeat,
     pub shuffle: bool,
+    pub context: Option<Box<Context>>,
     order: Vec<usize>,
     cursor: usize,
 }
@@ -53,6 +59,7 @@ impl Queue {
     }
 
     pub fn clear(&mut self) {
+        self.context = None;
         self.tracks.clear();
         self.order.clear();
         self.cursor = 0;
@@ -66,6 +73,11 @@ impl Queue {
             self.order.insert(self.cursor + 1, self.tracks.len());
             self.tracks.push(track);
         } else {
+            if let Some(slot) = self.context.as_mut().and_then(|c| c.slot.as_mut())
+                && *slot > self.index
+            {
+                *slot += 1;
+            }
             self.tracks.insert(self.index + 1, track);
         }
     }
@@ -74,8 +86,19 @@ impl Queue {
         self.shuffle.then_some(&self.order)
     }
 
-    pub fn snapshot(&self, bookmark: impl FnMut(&Track) -> Track) -> Self {
+    pub fn snapshot(&self, mut bookmark: impl FnMut(&Track) -> Track) -> Self {
+        self.bookmarked(&mut bookmark)
+    }
+
+    fn bookmarked(&self, bookmark: &mut impl FnMut(&Track) -> Track) -> Self {
         Self {
+            context: self.context.as_ref().map(|context| {
+                Box::new(Context {
+                    list: context.list.bookmarked(bookmark),
+                    provider: context.provider.clone(),
+                    ..**context
+                })
+            }),
             tracks: self.tracks.iter().map(bookmark).collect(),
             order: self.order.clone(),
             ..*self
@@ -134,6 +157,11 @@ impl Queue {
             return;
         }
         self.tracks.remove(index);
+        if let Some(context) = &mut self.context {
+            context.slot = context
+                .slot
+                .and_then(|slot| (slot != index).then(|| slot - usize::from(slot > index)));
+        }
         if self.shuffle {
             if self.order[..self.cursor].contains(&index) {
                 self.cursor -= 1;
@@ -161,6 +189,10 @@ impl Queue {
     }
 
     pub fn toggle_shuffle(&mut self) {
+        if let Some(context) = &mut self.context {
+            context.list.toggle_shuffle();
+            context.boundary = None;
+        }
         self.shuffle = !self.shuffle;
         if self.shuffle {
             self.reshuffle();
@@ -199,26 +231,23 @@ impl Queue {
         ended: bool,
         available: impl Fn(&Track) -> bool,
     ) -> Option<&Track> {
-        let rank = self.destination_rank(true, ended, available)?;
-        self.tracks.get(self.slot(rank)?)
+        let destination = self.destination(true, ended, available)?;
+        self.preview(destination)
     }
 
-    pub(crate) fn destination_rank(
+    fn destination_rank(
         &self,
         forward: bool,
-        ended: bool,
+        wrap: bool,
         available: impl Fn(&Track) -> bool,
     ) -> Option<usize> {
         let last = self.tracks.len().checked_sub(1)?;
         let mut rank = self.rank();
-        if ended && self.repeat == Repeat::One {
-            return available(self.current()?).then_some(rank);
-        }
         for _ in 0..self.tracks.len() {
             rank = match forward {
                 true if rank < last => rank + 1,
                 false if rank > 0 => rank - 1,
-                _ if self.repeat != Repeat::All => return None,
+                _ if !wrap => return None,
                 true => 0,
                 false => last,
             };
@@ -236,11 +265,11 @@ impl Queue {
         ended: bool,
         available: impl Fn(&Track) -> bool,
     ) -> bool {
-        self.destination_rank(forward, ended, available)
-            .is_some_and(|rank| self.move_to_rank(rank))
+        self.destination(forward, ended, available)
+            .is_some_and(|destination| self.move_to(destination))
     }
 
-    pub(crate) fn move_to_rank(&mut self, rank: usize) -> bool {
+    fn move_to_rank(&mut self, rank: usize) -> bool {
         let Some(index) = self.slot(rank) else {
             return false;
         };

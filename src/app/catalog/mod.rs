@@ -3,6 +3,7 @@ mod navigation;
 mod query;
 mod rule;
 mod search;
+mod tabs;
 
 use super::*;
 pub(super) use filters::{Filter, PlaylistFilters};
@@ -12,6 +13,7 @@ pub(super) use rule::{Rule, Sort};
 pub(super) use search::{Matches, Search};
 use std::collections::HashSet;
 use std::time::Duration;
+pub(super) use tabs::Tabs;
 
 #[cfg(test)]
 #[path = "../../../tests/app/catalog.rs"]
@@ -118,11 +120,13 @@ impl Model {
             }
         };
         let scroll = self.commit_page();
+        let previous = self.catalog.tracks.len();
         if data.append && matches!(self.catalog.page, Page::Search(_)) {
             self.merge_tracks(data.tracks);
         } else if data.append {
             self.catalog.tracks.append(&mut data.tracks);
         } else {
+            self.catalog.list_id = ticket;
             self.catalog.tracks = data.tracks;
             self.catalog.remote_page = None;
             self.catalog.items.clear();
@@ -156,7 +160,12 @@ impl Model {
         if !data.append && matches!(self.catalog.page, Page::Search(_)) {
             return Task::batch([scroll, self.start_search(), self.load_art()]);
         }
-        Task::batch([scroll, self.load_art()])
+        let queue = if data.append {
+            self.extend_catalog_queue(previous)
+        } else {
+            Task::none()
+        };
+        Task::batch([scroll, queue, self.load_art()])
     }
 
     fn merge_tracks(&mut self, mut found: Vec<Track>) {

@@ -24,10 +24,11 @@ impl Model {
             }
             PlaybackEvent::Failed(error) => self.failed(error),
             PlaybackEvent::Ended => {
+                let before = self.player.queue.tracks.len();
                 if self.config.auto_advance && self.player.playing && self.step_queue(true, true) {
                     // The worker has drained the previous source. Keep its device for handoff.
                     self.player.active = false;
-                    return self.start(0, false, false);
+                    return self.start(0, false, before != self.player.queue.tracks.len());
                 }
                 self.finish_track()
             }
