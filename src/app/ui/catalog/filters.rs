@@ -1,8 +1,7 @@
 use super::*;
 use crate::app::catalog::{Filter, Rule, Sort};
-use iced::keyboard::{Modifiers, key::Named};
 use iced::widget::column;
-use uikit::widgets::Modal;
+use uikit::widgets::Selectable;
 
 pub(super) fn summary(model: &Model) -> View<'static> {
     let total = model.rows().len();
@@ -84,9 +83,9 @@ pub(super) fn bar(model: &Model) -> View<'_> {
     .into()
 }
 
-pub(in crate::app::ui) fn artists(model: &Model) -> Modal<'_, Msg> {
+pub(in crate::app::ui) fn artists(model: &Model) -> View<'_> {
     let picker = &model.catalog.filters.picker;
-    let mut input = TextInput::new("Поиск исполнителя", &picker.query)
+    let mut input = TextInput::new("", &picker.query)
         .id("playlist-artist")
         .on_input(|s| Msg::Filter(Filter::FindArtist(s)));
     if let Some(&first) = picker.matches.first() {
@@ -95,12 +94,9 @@ pub(in crate::app::ui) fn artists(model: &Model) -> Modal<'_, Msg> {
         ))));
     }
     let height = (CONTROL_HEIGHT + gap::XS) * picker.names.len().clamp(1, 7) as f32;
-    let body = column![input, container(artist_rows(model)).height(height)].spacing(gap::SM);
-    Modal::new(body).title("Исполнитель").shortcut(
-        Modifiers::ALT,
-        Named::F2,
-        Msg::Filter(Filter::Reset),
-    )
+    column![input, container(artist_rows(model)).height(height)]
+        .spacing(gap::SM)
+        .into()
 }
 
 fn artist_rows(model: &Model) -> View<'_> {
@@ -121,9 +117,8 @@ fn artist_rows(model: &Model) -> View<'_> {
     );
     for &slot in &picker.matches[range.clone()] {
         let name = &picker.names[slot].1;
-        let entry = Button::new(label(name, size::TITLE, LabelTone::Normal))
-            .variant(selected(state.rule.artist.as_ref() == Some(name)))
-            .width(Fill)
+        let entry = Selectable::new(label(name, size::TITLE, LabelTone::Normal))
+            .selected(state.rule.artist.as_ref() == Some(name))
             .on_press(Msg::Filter(Filter::Artist(Some(name.clone()))));
         list = list.push(container(entry).height(ROW));
     }

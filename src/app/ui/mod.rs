@@ -127,6 +127,10 @@ fn file_picker() -> Button<'static, Msg> {
 }
 
 fn notice(failed: bool, message: &str) -> View<'_> {
+    notice_panel(failed, message, Some(tool(glyph::CLOSE, Msg::Dismiss)))
+}
+
+fn notice_panel<'a>(failed: bool, message: &'a str, dismiss: Option<View<'a>>) -> View<'a> {
     let (symbol, title) = if failed {
         (glyph::WARNING, "Ошибка")
     } else {
@@ -160,7 +164,7 @@ fn notice(failed: bool, message: &str) -> View<'_> {
         row![
             marker,
             container(detail).max_height(90).width(Fill),
-            tool(glyph::CLOSE, Msg::Dismiss),
+            dismiss,
         ]
         .align_y(Center)
         .spacing(gap::MD),

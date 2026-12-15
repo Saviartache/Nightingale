@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::{Scope, SearchQuery, artists};
-use crate::plugins::providers::{CatalogItem, CatalogKind};
+use crate::plugins::providers::{CatalogItem, CatalogKind, MusicProvider};
 use iced::widget::{column, tooltip};
 
 #[cfg(all(test, feature = "desktop-test"))]
@@ -16,30 +16,31 @@ impl<T> std::fmt::Display for Choice<T> {
     }
 }
 
-pub(in crate::app::ui) fn related(model: &Model, track: &Track) -> Option<View<'static>> {
-    let provider = model.providers.find(&track.provider)?;
+pub(in crate::app::ui) fn related(
+    provider: &dyn MusicProvider,
+    track: &Track,
+) -> impl Iterator<Item = (&'static str, Page)> {
     let caps = provider.capabilities();
     let name = artists::primary(track).trim();
     let name = name.strip_suffix(" - Topic").unwrap_or(name);
-    let mut links = Row::new().spacing(gap::SM);
-    let mut available = false;
-    for (label, kind, query) in [
+    [
         ("Найти артиста", CatalogKind::Artist, name),
         ("Найти альбом", CatalogKind::Album, track.album.trim()),
-    ] {
-        if caps.supports(kind) && !query.is_empty() && !query.contains("//") {
-            let page = Page::Search(SearchQuery {
-                text: query.into(),
-                scope: Scope {
-                    provider: Some(provider.id()),
-                    kind: Some(kind),
-                },
-            });
-            links = links.push(Button::secondary(label).hug().on_press(Msg::Navigate(page)));
-            available = true;
-        }
-    }
-    available.then(|| links.into())
+    ]
+    .into_iter()
+    .filter(move |(_, kind, query)| {
+        caps.supports(*kind) && !query.is_empty() && !query.contains("//")
+    })
+    .map(move |(label, kind, query)| {
+        let page = Page::Search(SearchQuery {
+            text: query.into(),
+            scope: Scope {
+                provider: Some(provider.id()),
+                kind: Some(kind),
+            },
+        });
+        (label, page)
+    })
 }
 
 pub(in crate::app::ui) fn search_kind(model: &Model) -> Option<View<'_>> {

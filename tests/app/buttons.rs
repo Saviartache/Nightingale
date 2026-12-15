@@ -1,10 +1,11 @@
 use super::{
-    Dialog, Library, Model, Msg, Page, Player, Transfer, View, catalog, dialog, glyph, icons, view,
+    Dialog, Library, Model, Msg, Page, Player, Transfer, View, catalog, glyph, icons, view,
 };
 use crate::app::{Bootstrap, chrome};
 use crate::core::Track;
 use crate::downloads::Download;
 use crate::storage::Storage;
+pub(super) use dialog_frame::frame_actions;
 use iced::advanced::widget::{Id, Operation, Tree};
 use iced::advanced::{Layout, Shell, clipboard, layout::Limits};
 use iced::mouse::{Button, Cursor, Event as Mouse};
@@ -12,6 +13,8 @@ use iced::{Event, Point, Rectangle, Renderer, Size};
 pub(super) use render::renderer;
 use std::sync::Arc;
 
+#[path = "dialog/frame.rs"]
+mod dialog_frame;
 #[path = "fullscreen_controls.rs"]
 mod fullscreen_controls;
 #[path = "icon_geometry.rs"]
@@ -81,12 +84,24 @@ fn interact(
     }
     let point = target.1.unwrap_or_else(|| panic!("missing {:?}", target.0));
     assert!(layout.bounds().contains(point));
+    let (captured, messages) = click_at(renderer, &mut view, &mut tree, layout, point, button);
+    (point, captured, messages)
+}
+
+fn click_at(
+    renderer: &Renderer,
+    view: &mut View<'_>,
+    tree: &mut Tree,
+    layout: Layout<'_>,
+    point: Point,
+    button: Button,
+) -> (bool, Vec<Msg>) {
     let mut messages = Vec::new();
     let mut captured = false;
     for event in [Mouse::ButtonPressed(button), Mouse::ButtonReleased(button)] {
         let mut shell = Shell::new(&mut messages);
-        widget.update(
-            &mut tree,
+        view.as_widget_mut().update(
+            tree,
             &Event::Mouse(event),
             layout,
             Cursor::Available(point),
@@ -99,7 +114,7 @@ fn interact(
             captured = shell.is_event_captured();
         }
     }
-    (point, captured, messages)
+    (captured, messages)
 }
 
 fn remote_track() -> Track {
@@ -283,38 +298,6 @@ async fn playlist_and_queue_icons_act_on_the_track_or_whole_list() {
     assert!(matches!(
         action(&model, icons::PLAYLIST_REMOVE).as_slice(),
         [Msg::Player(Player::Clear)]
-    ));
-}
-
-#[tokio::test]
-async fn dialog_icons_keep_playlist_and_file_actions_separate() {
-    let renderer = renderer().await;
-    let (_temp, mut model) = model();
-    model.catalog.page = Page::Playlist(42, "Mix".into());
-    let press = |dialog: &Dialog, symbol: char| {
-        let panel = dialog::show(&model, dialog, 0.0);
-        click(&renderer, panel, &symbol.to_string(), Button::Left).1
-    };
-    assert!(matches!(
-        press(&Dialog::Link, glyph::DOWNLOAD).as_slice(),
-        [Msg::Library(Library::Link(true))]
-    ));
-
-    let mut track = remote_track();
-    let remote = Dialog::Details(Box::new(track.clone()));
-    assert!(matches!(
-        press(&remote, glyph::PAPERCLIP).as_slice(),
-        [Msg::Library(Library::Attach)]
-    ));
-    track.local_path = Some("music/song.flac".into());
-    let local = Dialog::Details(Box::new(track.clone()));
-    assert!(matches!(
-        press(&local, icons::PLAYLIST_MINUS).as_slice(),
-        [Msg::Library(Library::Unlink(42, id))] if *id == track.id
-    ));
-    assert!(matches!(
-        press(&local, glyph::TRASH).as_slice(),
-        [Msg::Dialog(Some(Dialog::Remove(item)))] if item.id == track.id
     ));
 }
 

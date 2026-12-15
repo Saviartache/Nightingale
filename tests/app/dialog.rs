@@ -1,4 +1,4 @@
-use super::super::buttons::{AREA, click, model, renderer};
+use super::super::buttons::{AREA, click, frame_actions, model, renderer};
 use super::*;
 use crate::app::catalog::{Filter, Rule, Sort};
 use crate::downloads::Download;
@@ -8,6 +8,9 @@ use iced::keyboard::{self, Key, key};
 use iced::mouse::{Button, Cursor};
 use iced::{Event, Rectangle, Renderer, Size};
 use uikit::control::CONTROL_HEIGHT;
+
+#[path = "dialog/providers.rs"]
+mod providers;
 
 #[derive(Default)]
 struct Content {
@@ -68,8 +71,15 @@ fn press_key(
     let mut tree = Tree::new(view.as_widget());
     let widget = view.as_widget_mut();
     let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, AREA));
-    if matches!(dialog, Dialog::Artists) {
-        let mut focus = operation::focusable::focus(Id::new("playlist-artist"));
+    let input = match dialog {
+        Dialog::Artists => Some("playlist-artist"),
+        Dialog::Account(..) => Some("provider-token"),
+        Dialog::BaseUrl(..) => Some("provider-url"),
+        Dialog::Link => Some("track-link"),
+        _ => None,
+    };
+    if let Some(id) = input {
+        let mut focus = operation::focusable::focus(Id::new(id));
         widget.operate(&mut tree, Layout::new(&node), renderer, &mut focus);
     }
     let event = Event::Keyboard(keyboard::Event::KeyPressed {
@@ -123,7 +133,9 @@ async fn artist_dialog_resets_playlist_filters_with_alt_f2_while_typing() {
     assert!(press_key(&renderer, &model, dialog, f2, keyboard::Modifiers::NONE).is_empty());
     let messages = press_key(&renderer, &model, dialog, f2, keyboard::Modifiers::ALT);
     assert!(matches!(messages.as_slice(), [Msg::Filter(Filter::Reset)]));
-    assert_eq!(content(&renderer, &model, dialog).labels, ["Луна"]);
+    let body = content(&renderer, &model, dialog);
+    assert_eq!(body.labels, ["Луна"]);
+    assert_eq!(body.fields[0].0, "лу");
     let _ = model.update(messages.into_iter().next().unwrap());
     assert!(model.dialog.is_none());
     assert_eq!(model.catalog.filters.rule, Rule::default());
@@ -132,50 +144,30 @@ async fn artist_dialog_resets_playlist_filters_with_alt_f2_while_typing() {
 }
 
 #[tokio::test]
-async fn playlist_and_link_forms_share_a_single_wide_input_row() {
+async fn empty_forms_show_only_a_single_blank_full_width_field() {
     let renderer = renderer().await;
-    let (_temp, model) = model();
-    for dialog in [Dialog::Playlist, Dialog::CopyPlaylist, Dialog::Link] {
+    let (_temp, mut model) = model();
+    for dialog in [
+        Dialog::Playlist,
+        Dialog::SmartPlaylist,
+        Dialog::CopyPlaylist,
+        Dialog::Link,
+        Dialog::Account("yandex", String::new()),
+        Dialog::BaseUrl("hitmo", String::new()),
+        Dialog::BaseUrl("zaycev", String::new()),
+    ] {
+        let _ = model.show_dialog(Some(dialog.clone()));
         let body = content(&renderer, &model, &dialog);
         let [(placeholder, field)] = body.fields.as_slice() else {
             panic!("expected one input");
         };
-        assert_eq!(placeholder.lines().count(), 1);
+        assert!(body.labels.is_empty(), "{:?}", body.labels);
+        assert!(placeholder.is_empty(), "{placeholder}");
         assert_eq!(field.height, CONTROL_HEIGHT);
         assert_eq!(field.center_y(), AREA.height / 2.0);
-        let button = if matches!(dialog, Dialog::Link) {
-            assert_eq!(body.labels, [glyph::DOWNLOAD.to_string()]);
-            CONTROL_HEIGHT + gap::SM
-        } else {
-            assert!(body.labels.is_empty());
-            0.0
-        };
-        assert_eq!(field.width + button, 484.0);
-        assert_eq!(field.center_x() + button / 2.0, AREA.width / 2.0);
+        assert_eq!(field.width, 484.0);
+        assert_eq!(field.center_x(), AREA.width / 2.0);
     }
-}
-
-#[cfg(feature = "yandex")]
-#[tokio::test]
-async fn yandex_login_and_stream_only_link_use_the_correct_actions() {
-    use crate::app::account::Action;
-    let renderer = renderer().await;
-    let (_temp, mut model) = model();
-    let dialog = Dialog::Account("yandex", String::new());
-    let login = content(&renderer, &model, &dialog);
-    assert_eq!(login.fields.len(), 1);
-    assert!(login.labels.iter().any(|label| label == "Войти"));
-    assert!(matches!(
-        press_enter(&renderer, &model, &dialog).as_slice(),
-        [Msg::Account(Action::SignIn)]
-    ));
-    model.link = "https://music.yandex.ru/track/10994777".into();
-    let form = content(&renderer, &model, &Dialog::Link);
-    assert!(!form.labels.contains(&glyph::DOWNLOAD.to_string()));
-    assert!(matches!(
-        press_enter(&renderer, &model, &Dialog::Link).as_slice(),
-        [Msg::Library(Library::Link(false))]
-    ));
 }
 
 #[tokio::test]
@@ -221,6 +213,19 @@ async fn confirmations_and_track_forms_keep_names_on_one_line() {
     }
     let details = content(&renderer, &model, &Dialog::Details(track));
     assert_eq!(details.fields.len(), 3);
+    assert_eq!(details.fields[0].0, name);
+    assert!(
+        details.fields[1..]
+            .iter()
+            .all(|(value, _)| value.is_empty())
+    );
+    for symbol in [
+        icons::PLAYLIST_PLUS,
+        icons::PLAYLIST_MINUS,
+        glyph::PAPERCLIP,
+    ] {
+        assert!(!details.labels.contains(&symbol.to_string()));
+    }
     for pair in details.fields.windows(2) {
         let (a, b) = (pair[0].1, pair[1].1);
         assert_eq!(a.width, b.width);
