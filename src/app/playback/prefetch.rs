@@ -129,9 +129,7 @@ impl Model {
         let next = queue::upcoming(&player.queue, &self.providers).filter(|track| {
             self.config.auto_advance
                 && self.config.preload_next
-                && player.active
-                && player.playing
-                && player.recorded
+                && player.is_playing()
                 && track.local_path.is_none()
         });
         let Some(next) = next else {

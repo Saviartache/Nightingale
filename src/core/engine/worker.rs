@@ -15,6 +15,10 @@ use std::sync::{
 use std::time::Duration;
 use tokio::{runtime::Handle, sync::watch};
 
+#[cfg(all(test, feature = "catalog"))]
+#[path = "../../../tests/core/engine/worker.rs"]
+mod tests;
+
 pub(super) trait Input: Read + Seek + Send + Sync {}
 impl<T: Read + Seek + Send + Sync> Input for T {}
 
@@ -78,6 +82,34 @@ pub(super) fn duration_ms(source: &PlaybackSource, decoded: Option<Duration>) ->
         PlaybackSource::Segments(stream) => stream.0.duration_ms().unwrap_or_default(),
         _ => 0,
     }
+}
+
+fn position_decoder(
+    decoder: &mut impl Source,
+    source: &PlaybackSource,
+    request: &Request,
+    duration: u64,
+    seekable: bool,
+) -> Result<u64, &'static str> {
+    let start = request.position;
+    if start == 0 || (duration > 0 && start >= duration) {
+        return Ok(0);
+    }
+    if matches!(
+        source,
+        PlaybackSource::Fragments(_) | PlaybackSource::Pcm(_)
+    ) {
+        return Ok(start);
+    }
+    // Keep a forward-only stream at the first sample on open. Explicit seeks still
+    // go through the decoder, which may support skipping forward.
+    if !seekable && request.seek_after.is_none() {
+        return Ok(0);
+    }
+    decoder
+        .try_seek(Duration::from_millis(start))
+        .map_err(|_| "Перемотка недоступна для этого источника")?;
+    Ok(start)
 }
 
 impl Worker {
@@ -145,10 +177,11 @@ impl Worker {
                 interrupt.clone(),
                 failed.clone(),
             )?;
-            self.render(source, request, interrupt, previous, audio)?
+            self.render(source, request, interrupt, previous, audio, true)?
         } else {
-            let decoder = self.decode(source, request, interrupt.clone(), failed.clone())?;
-            self.render(source, request, interrupt, previous, decoder)?
+            let (decoder, seekable) =
+                self.decode(source, request, interrupt.clone(), failed.clone())?;
+            self.render(source, request, interrupt, previous, decoder, seekable)?
         };
         if failed.load(Ordering::Relaxed) {
             return Err("Соединение с источником прервано".into());
@@ -163,27 +196,14 @@ impl Worker {
         interrupt: &mut Interrupt,
         previous: Option<Device>,
         mut decoder: impl Source,
+        seekable: bool,
     ) -> Result<Device, String> {
         let duration = duration_ms(source, decoder.total_duration());
         let timeline = match duration {
             0 => request.duration_hint,
             ms => ms,
         };
-        let start = if duration > 0 && request.position >= duration {
-            0
-        } else {
-            request.position
-        };
-        if start > 0
-            && !matches!(
-                source,
-                PlaybackSource::Fragments(_) | PlaybackSource::Pcm(_)
-            )
-        {
-            decoder
-                .try_seek(Duration::from_millis(start))
-                .map_err(|_| "Перемотка недоступна для этого источника")?;
-        }
+        let start = position_decoder(&mut decoder, source, request, duration, seekable)?;
         let sample_rate = decoder.sample_rate().get();
         let rate = u64::from(decoder.channels().get()) * u64::from(sample_rate);
         let revision = request.revision;
@@ -223,7 +243,7 @@ impl Worker {
         request: &Request,
         interrupt: Interrupt,
         failed: Arc<AtomicBool>,
-    ) -> Result<Decoder<Box<dyn Input>>, String> {
+    ) -> Result<(Decoder<Box<dyn Input>>, bool), String> {
         let (reader, len): (Box<dyn Input>, Option<u64>) = match source {
             PlaybackSource::Pcm(_) => return Err("Поток уже декодирован".into()),
             PlaybackSource::Fragments(stream) => {
@@ -233,7 +253,8 @@ impl Worker {
                     stream,
                     request.position,
                     failed,
-                );
+                )
+                .map(|decoder| (decoder, true));
             }
             PlaybackSource::Local(path) => {
                 let file = self.media.open_audio(path)?;
@@ -260,6 +281,7 @@ impl Worker {
         }
         builder
             .build()
+            .map(|decoder| (decoder, len.is_some()))
             .map_err(|error| format!("Не удалось декодировать аудио · {error}"))
     }
 }

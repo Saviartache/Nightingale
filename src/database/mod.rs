@@ -10,7 +10,7 @@ mod playlists;
 mod query;
 mod queue;
 #[cfg(any(feature = "desktop", test))]
-pub(crate) use queue::{ContextCursor, PlaybackAppend};
+pub(crate) use queue::{ContextCursor, PlaybackAppend, SavedPlayback};
 #[cfg(feature = "desktop")]
 mod recommendations;
 #[cfg(any(feature = "desktop", test))]
@@ -37,6 +37,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../scripts/migrations/003_artwork_previews.sql"),
     include_str!("../../scripts/migrations/004_smart_playlists.sql"),
     include_str!("../../scripts/migrations/005_playback_context.sql"),
+    include_str!("../../scripts/migrations/006_playback_resume.sql"),
 ];
 const APP_ID: i32 = 0x4e47414c;
 

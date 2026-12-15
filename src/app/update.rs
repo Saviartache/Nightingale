@@ -364,6 +364,9 @@ impl Model {
             Message::Handle(handle) => match MediaSession::attach(handle) {
                 Ok((session, stream)) => {
                     self.player.media = Some(session);
+                    if self.player.active {
+                        self.publish();
+                    }
                     return Task::run(stream, |key| Message::Player(Player::Key(key)));
                 }
                 Err(error) => self.notify(Err(error)),

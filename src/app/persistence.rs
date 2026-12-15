@@ -1,6 +1,6 @@
 use super::*;
 use crate::core::queue::Repeat;
-use crate::database::{ContextCursor, PlaybackAppend};
+use crate::database::{ContextCursor, PlaybackAppend, SavedPlayback};
 
 #[cfg(test)]
 #[path = "../../tests/app/persistence.rs"]
@@ -43,6 +43,7 @@ pub(super) struct Saving {
     pub(super) stopped: bool,
     pub(super) removals: usize,
     restore: bool,
+    resume: bool,
 }
 
 impl Saving {
@@ -222,6 +223,7 @@ impl Model {
             self.notify(Err(error));
             return Task::none();
         }
+        self.saving.resume = self.player.is_playing();
         self.stop();
         self.saving.closing = true;
         self.saving.restore = restore;
@@ -241,19 +243,22 @@ impl Model {
         let config = self.write_config();
         let db = self.db.clone();
         let restore = self.saving.restore;
-        let snapshot = if self.config.restore_queue {
-            self.player.queue.snapshot(|t| self.providers.bookmark(t))
+        let session = if self.config.restore_queue && !restore {
+            SavedPlayback {
+                queue: self.player.queue.snapshot(|t| self.providers.bookmark(t)),
+                position_ms: self.player.position,
+                resume: self.saving.resume,
+            }
         } else {
-            Queue::default()
+            SavedPlayback::default()
         };
-        let position = self.player.position;
         Task::perform(
             async move {
                 config.await?;
                 if restore {
                     db.restore().await
                 } else {
-                    db.save_playback(snapshot, position).await
+                    db.save_session(session).await
                 }
             },
             Message::Exit,

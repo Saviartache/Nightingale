@@ -1,9 +1,33 @@
 use super::{Database, Queue, storage, track};
+use crate::database::SavedPlayback;
 
 #[path = "queue/append.rs"]
 mod append;
 #[path = "queue/context.rs"]
 mod context;
+
+#[tokio::test]
+async fn only_the_first_start_resumes_and_a_checkpoint_clears_the_request() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let session = || SavedPlayback {
+        queue: Queue::restore(vec![track(); 3], 1),
+        position_ms: 4200,
+        resume: true,
+    };
+    db.save_session(session()).await.unwrap();
+    let reopened = Database::open(&storage).unwrap();
+    assert!(reopened.take_session(false).await.unwrap().resume);
+    let next = db.take_session(false).await.unwrap();
+    assert!(!next.resume);
+    assert_eq!((next.queue.index, next.position_ms), (1, 4200));
+
+    db.save_session(session()).await.unwrap();
+    db.checkpoint(2, 0).await.unwrap();
+    let next = db.take_session(false).await.unwrap();
+    assert!(!next.resume);
+    assert_eq!((next.queue.index, next.position_ms), (2, 0));
+}
 
 #[tokio::test]
 async fn playback_registers_new_tracks_and_preserves_edits_in_recent_history() {
@@ -95,7 +119,8 @@ async fn legacy_backup_migrates_in_isolation_and_keeps_saved_position() {
     {
         let old = rusqlite::Connection::open(&path).unwrap();
         old.execute_batch(
-            "DROP TABLE playback_context;
+            "ALTER TABLE playback_queue DROP COLUMN resume;
+             DROP TABLE playback_context;
              DROP TABLE playback_context_tracks;
              DROP TABLE smart_playlists;
              DROP TABLE artwork_previews;
@@ -106,7 +131,9 @@ async fn legacy_backup_migrates_in_isolation_and_keeps_saved_position() {
     }
     db.save_playback(Queue::default(), 0).await.unwrap();
     db.restore().await.unwrap();
-    let (queue, ms) = db.playback(true).await.unwrap();
+    let session = db.take_session(true).await.unwrap();
+    assert!(!session.resume);
+    let (queue, ms) = (session.queue, session.position_ms);
     assert!(queue.shuffle);
     assert_eq!((queue.index, ms), (1, 1234));
     let old = rusqlite::Connection::open(path).unwrap();

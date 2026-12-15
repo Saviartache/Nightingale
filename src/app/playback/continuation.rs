@@ -40,7 +40,7 @@ impl Model {
             && self.config.auto_advance
             && player.queue.repeat == Repeat::Off
             && player.continuation.added < MAX_ADDED
-            && (player.continuation.waiting || player.active && player.playing && player.recorded)
+            && (player.continuation.waiting || player.is_playing())
             && player.queue.current().is_some()
             && queue::upcoming(&player.queue, &self.providers).is_none()
     }

@@ -1,63 +1,52 @@
 use super::*;
 use crate::core::engine::{Control, PlaybackEngine};
 use crate::core::queue::Repeat;
+use crate::database::SavedPlayback;
 use crate::plugins;
 use std::sync::Arc;
+
+#[cfg(test)]
+#[path = "../../tests/app/bootstrap.rs"]
+mod tests;
 
 pub struct Bootstrap {
     storage: Storage,
     config: Config,
     db: Database,
     client: reqwest::Client,
-    queue: (Queue, u64),
+    session: SavedPlayback,
 }
 
 pub(super) fn load() -> Task<Message> {
     Task::perform(
         async {
-            let (storage, config, db, client) =
-                tokio::task::spawn_blocking(|| open(Storage::open()?))
-                    .await
-                    .map_err(|e| e.to_string())??;
-            let queue = if config.restore_queue {
-                db.playback(config.shuffle).await?
-            } else {
-                let mut queue = Queue::default();
-                if config.shuffle {
-                    queue.toggle_shuffle();
-                }
-                (queue, 0)
-            };
-            Ok(Arc::new(Bootstrap {
-                storage,
-                config,
-                db,
-                client,
-                queue,
-            }))
+            let boot = tokio::task::spawn_blocking(|| Bootstrap::isolated(Storage::open()?))
+                .await
+                .map_err(|e| e.to_string())??;
+            boot.restore().await
         },
         Message::Boot,
     )
 }
 
-fn open(storage: Storage) -> Result<(Storage, Config, Database, reqwest::Client), String> {
-    let config = storage.config()?;
-    let db = Database::open(&storage)?;
-    let client = crate::network::client()?;
-    Ok((storage, config, db, client))
-}
-
 impl Bootstrap {
-    #[cfg(any(test, feature = "desktop-test"))]
     pub(super) fn isolated(storage: Storage) -> Result<Self, String> {
-        let (storage, config, db, client) = open(storage)?;
         Ok(Self {
+            config: storage.config()?,
+            db: Database::open(&storage)?,
+            client: crate::network::client()?,
             storage,
-            config,
-            db,
-            client,
-            queue: (Queue::default(), 0),
+            session: SavedPlayback::default(),
         })
+    }
+
+    async fn restore(mut self) -> Result<Arc<Self>, String> {
+        if self.config.restore_queue {
+            self.session = self.db.take_session(self.config.shuffle).await?;
+        } else if self.config.shuffle {
+            self.session.queue.toggle_shuffle();
+        }
+        Ok(Arc::new(self))
     }
 
     pub(super) fn start(self: Arc<Self>) -> Result<(Model, Task<Message>), String> {
@@ -66,8 +55,9 @@ impl Bootstrap {
             mut config,
             db,
             client,
-            queue: (mut queue, position),
+            session,
         } = Arc::try_unwrap(self).map_err(|_| "Повторная инициализация")?;
+        let mut queue = session.queue;
         let providers = plugins::providers::builtins(db.clone(), client.clone())?;
         let mut warning = None;
         for service in providers.registered_remote() {
@@ -113,7 +103,7 @@ impl Bootstrap {
             manager,
             downloads: BTreeMap::new(),
             catalog: Catalog::default(),
-            player: Playback::restore(queue, position),
+            player: Playback::restore(queue, session.position_ms),
             mini: mini::State::default(),
             equalizer_focus: None,
             fullscreen: fullscreen::Screen::default(),
@@ -131,6 +121,11 @@ impl Bootstrap {
         }
         let tasks = Task::batch([
             model.navigate(model.start_page()),
+            if session.resume {
+                model.resume_playback()
+            } else {
+                Task::none()
+            },
             preferences::check_autostart(),
             Task::run(audio, |(revision, event)| Message::Audio(revision, event)),
             Task::run(events, |event| Message::Download(Box::new(event))),

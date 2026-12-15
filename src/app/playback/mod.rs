@@ -47,6 +47,10 @@ impl Default for Playback {
 }
 
 impl Playback {
+    pub(super) fn is_playing(&self) -> bool {
+        self.active && self.playing && self.recorded
+    }
+
     pub(super) fn starting(&self) -> bool {
         self.request.is_some() || self.continuation.waiting
     }
@@ -85,6 +89,17 @@ impl Playback {
 }
 
 impl Model {
+    pub(super) fn resume_playback(&mut self) -> Task<Message> {
+        let Some(track) = self.player.queue.current().cloned() else {
+            return Task::none();
+        };
+        // Continue the existing history entry without rewriting the restored queue.
+        self.player.queue.mark_played();
+        self.player.checkpoint = self.player.position;
+        self.player.recorded = true;
+        self.open(track, false)
+    }
+
     pub(super) fn player_action(&mut self, action: Player) -> Task<Message> {
         match action {
             Player::Play(i) if self.catalog.page != Page::Queue => self.play_catalog_track(i),
