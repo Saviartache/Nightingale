@@ -1,4 +1,4 @@
-use super::super::settings;
+use super::super::{provider_badge, settings};
 use super::*;
 use iced::widget::Toggler;
 use uikit::layout::gap;
@@ -13,6 +13,41 @@ impl Operation for Labels {
 
     fn text(&mut self, _: Option<&Id>, bounds: Rectangle, text: &str) {
         self.0.push((text.to_owned(), bounds));
+    }
+}
+
+#[tokio::test]
+async fn provider_badges_align_captions_and_fit_full_names() {
+    let renderer = renderer().await;
+    let (_temp, model) = model();
+    let track = Track {
+        source_id: "playlist:example".into(),
+        format: "flac".into(),
+        ..Track::default()
+    };
+    let badges = model
+        .providers
+        .registered_remote()
+        .chain([model.providers.local().unwrap()])
+        .map(|p| p.badge(&track));
+    for badge in badges.chain([model.providers.badge(&track)]) {
+        for (mut panel, expected) in [
+            (provider_badge::compact(badge), badge.label),
+            (provider_badge::full(badge), badge.name),
+        ] {
+            let mut tree = Tree::new(panel.as_widget());
+            let widget = panel.as_widget_mut();
+            let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, AREA));
+            let mut labels = Labels::default();
+            widget.operate(&mut tree, Layout::new(&node), &renderer, &mut labels);
+            let (caption, bounds) = labels.0.last().unwrap();
+            assert_eq!(caption, expected);
+            assert_eq!(node.size().height, 19.0);
+            let start = if badge.icon.is_some() { 23.0 } else { 7.0 };
+            assert_eq!(bounds.x, start, "{caption}");
+            assert_eq!(bounds.center_y(), 9.5, "{caption}");
+            assert!(node.size().width >= start + expected.chars().count() as f32 * 5.5 + 7.0);
+        }
     }
 }
 

@@ -39,18 +39,21 @@ impl MusicProvider for SpotifyProvider {
         Some('\u{f1bc}')
     }
 
+    fn service_badge(&self) -> ProviderBadge<'static> {
+        ProviderBadge::branded(self, self.name(), [30, 215, 96])
+    }
+
     fn badge<'a>(&'a self, track: &'a Track) -> ProviderBadge<'a> {
         let (name, label) = match track.source_id.split_once(':') {
             Some(("track", _)) => ("Spotify · Трек", "Spotify трек"),
             Some(("album", _)) => ("Spotify · Альбом", "Spotify альбом"),
             Some(("playlist", _)) => ("Spotify · Плейлист", "Spotify список"),
-            _ => (self.name(), self.name()),
+            _ => return self.service_badge(),
         };
         ProviderBadge {
             name,
             label,
-            icon: self.icon(),
-            accent: Some([30, 215, 96]),
+            ..self.service_badge()
         }
     }
 

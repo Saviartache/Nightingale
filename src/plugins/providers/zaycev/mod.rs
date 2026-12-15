@@ -76,13 +76,8 @@ impl MusicProvider for ZaycevProvider {
         Some('\u{f0907}')
     }
 
-    fn badge<'a>(&'a self, _: &'a Track) -> ProviderBadge<'a> {
-        ProviderBadge {
-            name: SERVICE,
-            label: SERVICE,
-            icon: self.icon(),
-            accent: Some([62, 139, 218]),
-        }
+    fn service_badge(&self) -> ProviderBadge<'static> {
+        ProviderBadge::branded(self, SERVICE, [62, 139, 218])
     }
 
     fn capabilities(&self) -> ProviderCapabilities {

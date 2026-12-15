@@ -53,13 +53,8 @@ impl MusicProvider for SoundCloudProvider {
         Some('\u{f1be}')
     }
 
-    fn badge<'a>(&'a self, _: &'a Track) -> ProviderBadge<'a> {
-        ProviderBadge {
-            name: self.name(),
-            label: self.name(),
-            icon: self.icon(),
-            accent: Some([255, 85, 0]),
-        }
+    fn service_badge(&self) -> ProviderBadge<'static> {
+        ProviderBadge::branded(self, self.name(), [255, 85, 0])
     }
 
     fn capabilities(&self) -> ProviderCapabilities {

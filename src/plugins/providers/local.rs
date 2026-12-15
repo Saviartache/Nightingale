@@ -26,12 +26,19 @@ impl MusicProvider for LocalLibraryProvider {
         "На устройстве"
     }
 
+    fn icon(&self) -> Option<char> {
+        Some('\u{f0223}') // md-file_music
+    }
+
+    fn service_badge(&self) -> ProviderBadge<'static> {
+        ProviderBadge::branded(self, "Файл", [0, 144, 112])
+    }
+
     fn badge<'a>(&'a self, track: &'a Track) -> ProviderBadge<'a> {
+        let badge = self.service_badge();
         ProviderBadge {
-            name: self.name(),
-            label: format_label(&track.format).unwrap_or("Файл"),
-            icon: Some('\u{f0223}'),
-            accent: Some([0, 144, 112]),
+            label: format_label(&track.format).unwrap_or(badge.label),
+            ..badge
         }
     }
 

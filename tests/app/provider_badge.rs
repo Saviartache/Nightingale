@@ -9,7 +9,16 @@ use uikit::ThemeType;
 async fn badge_text_has_contrast_in_every_theme() {
     let (_temp, model) = model();
     let track = Track::default();
-    let accents = model.providers.iter().map(|p| p.badge(&track).accent);
+    let accents = model
+        .providers
+        .registered_remote()
+        .chain([model.providers.local().unwrap()])
+        .map(|p| {
+            let badge = p.badge(&track);
+            assert_eq!(badge.icon, p.icon(), "{}", p.name());
+            assert_eq!(badge.accent, p.service_badge().accent, "{}", p.name());
+            badge.accent
+        });
     for accent in accents.chain([None]) {
         for theme in ThemeType::ALL {
             let style = style(&theme.to_iced_theme(), accent);

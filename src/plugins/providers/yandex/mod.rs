@@ -46,16 +46,11 @@ impl MusicProvider for YandexMusicProvider {
     }
 
     fn icon(&self) -> Option<char> {
-        Some('\u{f069}')
+        Some('\u{f06c4}') // md-asterisk
     }
 
-    fn badge<'a>(&'a self, _: &'a Track) -> ProviderBadge<'a> {
-        ProviderBadge {
-            name: self.name(),
-            label: "Яндекс",
-            icon: self.icon(),
-            accent: Some([255, 190, 0]),
-        }
+    fn service_badge(&self) -> ProviderBadge<'static> {
+        ProviderBadge::branded(self, "Яндекс", [255, 190, 0])
     }
 
     fn capabilities(&self) -> ProviderCapabilities {

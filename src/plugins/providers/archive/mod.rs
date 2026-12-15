@@ -51,16 +51,11 @@ impl MusicProvider for ArchiveProvider {
     }
 
     fn icon(&self) -> Option<char> {
-        Some('\u{f19c}')
+        Some('\u{f0070}') // md-bank
     }
 
-    fn badge<'a>(&'a self, _: &'a Track) -> ProviderBadge<'a> {
-        ProviderBadge {
-            name: NAME,
-            label: "Archive",
-            icon: self.icon(),
-            accent: Some([82, 115, 150]),
-        }
+    fn service_badge(&self) -> ProviderBadge<'static> {
+        ProviderBadge::branded(self, "Archive", [82, 115, 150])
     }
 
     fn capabilities(&self) -> ProviderCapabilities {

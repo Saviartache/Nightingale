@@ -1,4 +1,4 @@
-use super::super::{Row, player, tool};
+use super::super::{Row, container, player, provider_badge, tool};
 use super::*;
 use iced::Theme;
 use uikit::control::CONTROL_HEIGHT;
@@ -65,6 +65,40 @@ async fn icon_buttons_match_their_neighbors_in_visible_size_and_alignment() {
                 icons::QUEUE | icons::ARROW_COLLAPSE | icons::VOLUME_HIGH
             ) {
                 assert!(offset.abs() < 1.0, "{symbol:?}: {offset}px at {scale}x");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn provider_icons_fit_their_slots_in_badges_and_navigation() {
+    let mut renderer = renderer().await;
+    let (_temp, model) = model();
+    let symbols: Vec<_> = model
+        .providers
+        .registered_remote()
+        .chain([model.providers.local().unwrap()])
+        .map(|p| p.icon().expect("built-in provider icon"))
+        .collect();
+    let navigation = |symbol| icons::mark(symbol, uikit::font::ICON_SIZE).width(gap::XL);
+    for (side, target, mark) in [
+        (19.0, 11, provider_badge::mark as fn(_) -> _),
+        (uikit::font::ICON_SIZE, 15, navigation),
+    ] {
+        let size = Size::new(side * symbols.len() as f32, side);
+        for scale in [1, 2] {
+            let cells = symbols
+                .iter()
+                .map(|&s| container(mark(s)).center(side).into());
+            let panel = Row::with_children(cells).into();
+            let frame = render::snapshot(&mut renderer, panel, size, &Theme::Light, scale);
+            for (index, &symbol) in symbols.iter().enumerate() {
+                let (extent, offset) = ink(&frame, index as u32);
+                assert!(
+                    extent.abs_diff(target * scale) <= 2,
+                    "{symbol:?}: {extent}px at {scale}x"
+                );
+                assert!(offset.abs() <= 1.5 * scale as f32, "{symbol:?}: {offset}px");
             }
         }
     }

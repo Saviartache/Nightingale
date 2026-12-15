@@ -36,13 +36,12 @@ impl MusicProvider for DirectProvider {
         "Прямые ссылки"
     }
 
-    fn badge<'a>(&'a self, _: &'a Track) -> ProviderBadge<'a> {
-        ProviderBadge {
-            name: self.name(),
-            label: "HTTPS",
-            icon: Some('\u{f0c1}'),
-            accent: Some([42, 110, 224]),
-        }
+    fn icon(&self) -> Option<char> {
+        Some('\u{f0c1}') // fa-link
+    }
+
+    fn service_badge(&self) -> ProviderBadge<'static> {
+        ProviderBadge::branded(self, "HTTPS", [42, 110, 224])
     }
 
     fn capabilities(&self) -> ProviderCapabilities {

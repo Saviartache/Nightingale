@@ -103,6 +103,20 @@ async fn artist_switches_between_tracks_and_clickable_releases() {
     assert!(model.catalog.pending_page == Some(Page::Browse("hitmo", album)));
 }
 
+#[cfg(feature = "youtube")]
+#[tokio::test]
+async fn clicking_a_provider_badge_opens_the_corresponding_release() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let album = item(CatalogKind::Album, "12", "Альбом", "2024");
+    model.catalog.items.push(("youtube", album.clone()));
+    let action = press(&renderer, &model, "YouTube");
+    assert!(matches!(
+        action,
+        Msg::Navigate(Page::Browse("youtube", selected)) if selected == album
+    ));
+}
+
 #[tokio::test]
 async fn matching_artist_names_navigate_to_the_selected_service_and_identifier() {
     let renderer = renderer().await;

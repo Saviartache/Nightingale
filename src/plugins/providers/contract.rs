@@ -37,6 +37,21 @@ pub struct ProviderBadge<'a> {
     pub accent: Option<[u8; 3]>,
 }
 
+impl ProviderBadge<'static> {
+    pub(super) fn branded(
+        service: &dyn MusicProvider,
+        label: &'static str,
+        accent: [u8; 3],
+    ) -> Self {
+        Self {
+            name: service.name(),
+            label,
+            icon: service.icon(),
+            accent: Some(accent),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ProviderCapabilities {
     pub external_link: bool,
@@ -119,14 +134,18 @@ pub trait MusicProvider: Send + Sync {
     fn icon(&self) -> Option<char> {
         None
     }
-    /// Local display metadata, also available for saved tracks of disabled services.
-    fn badge<'a>(&'a self, _track: &'a Track) -> ProviderBadge<'a> {
+    /// Local identity for the catalog, including artists and albums without a track.
+    fn service_badge(&self) -> ProviderBadge<'static> {
         ProviderBadge {
             name: self.name(),
             label: self.name(),
             icon: self.icon(),
             accent: None,
         }
+    }
+    /// Also used for saved tracks of disabled services.
+    fn badge<'a>(&'a self, _track: &'a Track) -> ProviderBadge<'a> {
+        self.service_badge()
     }
     fn track_link(&self, _url: &Url) -> Result<Option<Track>, String> {
         Ok(None)

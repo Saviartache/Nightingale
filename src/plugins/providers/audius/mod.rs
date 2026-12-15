@@ -96,16 +96,11 @@ impl MusicProvider for AudiusProvider {
     }
 
     fn icon(&self) -> Option<char> {
-        Some('\u{f147d}')
+        Some('\u{f01c2}') // md-delta
     }
 
-    fn badge<'a>(&'a self, _: &'a Track) -> ProviderBadge<'a> {
-        ProviderBadge {
-            name: self.name(),
-            label: self.name(),
-            icon: self.icon(),
-            accent: Some([126, 53, 223]),
-        }
+    fn service_badge(&self) -> ProviderBadge<'static> {
+        ProviderBadge::branded(self, self.name(), [126, 53, 223])
     }
 
     fn capabilities(&self) -> ProviderCapabilities {

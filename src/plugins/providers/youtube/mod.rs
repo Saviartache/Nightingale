@@ -126,13 +126,8 @@ impl MusicProvider for YouTubeMusicProvider {
         Some('\u{f05c3}')
     }
 
-    fn badge<'a>(&'a self, _: &'a Track) -> ProviderBadge<'a> {
-        ProviderBadge {
-            name: self.name(),
-            label: "YouTube",
-            icon: self.icon(),
-            accent: Some([235, 27, 55]),
-        }
+    fn service_badge(&self) -> ProviderBadge<'static> {
+        ProviderBadge::branded(self, "YouTube", [235, 27, 55])
     }
 
     fn track_link(&self, url: &Url) -> Result<Option<Track>, String> {

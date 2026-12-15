@@ -69,6 +69,11 @@ pub(in crate::app::ui) fn search_kind(model: &Model) -> Option<View<'_>> {
     Some(container(control).width(117).into())
 }
 
+fn service_badge(model: &Model, id: &str) -> Option<View<'static>> {
+    let provider = model.providers.find(id)?;
+    Some(provider_badge::compact(provider.service_badge()))
+}
+
 pub(super) fn items(model: &Model) -> View<'_> {
     let entries = &model.catalog.items;
     let range = model.range_for(entries.len());
@@ -85,7 +90,7 @@ pub(super) fn items(model: &Model) -> View<'_> {
             column![label(&item.title, size::TITLE, LabelTone::Normal), subtitle]
                 .spacing(gap::XS)
                 .width(Fill),
-            model.providers.find(id).map(|p| Badge::accent(p.name())),
+            service_badge(model, id),
             icons::mark(glyph::CHEVRON_RIGHT, font::ICON_SIZE),
         ]
         .spacing(gap::MD)
@@ -104,10 +109,9 @@ pub(super) fn items(model: &Model) -> View<'_> {
 
 pub(super) fn summary(model: &Model, id: &str, item: &CatalogItem) -> View<'static> {
     let catalog = &model.catalog;
-    let mut result = Row::new().spacing(gap::SM).align_y(Center);
-    if let Some(provider) = model.providers.find(id) {
-        result = result.push(Badge::accent(provider.name()));
-    }
+    let mut result = row![service_badge(model, id)]
+        .spacing(gap::SM)
+        .align_y(Center);
     if item.kind == CatalogKind::Artist && !catalog.items.is_empty() && !catalog.tracks.is_empty() {
         for (tracks, name, count) in [
             (false, "Альбомы", catalog.items.len()),

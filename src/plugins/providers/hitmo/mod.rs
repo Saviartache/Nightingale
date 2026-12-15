@@ -118,16 +118,11 @@ impl MusicProvider for HitmoProvider {
     }
 
     fn icon(&self) -> Option<char> {
-        Some('\u{f0387}')
+        Some('\u{f025}') // fa-headphones
     }
 
-    fn badge<'a>(&'a self, _: &'a Track) -> ProviderBadge<'a> {
-        ProviderBadge {
-            name: self.name(),
-            label: self.name(),
-            icon: self.icon(),
-            accent: Some([98, 124, 154]),
-        }
+    fn service_badge(&self) -> ProviderBadge<'static> {
+        ProviderBadge::branded(self, self.name(), [98, 124, 154])
     }
 
     fn capabilities(&self) -> ProviderCapabilities {

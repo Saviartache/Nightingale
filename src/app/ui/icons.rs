@@ -38,21 +38,37 @@ pub(super) const ARROW_EXPAND: char = '\u{f0616}';
 
 pub(super) const COMPACT: f32 = 24.0;
 const FILE_MUSIC: char = '\u{f0223}';
+const BANK: char = '\u{f0070}';
+const DELTA: char = '\u{f01c2}';
+const SOUNDCLOUD: char = '\u{f1be}';
 
 pub(super) fn mark(symbol: char, size: f32) -> text::Text<'static> {
-    // Most ZedMono icons span half an em. Fit taller outlines to the same visible edge.
+    fitted_mark(symbol, size, size)
+}
+
+pub(super) fn fitted_mark(symbol: char, size: f32, height: f32) -> text::Text<'static> {
+    // Most ZedMono icons span half an em. Balance tall outlines and wide, shallow marks.
     let scale = match symbol {
         glyph::FILE | glyph::BOLT => 0.75,
         PLAY | FILE_MUSIC => 0.8,
         PAUSE | glyph::TRASH | glyph::COPY | glyph::PAPERCLIP => 0.86,
         REPEAT | REPEAT_ONCE => 0.9,
+        BANK => 0.91,
+        SOUNDCLOUD => 1.06,
         _ => 1.0,
     };
-    font::icon(symbol)
+    let mark = font::icon(symbol)
         .size(size * scale)
-        .line_height(Pixels(size))
         .wrapping(text::Wrapping::None)
-        .center()
+        .center();
+    if symbol == DELTA {
+        // Lift the heavy base without moving the label or changing the row height.
+        mark.height(height)
+            .line_height(Pixels(height - size * 0.1))
+            .align_y(iced::Top)
+    } else {
+        mark.line_height(Pixels(height))
+    }
 }
 
 pub(super) fn button(symbol: char) -> Button<'static, Msg> {
