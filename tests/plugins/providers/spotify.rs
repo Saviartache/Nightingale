@@ -1,6 +1,5 @@
 use super::*;
-use links::{Link, search_url};
-use serde_json::json;
+use crate::plugins::providers::ProviderRegistry;
 
 const ID: &str = "1301WleyT98MSxVHPZCA6M";
 const ART: &str = "https://i.scdn.co/image/ab67616d00001e0266437708f58fc26c93c6d6e8";
@@ -8,22 +7,28 @@ const ART: &str = "https://i.scdn.co/image/ab67616d00001e0266437708f58fc26c93c6d
 #[test]
 fn share_links_preserve_the_entity_type_and_drop_tracking_data() {
     let spotify = SpotifyProvider::new(Client::new());
-    for (kind, label) in [
-        ("track", "Трек"),
-        ("album", "Альбом"),
-        ("playlist", "Плейлист"),
-    ] {
+    for kind in ["track", "album", "artist", "playlist"] {
         let canonical = format!("https://open.spotify.com/{kind}/{ID}");
         for prefix in ["", "intl-pt/", "embed/"] {
             let raw = format!("https://open.spotify.com/{prefix}{kind}/{ID}/?si=discard#fragment");
             let url = Url::parse(&raw).unwrap();
-            let track = spotify.track_link(&url).unwrap().unwrap();
-            assert_eq!(track.id, format!("spotify:{kind}:{ID}"));
-            assert_eq!(track.source_id, format!("{kind}:{ID}"));
-            assert!(spotify.badge(&track).name.contains(label));
-            let link = Link::from_id(&track.id).unwrap();
+            let link = Link::from_url(&url).unwrap();
             assert_eq!(link.original().as_str(), canonical);
-            assert_eq!(link.oembed().query_pairs().next().unwrap().1, canonical);
+            if kind == "track" {
+                let track = spotify.track_link(&url).unwrap().unwrap();
+                assert_eq!(track.id, format!("spotify:track:{ID}"));
+                assert_eq!(track.source_id, format!("track:{ID}"));
+                assert!(spotify.badge(&track).name.contains("Трек"));
+            } else {
+                assert!(spotify.track_link(&url).unwrap().is_none());
+                if kind == "playlist" {
+                    assert_eq!(spotify.playlist_link(&url).as_deref(), Some(ID));
+                } else {
+                    let item = spotify.catalog_link(&url).unwrap();
+                    assert_eq!(item.id, ID);
+                    assert_eq!(item.kind == CatalogKind::Artist, kind == "artist");
+                }
+            }
         }
     }
 }
@@ -45,73 +50,49 @@ fn rejects_ambiguous_or_untrusted_links() {
 }
 
 #[test]
-fn metadata_is_a_link_preview_without_audio_or_executable_html() {
-    let spotify = SpotifyProvider::new(Client::new());
-    let caps = spotify.capabilities();
-    assert!(caps.external_link && caps.external_search && caps.metadata);
-    assert!(!caps.playback && !caps.download && !caps.search && !caps.playlists);
-    let link = Link::from_id("spotify:track:1301WleyT98MSxVHPZCA6M").unwrap();
-    let data = json!({
-        "provider_name": "Spotify",
-        "title": "  Étude  ",
-        "iframe_url": format!("https://open.spotify.com/embed/track/{ID}?utm_source=oembed"),
-        "html": "<iframe src='https://invalid.example'></iframe>",
-        "thumbnail_url": ART,
-    });
-    let track = preview(link, &data.to_string()).unwrap();
-    assert_eq!(track.title, "Étude");
-    assert_eq!(track.artwork.as_deref(), Some(ART));
-    assert!(track.format.is_empty() && track.local_path.is_none());
-    assert_eq!(track.duration_ms, 0);
-    for (key, value) in [
-        ("provider_name", "Other"),
-        (
-            "iframe_url",
-            "https://open.spotify.com/embed/album/1301WleyT98MSxVHPZCA6M",
-        ),
-        ("title", "   "),
-        ("title", "one\ntwo"),
-    ] {
-        let mut bad = data.clone();
-        bad[key] = value.into();
-        assert!(preview(link, &bad.to_string()).is_err());
-    }
-}
-
-#[test]
-fn missing_or_untrusted_artwork_does_not_invalidate_the_title() {
-    let link = Link::from_id("playlist:37i9dQZF1DXcBWIGoYBM5M").unwrap();
+fn accepts_only_public_spotify_artwork() {
+    assert!(artwork(&Url::parse(ART).unwrap()));
     for invalid in [
-        None,
-        Some("file:///private.txt"),
-        Some("https://i.scdn.co.invalid/image/abcdef"),
-        Some("https://i.scdn.co/image/invalid.jpg?secret=value"),
+        "file:///private.txt",
+        "https://i.scdn.co.invalid/image/abcdef",
+        "https://i.scdn.co/image/invalid.jpg?secret=value",
+        &format!("{ART}?extra=123"),
     ] {
-        let data = json!({"title":"Hits", "provider_name":"Spotify", "thumbnail_url":invalid});
-        let track = preview(link, &data.to_string()).unwrap();
-        assert_eq!(track.title, "Hits");
-        assert!(track.artwork.is_none());
+        assert!(!artwork(&Url::parse(invalid).unwrap()));
     }
 }
 
-#[test]
-fn external_search_uses_one_encoded_segment_and_rejects_urls() {
-    assert_eq!(
-        search_url("").unwrap().as_str(),
-        "https://open.spotify.com/search"
-    );
-    let url = search_url(" AC/DC ?#% ").unwrap();
-    assert_eq!(url.path(), "/search/AC%2FDC%20%3F%23%25");
-    assert!(url.query().is_none() && url.fragment().is_none());
-    for query in [
-        "..",
-        ".",
-        "https://example.org/a?secret",
-        "a\nb",
-        &"x".repeat(1025),
-    ] {
-        assert!(search_url(query).is_err());
+#[tokio::test]
+async fn login_gates_search_and_native_playback_and_logout_revokes_pending_sources() {
+    let (spotify, confirm) = SpotifyProvider::with_test_login();
+    let mut registry = ProviderRegistry::default();
+    registry.register(spotify).unwrap();
+    let spotify = registry.registered_remote().next().unwrap();
+    let account = spotify.account().unwrap();
+    assert!(account.browser_sign_in());
+    assert!(!account.signed_in());
+    assert_eq!(registry.services().count(), 0);
+    for kind in ["track", "album", "artist", "playlist"] {
+        let raw = format!("https://open.spotify.com/{kind}/{ID}");
+        assert!(registry.track_link(&raw).unwrap_err().contains("Войдите"));
     }
+    assert!(spotify.search("test".into(), 0, 10).await.is_err());
+    confirm();
+    assert_eq!(registry.services().count(), 1);
+    let caps = registry.get("spotify").unwrap().capabilities();
+    assert!(caps.playback && caps.search && caps.artists && caps.albums && caps.playlists);
+    assert!(caps.metadata && caps.recommendations && !caps.download);
+    let track = registry
+        .track_link(&format!("https://open.spotify.com/track/{ID}"))
+        .unwrap();
+    let PlaybackSource::Pcm(data) = registry.resolve(track.clone(), false).await.unwrap() else {
+        panic!("expected Spotify PCM");
+    };
+    assert_eq!(data.0.provider(), "spotify");
+    account.sign_out();
+    assert!(data.0.start(0).is_err());
+    assert!(registry.resolve(track, false).await.is_err());
+    assert!(registry.services().next().is_none());
 }
 
 #[tokio::test]
@@ -119,9 +100,12 @@ async fn invalid_saved_items_fail_before_opening_a_browser_or_requesting_metadat
     let spotify = SpotifyProvider::new(Client::new());
     let mut track = Link::from_id("track:1301WleyT98MSxVHPZCA6M")
         .unwrap()
-        .track(None);
+        .track()
+        .unwrap();
     track.source_id = format!("album:{ID}");
-    assert!(spotify.open_original(track).await.is_err());
+    assert!(spotify.open_original(track.clone()).await.is_err());
+    track.id = format!("spotify:album:{ID}");
+    assert!(spotify.play(track).await.unwrap_err().contains("выберите"));
     assert!(
         spotify
             .metadata("spotify:track:../other".into())

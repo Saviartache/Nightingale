@@ -91,7 +91,9 @@ pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     #[cfg(feature = "soundcloud")]
     "i4.sndcdn.com",
     #[cfg(feature = "spotify")]
-    "open.spotify.com",
+    "api.spotify.com",
+    #[cfg(feature = "spotify")]
+    "accounts.spotify.com",
     #[cfg(feature = "spotify")]
     "i.scdn.co",
     #[cfg(feature = "spotify")]

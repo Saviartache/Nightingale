@@ -107,7 +107,6 @@ pub enum Library {
     ClearCache,
     Restore,
     Link(bool),
-    ServiceSearch(&'static str),
 }
 
 #[derive(Clone)]

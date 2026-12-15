@@ -125,20 +125,36 @@ fn base_url<'a>(model: &'a Model, id: &str, value: &'a str) -> Modal<'a, Msg> {
 
 fn account<'a>(model: &'a Model, id: &str, token: &'a str) -> Modal<'a, Msg> {
     use crate::app::account::Action;
-    let name = model
-        .providers
-        .registered_service(id)
-        .map_or("Сервис", |p| p.name());
+    use crate::plugins::providers::BROWSER_REDIRECT_URI;
+
+    let service = model.providers.registered_service(id);
+    let name = service.map_or("Сервис", |p| p.name());
+    let browser = service
+        .and_then(|p| p.account())
+        .is_some_and(|a| a.browser_sign_in());
     let submit = Msg::Account(Action::SignIn);
     let field = TextInput::new("", token)
         .id("provider-token")
-        .secure(true)
+        .secure(!browser)
         .on_input(|s| Msg::Input(Field::Token, s))
         .on_submit(submit.clone());
-    form(model, field)
-        .title(format!("Вход · {name}"))
+    let (body, help) = if browser {
+        let instructions = column![
+            text(format!("Подтвердите вход в {name} Premium в браузере")).size(size::LEAD),
+            muted("Client ID своего приложения (необязательно)"),
+            field,
+            muted("Для своего приложения укажите Redirect URI"),
+            text(BROWSER_REDIRECT_URI).font(font::MONO).size(size::LEAD),
+            muted("Со своим ID нужны два подтверждения — для каталога и плеера."),
+        ]
+        .spacing(gap::SM);
+        (form(model, instructions), "Кабинет разработчика")
+    } else {
+        (form(model, field), "Как получить токен")
+    };
+    body.title(format!("Вход · {name}"))
         .on_enter(submit)
-        .frame_action("Как получить токен", Msg::Account(Action::OAuth))
+        .frame_action(help, Msg::Account(Action::OAuth))
 }
 
 fn link(model: &Model) -> Modal<'_, Msg> {

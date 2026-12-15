@@ -1,13 +1,12 @@
 use super::{Message, Page, Service, fetch, opened_catalog};
-use crate::app::{Library, Player};
+use crate::app::Player;
+use crate::app::service_order::tests::EXTERNAL;
 
 #[tokio::test]
 async fn external_links_stay_out_of_playback_until_a_local_copy_is_attached() {
     let (_temp, mut model) = opened_catalog().await;
-    let link = model
-        .providers
-        .track_link("https://open.spotify.com/track/1301WleyT98MSxVHPZCA6M")
-        .unwrap();
+    model.providers.register(EXTERNAL).unwrap();
+    let link = Service(EXTERNAL.0).track("saved");
     let mut local = Service("local").track("local");
     local.local_path = Some("music/first.mp3".into());
     let mut attached = link.clone();
@@ -27,19 +26,20 @@ async fn external_links_stay_out_of_playback_until_a_local_copy_is_attached() {
 
 #[tokio::test]
 async fn service_without_recommendations_pages_only_its_saved_links_offline() {
-    let (_temp, model) = opened_catalog().await;
+    let (_temp, mut model) = opened_catalog().await;
+    model.providers.register(EXTERNAL).unwrap();
     let page = |offset| {
         fetch(
             model.db.clone(),
             model.providers.clone(),
-            Page::Service("spotify"),
+            Page::Service(EXTERNAL.0),
             offset,
         )
     };
     assert!(page(0).await.unwrap().tracks.is_empty());
     let mut tracks: Vec<_> = (0..201)
         .rev()
-        .map(|i| Service("spotify").track(&format!("track:{i:022}")))
+        .map(|i| Service(EXTERNAL.0).track(&format!("track:{i:022}")))
         .collect();
     tracks.push(Service("other").track("another song"));
     model
@@ -51,37 +51,42 @@ async fn service_without_recommendations_pages_only_its_saved_links_offline() {
     let first = page(0).await.unwrap();
     assert!(first.more);
     assert_eq!(first.tracks.len(), 200);
-    assert!(first.tracks.iter().all(|track| track.provider == "spotify"));
+    assert!(
+        first
+            .tracks
+            .iter()
+            .all(|track| track.provider == EXTERNAL.0)
+    );
     let last = page(first.local_count).await.unwrap();
     assert!(last.append && !last.more);
     assert_eq!(last.tracks.len(), 1);
     assert!(first.tracks.last().unwrap().title < last.tracks[0].title);
-    model.providers.apply_disabled(&["spotify".into()].into());
+    model.providers.apply_disabled(&[EXTERNAL.0.into()].into());
     assert!(page(0).await.is_err());
 }
 
+#[cfg(feature = "spotify")]
 #[tokio::test]
-async fn external_search_requires_an_active_service_and_plain_text() {
+async fn spotify_is_only_available_in_settings_until_sign_in_succeeds() {
+    use crate::app::Dialog;
     let (_temp, mut model) = opened_catalog().await;
-    let action = Message::Library(Library::ServiceSearch("spotify"));
-    assert_eq!(model.update(action.clone()).units(), 0);
-    model.catalog.page = Page::Service("spotify");
-    for query in [
-        "https://example.org/song?secret=value",
-        "open.spotify.com/track/0123?si=private",
-        "spotify:track:0123",
-        "Chopin\n",
-        "a\nb",
-        &"x".repeat(1025),
-    ] {
-        model.catalog.query = query.into();
-        assert_eq!(model.update(action.clone()).units(), 0);
-        assert!(matches!(model.notice.take(), Some((true, _))));
-    }
-    for query in ["", "Chopin"] {
-        model.catalog.query = query.into();
-        assert_eq!(model.update(action.clone()).units(), 1);
-    }
-    model.providers.apply_disabled(&["spotify".into()].into());
-    assert_eq!(model.update(action).units(), 0);
+    let song = Service("spotify").track("track:1301WleyT98MSxVHPZCA6M");
+    model.db.upsert(song.clone()).await.unwrap();
+    assert!(model.providers.registered_service("spotify").is_some());
+    let disabled = |model: &super::Model| {
+        assert!(model.config.disabled_providers.contains("spotify"));
+        assert!(model.sidebar_services().iter().all(|p| p.id() != "spotify"));
+        assert!(!model.providers.can_stream(&song));
+    };
+    disabled(&model);
+    let _ = model.update(Message::Provider("spotify", true));
+    assert!(matches!(model.dialog, Some(Dialog::Account("spotify", _))));
+    disabled(&model);
+    let _ = model.update(Message::Escape);
+    assert!(model.dialog.is_none());
+    disabled(&model);
+    let home = fetch(model.db.clone(), model.providers.clone(), Page::Home, 0)
+        .await
+        .unwrap();
+    assert!(home.tracks.is_empty());
 }

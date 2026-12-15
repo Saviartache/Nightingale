@@ -70,7 +70,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             feature = "soundcloud",
             feature = "spotify"
         ))]
-        return timeout(Duration::from_secs(140), services::check(probe)).await?;
+        return timeout(Duration::from_secs(540), services::check(probe)).await?;
         #[cfg(not(all(
             feature = "archive",
             feature = "audius",
@@ -247,14 +247,17 @@ impl Probe {
 
     async fn play(&self, track: Track, full: bool) -> Result<(), Box<dyn Error>> {
         let duration = track.duration_ms;
-        let seek = track.provider == "soundcloud" && duration > 12_000 && !full;
+        let seek = matches!(track.provider.as_str(), "soundcloud" | "spotify")
+            && duration > 12_000
+            && !full;
         let local = track.local_path.clone();
         let source = self.registry.resolve(track, false).await?;
         let mode = match (&source, local) {
             (
                 PlaybackSource::Direct(..)
                 | PlaybackSource::Segments(_)
-                | PlaybackSource::Fragments(_),
+                | PlaybackSource::Fragments(_)
+                | PlaybackSource::Pcm(_),
                 None,
             ) => "online",
             (PlaybackSource::Local(path), Some(saved)) if path == &saved => "offline",

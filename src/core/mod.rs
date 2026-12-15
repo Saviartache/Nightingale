@@ -6,10 +6,12 @@ pub mod equalizer;
 #[path = "../../tests/core/fmp4.rs"]
 pub(crate) mod fmp4;
 mod fragments;
+mod pcm;
 pub mod queue;
 mod segments;
 
 pub use fragments::{FragmentSource, Fragments};
+pub use pcm::{Packets, PcmSource, PcmStream};
 pub use segments::{Chunk, SegmentSource, Segments};
 
 pub fn supports_format(format: &str) -> bool {
@@ -63,6 +65,7 @@ pub enum PlaybackSource {
     Preview(&'static str, String),
     Segments(Segments),
     Fragments(Fragments),
+    Pcm(PcmStream),
 }
 
 impl std::fmt::Debug for PlaybackSource {
@@ -73,6 +76,7 @@ impl std::fmt::Debug for PlaybackSource {
             Self::Preview(provider, _) => f.debug_tuple("Preview").field(provider).finish(),
             Self::Segments(source) => source.fmt(f),
             Self::Fragments(source) => source.fmt(f),
+            Self::Pcm(source) => source.fmt(f),
         }
     }
 }

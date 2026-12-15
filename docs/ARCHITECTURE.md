@@ -16,7 +16,7 @@
 | `archive` | Поиск и воспроизведение открытых MP3 из Internet Archive |
 | `audius` | Поиск Audius, популярные записи, альбомы, плейлисты и MP3 |
 | `soundcloud` | [SoundCloud](PROVIDERS.md#soundcloud), поиск, тренды, сеты, MP3 из RSS и AAC HLS через API |
-| `spotify` | Карточки ссылок Spotify и переход к поиску на сайте |
+| `spotify` | [Spotify Premium](PROVIDERS.md#spotify), OAuth с PKCE, каталог Web API и стереопоток PCM от librespot |
 | `catalog` | Хранилище, SQLite, импорт, загрузки, локальный провайдер и прямые ссылки |
 | `hitmo` | [Hitmo](PROVIDERS.md#hitmo), поиск, дискографии, альбомы и MP3 |
 | `yandex` | [Яндекс Музыка](PROVIDERS.md#яндекс-музыка), вход по OAuth с Плюсом, каталог и полные записи MP3 |

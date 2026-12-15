@@ -36,6 +36,26 @@ pub(super) async fn check(mut probe: Probe) -> Result<(), Box<dyn Error>> {
         if selected.as_ref().is_some_and(|s| s != id) {
             continue;
         }
+        if id == "spotify" {
+            let provider = probe
+                .registry
+                .registered_remote()
+                .find(|p| p.id() == id)
+                .ok_or("Spotify is not registered")?;
+            let account = provider.account().ok_or("Spotify account missing")?;
+            if account.signed_in() || probe.registry.find(id).is_some() {
+                return Err("Spotify is visible before login".into());
+            }
+            if selected.is_none() || std::env::args().nth(3).as_deref() != Some("--login") {
+                println!(
+                    "Spotify hidden before login. Pass --services spotify --login for playback"
+                );
+                checked += 1;
+                continue;
+            }
+            let client_id = std::env::var("NIGHTINGALE_SPOTIFY_CLIENT_ID").unwrap_or_default();
+            account.sign_in(client_id).await?;
+        }
         let provider = probe.registry.get(id)?;
         let stub = probe.registry.track_link(link)?;
         let track = provider.metadata(stub.id.clone()).await?;
@@ -58,10 +78,15 @@ pub(super) async fn check(mut probe: Probe) -> Result<(), Box<dyn Error>> {
                 tracks.len()
             );
         }
-        if matches!(id, "audius" | "archive" | "soundcloud") {
-            probe.play(track, false).await?;
-        } else if provider.capabilities().playback || provider.capabilities().download {
-            return Err(format!("{id} advertised unsupported audio").into());
+        if id == "spotify" && provider.search("Daft Punk".into(), 0, 10).await?.is_empty() {
+            return Err("Spotify returned no search results".into());
+        }
+        probe.play(track, false).await?;
+        if let Some(account) = provider.account() {
+            account.sign_out();
+            if probe.registry.find(id).is_some() {
+                return Err("Service is visible after logout".into());
+            }
         }
         checked += 1;
     }

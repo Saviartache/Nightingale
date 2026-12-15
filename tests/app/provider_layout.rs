@@ -51,23 +51,48 @@ async fn provider_badges_align_captions_and_fit_full_names() {
     }
 }
 
-#[cfg(feature = "yandex")]
+fn settings_labels(renderer: &Renderer, model: &Model, area: Size) -> Labels {
+    let mut panel = settings::view(model);
+    let mut tree = Tree::new(panel.as_widget());
+    let widget = panel.as_widget_mut();
+    let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, area));
+    let mut labels = Labels::default();
+    widget.operate(&mut tree, Layout::new(&node), renderer, &mut labels);
+    labels
+}
+
+#[cfg(any(feature = "yandex", feature = "spotify"))]
 #[tokio::test]
-async fn disabled_yandex_still_offers_sign_in() {
+async fn disabled_services_open_their_own_sign_in_dialog() {
     let renderer = renderer().await;
     let (_temp, model) = model();
-    assert!(model.providers.is_disabled("yandex"));
-    let (_, _, messages) = interact(
-        &renderer,
-        settings::view(&model),
-        Target("Войти", None),
-        Button::Left,
-        Size::new(892.0, 1600.0),
-    );
-    assert!(matches!(
-        messages.as_slice(),
-        [Msg::Dialog(Some(Dialog::Account("yandex", _)))]
-    ));
+    let area = Size::new(892.0, 1600.0);
+    let labels = settings_labels(&renderer, &model, area);
+    let services = model
+        .providers
+        .registered_remote()
+        .filter(|s| s.account().is_some());
+    for service in services {
+        let id = service.id();
+        assert!(model.providers.is_disabled(id));
+        let (_, button) = labels
+            .0
+            .iter()
+            .skip_while(|(name, _)| name != service.name())
+            .find(|(name, _)| name == "Войти")
+            .expect("missing sign-in button");
+        let (_, _, messages) = interact(
+            &renderer,
+            settings::view(&model),
+            Target("Войти", Some(button.center())),
+            Button::Left,
+            area,
+        );
+        assert!(matches!(
+            messages.as_slice(),
+            [Msg::Dialog(Some(Dialog::Account(target, _)))] if *target == id
+        ));
+    }
 }
 
 #[tokio::test]
@@ -76,12 +101,7 @@ async fn provider_tiles_separate_rows_and_keep_switches_beside_titles() {
     let (_temp, model) = model();
     for (width, columns) in [(640.0, 2), (892.0, 3)] {
         let area = Size::new(width, 1600.0);
-        let mut panel = settings::view(&model);
-        let mut tree = Tree::new(panel.as_widget());
-        let widget = panel.as_widget_mut();
-        let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, area));
-        let mut labels = Labels::default();
-        widget.operate(&mut tree, Layout::new(&node), &renderer, &mut labels);
+        let labels = settings_labels(&renderer, &model, area);
 
         let total = model.providers.registered_remote().count();
         let active = model.providers.remote().count();
@@ -121,5 +141,59 @@ async fn provider_tiles_separate_rows_and_keep_switches_beside_titles() {
                     if *id == service.id() && *enable == model.providers.is_disabled(id)
             ));
         }
+    }
+}
+
+#[cfg(feature = "spotify")]
+#[tokio::test]
+async fn cancelling_browser_login_invalidates_late_results_and_clears_the_account() {
+    use crate::app::account::Action;
+    use crate::plugins::providers::SpotifyProvider;
+
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let (provider, confirm) = SpotifyProvider::with_test_login();
+    model.providers = Default::default();
+    model.providers.register(provider).unwrap();
+    model
+        .providers
+        .apply_disabled(&model.config.disabled_providers);
+    let mut previous = None;
+    for client_id in ["", "0123456789abcdef0123456789abcdef"] {
+        let _ = model.update(Msg::Provider("spotify", true));
+        let _ = model.update(Msg::Input(crate::app::Field::Token, client_id.into()));
+        let task = model.update(Msg::Account(Action::SignIn));
+        assert_eq!(task.units(), 1);
+        assert!(model.dialog.is_none());
+        if !client_id.is_empty() {
+            assert!(
+                !serde_json::to_string(&model.config)
+                    .unwrap()
+                    .contains(client_id)
+            );
+        }
+        if let Some(revision) = previous {
+            let _ = model.update(Msg::Account(Action::Cancel("spotify", revision)));
+            let _ = model.update(Msg::Account(Action::Checked("spotify", revision, Ok(()))));
+        }
+        assert!(model.login.pending("spotify"));
+        let (_, _, messages) = interact(
+            &renderer,
+            settings::view(&model),
+            Target("Отменить", None),
+            Button::Left,
+            Size::new(892.0, 1600.0),
+        );
+        let [Msg::Account(Action::Cancel("spotify", revision))] = messages.as_slice() else {
+            panic!("expected a cancellable Spotify login");
+        };
+        previous = Some(*revision);
+        confirm();
+        let _ = model.update(messages[0].clone());
+        assert!(!model.login.pending("spotify"));
+        let _ = model.update(Msg::Account(Action::Checked("spotify", *revision, Ok(()))));
+        let service = model.providers.registered_service("spotify").unwrap();
+        assert!(!service.account().unwrap().signed_in());
+        assert!(model.providers.find("spotify").is_none());
     }
 }

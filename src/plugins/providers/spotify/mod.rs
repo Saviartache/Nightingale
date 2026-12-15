@@ -1,25 +1,41 @@
+mod api;
+mod catalog;
 mod links;
+mod oauth;
+mod stream;
 
 #[cfg(test)]
 #[path = "../../../../tests/plugins/providers/spotify.rs"]
 mod tests;
 
-use super::{Call, MusicProvider, ProviderBadge, ProviderCapabilities, registry::parse_url, web};
-use crate::core::Track;
+use super::{
+    Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderAccount, ProviderBadge,
+    ProviderCapabilities, web,
+};
+use crate::core::{PlaybackSource, Track};
+use api::Api;
 use links::Link;
 use reqwest::{Client, Url};
-use serde::Deserialize;
 
 const INVALID: &str = "Некорректная ссылка Spotify";
 
 pub struct SpotifyProvider {
-    client: Client,
+    api: Api,
 }
 
 impl SpotifyProvider {
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            api: Api::new(client),
+        }
     }
+}
+
+fn checked(track: &Track) -> Result<Link<'_>, String> {
+    if track.provider != "spotify" || track.id.strip_prefix("spotify:") != Some(&track.source_id) {
+        return Err(INVALID.into());
+    }
+    Link::from_id(&track.id).ok_or_else(|| INVALID.into())
 }
 
 impl MusicProvider for SpotifyProvider {
@@ -32,7 +48,15 @@ impl MusicProvider for SpotifyProvider {
     }
 
     fn description(&self) -> &'static str {
-        "Ссылки на треки, альбомы и плейлисты. Поиск и прослушивание в Spotify."
+        if self.api.signed_in() {
+            "Premium · поиск и воспроизведение в Nightingale"
+        } else {
+            "Для прослушивания войдите с подпиской Premium"
+        }
+    }
+
+    fn account(&self) -> Option<&dyn ProviderAccount> {
+        Some(&self.api)
     }
 
     fn icon(&self) -> Option<char> {
@@ -60,14 +84,64 @@ impl MusicProvider for SpotifyProvider {
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
             external_link: true,
-            external_search: true,
+            search: true,
+            artists: true,
+            albums: true,
+            recommendations: true,
+            playlists: true,
+            playback: true,
             metadata: true,
             ..Default::default()
         }
     }
 
     fn track_link(&self, url: &Url) -> Result<Option<Track>, String> {
-        Ok(Link::from_url(url).map(|link| link.track(None)))
+        Ok(Link::from_url(url).and_then(Link::track))
+    }
+
+    fn playlist_link(&self, url: &Url) -> Option<String> {
+        let link = Link::from_url(url)?;
+        (link.kind == "playlist").then(|| link.id.into())
+    }
+
+    fn catalog_link(&self, url: &Url) -> Option<CatalogItem> {
+        Link::from_url(url)?.catalog()
+    }
+
+    fn collection_link(&self, track: &Track) -> Option<Url> {
+        if track.source_id.starts_with("track:") {
+            return None;
+        }
+        let link = checked(track).ok()?;
+        matches!(link.kind, "album" | "playlist").then(|| link.original())
+    }
+
+    fn search(&self, query: String, offset: usize, limit: usize) -> Call<'_, Vec<Track>> {
+        Box::pin(async move { catalog::search(&self.api, &query, offset, limit).await })
+    }
+
+    fn search_catalog(
+        &self,
+        kind: CatalogKind,
+        query: String,
+        offset: usize,
+        limit: usize,
+    ) -> Call<'_, Vec<CatalogItem>> {
+        Box::pin(
+            async move { catalog::search_catalog(&self.api, kind, &query, offset, limit).await },
+        )
+    }
+
+    fn browse(&self, item: CatalogItem) -> Call<'_, CatalogPage> {
+        Box::pin(catalog::browse(&self.api, item))
+    }
+
+    fn playlist(&self, id: String) -> Call<'_, Vec<Track>> {
+        Box::pin(async move { catalog::playlist(&self.api, &id).await })
+    }
+
+    fn recommendations(&self) -> Call<'_, Vec<Track>> {
+        Box::pin(catalog::recommendations(&self.api))
     }
 
     fn allows_artwork(&self, url: &Url) -> bool {
@@ -75,59 +149,21 @@ impl MusicProvider for SpotifyProvider {
     }
 
     fn metadata(&self, id: String) -> Call<'_, Track> {
-        Box::pin(async move {
-            let link = Link::from_id(&id).ok_or(INVALID)?;
-            let response =
-                web::fetch(self.client.get(link.oembed()), self.name(), 64 * 1024).await?;
-            preview(link, &response)
-        })
+        Box::pin(async move { catalog::metadata(&self.api, &id).await })
     }
 
     fn open_original(&self, track: Track) -> Call<'_, ()> {
+        Box::pin(async move { web::open(checked(&track)?.original()).await })
+    }
+
+    fn play(&self, track: Track) -> Call<'_, PlaybackSource> {
         Box::pin(async move {
-            if track.provider != self.id()
-                || track.id.strip_prefix("spotify:") != Some(track.source_id.as_str())
-            {
-                return Err(INVALID.into());
+            if checked(&track)?.kind != "track" {
+                return Err("Для воспроизведения выберите трек Spotify".into());
             }
-            let link = Link::from_id(&track.id).ok_or(INVALID)?;
-            web::open(link.original()).await
+            stream::source(self.api.session()?, &track.id, track.duration_ms)
         })
     }
-
-    fn open_search(&self, query: String) -> Call<'_, ()> {
-        Box::pin(async move { web::open(links::search_url(&query)?).await })
-    }
-}
-
-#[derive(Deserialize)]
-struct OEmbed {
-    provider_name: String,
-    title: String,
-    thumbnail_url: Option<String>,
-    iframe_url: Option<String>,
-}
-
-fn preview(link: Link<'_>, response: &str) -> Result<Track, String> {
-    const ERROR: &str = "Не удалось получить сведения о ссылке Spotify";
-    let data: OEmbed = serde_json::from_str(response).map_err(|_| ERROR)?;
-    let title = data.title.trim();
-    if data.provider_name != "Spotify"
-        || title.is_empty()
-        || title.len() > 1024
-        || title.chars().any(char::is_control)
-        || data
-            .iframe_url
-            .as_deref()
-            .is_some_and(|raw| parse_url(raw).as_ref().and_then(Link::from_url) != Some(link))
-    {
-        return Err(ERROR.into());
-    }
-    let mut track = link.track(Some(title.into()));
-    track.artwork = data
-        .thumbnail_url
-        .filter(|raw| parse_url(raw).as_ref().is_some_and(artwork));
-    Ok(track)
 }
 
 fn artwork(url: &Url) -> bool {

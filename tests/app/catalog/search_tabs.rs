@@ -237,12 +237,31 @@ async fn artist_search_stays_scoped_even_when_a_service_only_searches_tracks() {
 
 #[cfg(feature = "spotify")]
 #[tokio::test]
-async fn external_search_keeps_the_query_for_the_explicit_service_button() {
+async fn spotify_search_is_scoped_to_the_native_catalog_after_login() {
     let (_temp, mut model) = opened_catalog().await;
+    let (provider, confirm) = crate::plugins::providers::SpotifyProvider::with_test_login();
+    model.providers = ProviderRegistry::default();
+    model.providers.register(provider).unwrap();
+    model.providers.register(Service("other")).unwrap();
+    model
+        .providers
+        .apply_disabled(&model.config.disabled_providers);
+    confirm();
+    let _ = model.update(Message::Provider("spotify", true));
+    assert!(model.sidebar_services().iter().any(|p| p.id() == "spotify"));
     let _ = model.update(Message::Input(Field::Search, "Луна".into()));
     let _ = model.update(Message::Navigate(Page::Service("spotify")));
-    assert!(model.catalog.pending_page == Some(Page::Service("spotify")));
+    assert_eq!(
+        pending_search(&model).services(&model.providers),
+        ["spotify"]
+    );
     let _ = model.update(Message::Find);
-    assert!(model.catalog.pending_page == Some(Page::Service("spotify")));
+    assert_eq!(
+        pending_search(&model).services(&model.providers),
+        ["spotify"]
+    );
     assert_eq!(model.catalog.query, "Луна");
+    let _ = model.update(Message::Provider("spotify", false));
+    assert!(model.providers.find("spotify").is_none());
+    assert!(model.catalog.pending_page.is_none());
 }

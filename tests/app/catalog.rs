@@ -8,7 +8,6 @@ mod pagination;
 mod queue;
 #[path = "catalog/quick_access.rs"]
 mod quick_access;
-#[cfg(feature = "spotify")]
 #[path = "catalog/services.rs"]
 mod services;
 #[path = "catalog/smart.rs"]

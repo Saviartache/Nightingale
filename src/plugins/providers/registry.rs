@@ -137,30 +137,11 @@ impl ProviderRegistry {
         }
     }
 
-    #[cfg(any(feature = "desktop", feature = "spotify"))]
-    pub(crate) fn external_query(raw: &str) -> Result<&str, String> {
-        let query = raw.trim();
-        if raw.len() > 1024
-            || raw.chars().any(char::is_control)
-            || matches!(query, "." | "..")
-            || query.contains("//")
-            || query.contains('\\')
-            || Url::parse(query).is_ok()
-            || query.split_whitespace().any(|part| {
-                part.split_once(['/', '?', '#'])
-                    .is_some_and(|(host, _)| host.contains('.'))
-            })
-        {
-            return Err("Для поиска на сайте введите название или исполнителя".into());
-        }
-        Ok(query)
-    }
-
     pub fn can_stream(&self, track: &Track) -> bool {
         track.provider != LOCAL_LIBRARY
             && self
                 .find(&track.provider)
-                .is_some_and(|p| p.capabilities().playback)
+                .is_some_and(|p| p.capabilities().playback && p.collection_link(track).is_none())
     }
 
     #[cfg(feature = "desktop")]
@@ -168,7 +149,8 @@ impl ProviderRegistry {
         track.local_path.is_none()
             && self.0.get(track.provider.as_str()).is_some_and(|entry| {
                 let caps = entry.provider.capabilities();
-                caps.external_link && !caps.playback
+                (caps.external_link && !caps.playback)
+                    || entry.provider.collection_link(track).is_some()
             })
     }
 
@@ -240,6 +222,7 @@ impl ProviderRegistry {
             PlaybackSource::Direct(id, _) | PlaybackSource::Preview(id, _) => *id,
             PlaybackSource::Segments(stream) => stream.0.provider(),
             PlaybackSource::Fragments(stream) => stream.0.provider(),
+            PlaybackSource::Pcm(stream) => stream.0.provider(),
             PlaybackSource::Local(_) => provider.id(),
         };
         if owner != provider.id() {

@@ -5,6 +5,7 @@ mod native;
 mod output;
 mod preview;
 mod segments;
+mod stream;
 mod waveform;
 mod worker;
 

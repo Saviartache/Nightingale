@@ -98,22 +98,6 @@ fn header(model: &Model) -> View<'_> {
     if page.filterable() {
         header = header.push(filters::summary(model));
     }
-    if let Page::Service(id) = page
-        && let Some(provider) = model.providers.find(id)
-        && provider.capabilities().external_search
-    {
-        let action = row![
-            text(format!("Искать в {}", provider.name())).size(size::LEAD),
-            icons::mark(glyph::EXTERNAL_LINK, icons::COMPACT),
-        ]
-        .align_y(Center)
-        .spacing(gap::SM);
-        header = header.push(
-            Button::new(action)
-                .hug()
-                .on_press(Msg::Library(Library::ServiceSearch(id))),
-        );
-    }
     let delete = match page {
         Page::Playlist(id, _) | Page::Smart(id, _) => Some(Dialog::DeletePlaylist(*id)),
         Page::History if !model.rows().is_empty() => Some(Dialog::ClearHistory),

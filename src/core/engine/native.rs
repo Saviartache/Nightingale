@@ -179,7 +179,7 @@ impl NativePlaybackEngine {
     pub(crate) fn cached(&self, source: &PlaybackSource) -> bool {
         match source {
             PlaybackSource::Local(_) => true,
-            PlaybackSource::Fragments(_) => false,
+            PlaybackSource::Fragments(_) | PlaybackSource::Pcm(_) => false,
             PlaybackSource::Segments(stream) => self.segments.cached(stream),
             PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
                 self.remote.cached(provider, url)
@@ -207,7 +207,7 @@ impl NativePlaybackEngine {
             .then(|| current.http.clone());
         async move {
             match source {
-                PlaybackSource::Local(_) => Ok(()),
+                PlaybackSource::Local(_) | PlaybackSource::Pcm(_) => Ok(()),
                 PlaybackSource::Fragments(source) => {
                     super::fragments::prefetch(&remote, &source).await
                 }

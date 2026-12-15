@@ -1,19 +1,21 @@
 use crate::core::Track;
-use crate::plugins::providers::ProviderRegistry;
+use crate::plugins::providers::{CatalogItem, CatalogKind};
 use reqwest::Url;
+
+pub(super) fn valid_id(id: &str) -> bool {
+    id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Link<'a> {
-    kind: &'a str,
-    id: &'a str,
+    pub(super) kind: &'a str,
+    pub(super) id: &'a str,
 }
 
 impl<'a> Link<'a> {
     fn new(kind: &'a str, id: &'a str) -> Option<Self> {
-        (matches!(kind, "track" | "album" | "playlist")
-            && id.len() == 22
-            && id.bytes().all(|b| b.is_ascii_alphanumeric()))
-        .then_some(Self { kind, id })
+        (matches!(kind, "track" | "album" | "playlist" | "artist") && valid_id(id))
+            .then_some(Self { kind, id })
     }
 
     pub(super) fn from_url(url: &'a Url) -> Option<Self> {
@@ -44,15 +46,29 @@ impl<'a> Link<'a> {
         Self::new(kind, id)
     }
 
-    pub(super) fn track(self, title: Option<String>) -> Track {
-        let source_id = format!("{}:{}", self.kind, self.id);
-        Track {
+    pub(super) fn track(self) -> Option<Track> {
+        let source_id = format!("track:{}", self.id);
+        (self.kind == "track").then(|| Track {
             id: format!("spotify:{source_id}"),
             provider: "spotify".into(),
             source_id,
-            title: title.unwrap_or_else(|| format!("Spotify · {}", self.id)),
+            title: format!("Spotify · {}", self.id),
             ..Track::default()
-        }
+        })
+    }
+
+    pub(super) fn catalog(self) -> Option<CatalogItem> {
+        let kind = match self.kind {
+            "album" => CatalogKind::Album,
+            "artist" => CatalogKind::Artist,
+            _ => return None,
+        };
+        Some(CatalogItem {
+            kind,
+            id: self.id.into(),
+            title: String::new(),
+            subtitle: String::new(),
+        })
     }
 
     pub(super) fn original(self) -> Url {
@@ -62,20 +78,4 @@ impl<'a> Link<'a> {
             .extend([self.kind, self.id]);
         url
     }
-
-    pub(super) fn oembed(self) -> Url {
-        let mut url = Url::parse("https://open.spotify.com/oembed").expect("static URL");
-        url.query_pairs_mut()
-            .append_pair("url", self.original().as_str());
-        url
-    }
-}
-
-pub(super) fn search_url(query: &str) -> Result<Url, String> {
-    let query = ProviderRegistry::external_query(query)?;
-    let mut url = Url::parse("https://open.spotify.com/search").expect("static URL");
-    if !query.is_empty() {
-        url.path_segments_mut().expect("HTTPS URL").push(query);
-    }
-    Ok(url)
 }

@@ -45,6 +45,36 @@ async fn stream_only_links_have_no_download_action() {
     ));
 }
 
+#[cfg(feature = "spotify")]
+#[tokio::test]
+async fn spotify_dialog_offers_browser_login_and_an_optional_public_client_id() {
+    let renderer = renderer().await;
+    let (_temp, model) = model();
+    for client_id in ["", "0123456789abcdef0123456789abcdef"] {
+        let dialog = Dialog::Account("spotify", client_id.into());
+        let login = content(&renderer, &model, &dialog);
+        assert_eq!(login.fields.len(), 1);
+        assert_eq!(login.fields[0].0, client_id);
+        let instructions = login.labels.join(" ");
+        assert!(instructions.contains("Подтвердите вход в Spotify Premium в браузере"));
+        assert!(instructions.contains("Client ID"));
+        assert!(instructions.contains("http://127.0.0.1:8989/login"));
+        assert!(instructions.contains("два подтверждения"));
+        assert!(matches!(
+            press_enter(&renderer, &model, &dialog).as_slice(),
+            [Msg::Account(account::Action::SignIn)]
+        ));
+        assert!(matches!(
+            frame_actions(&renderer, show(&model, &dialog, 0.0)).as_slice(),
+            [
+                Msg::Account(account::Action::SignIn),
+                Msg::Account(account::Action::OAuth),
+                Msg::Dialog(None)
+            ]
+        ));
+    }
+}
+
 #[tokio::test]
 async fn address_dialog_keeps_the_current_value_and_resets_only_from_the_frame() {
     use preferences::Action::ApplyBaseUrl;

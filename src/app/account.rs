@@ -9,6 +9,7 @@ pub enum Action {
     OAuth,
     SignIn,
     Checked(&'static str, u64, Result<(), String>),
+    Cancel(&'static str, u64),
     SignOut(&'static str),
 }
 
@@ -23,6 +24,10 @@ impl Login {
         self.request.as_ref().is_some_and(|(key, _)| *key == id)
     }
 
+    pub(super) fn cancel_action(&self, id: &'static str) -> Action {
+        Action::Cancel(id, self.revision)
+    }
+
     pub(super) fn cancel(&mut self, id: &str) {
         if self.pending(id) {
             self.request = None;
@@ -34,7 +39,7 @@ impl Model {
     pub(super) fn account(&mut self, action: Action) -> Task<Message> {
         let id = match action {
             Action::SignOut(id) => id,
-            Action::Checked(id, revision, _) => {
+            Action::Checked(id, revision, _) | Action::Cancel(id, revision) => {
                 if self.login.revision != revision || !self.login.pending(id) {
                     return Task::none();
                 }
@@ -59,12 +64,15 @@ impl Model {
             }),
             Action::SignIn => {
                 if self.login.request.is_some() {
-                    return Task::none();
+                    if self.login.pending(id) {
+                        return Task::none();
+                    }
+                    return self.error("Завершите или отмените текущий вход".into());
                 }
                 let Some(Dialog::Account(_, token)) = &mut self.dialog else {
                     return Task::none();
                 };
-                if token.trim().is_empty() {
+                if token.trim().is_empty() && !account.browser_sign_in() {
                     return self.error("Введите OAuth-токен".into());
                 }
                 let login = account.sign_in(std::mem::take(token));
@@ -84,6 +92,10 @@ impl Model {
             Action::Checked(_, _, Ok(())) => {
                 self.notify(Ok(format!("{name} · вход выполнен")));
                 self.set_provider(id, true)
+            }
+            Action::Cancel(..) => {
+                self.notify(Ok(format!("{name} · вход отменён")));
+                self.set_provider(id, false)
             }
             Action::SignOut(_) => {
                 self.notify(Ok(format!("{name} · выход выполнен")));

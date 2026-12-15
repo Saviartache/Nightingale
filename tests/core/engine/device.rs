@@ -1,7 +1,9 @@
 use futures::{StreamExt, future::BoxFuture, stream::BoxStream};
 use nightingale::core::engine::{Control, NativePlaybackEngine, PlaybackEngine, PlaybackEvent};
 use nightingale::core::equalizer::{Equalizer, Preset};
-use nightingale::core::{Chunk, PlaybackSource, SegmentSource, Segments};
+use nightingale::core::{
+    Chunk, Packets, PcmSource, PcmStream, PlaybackSource, SegmentSource, Segments,
+};
 use nightingale::database::Database;
 use nightingale::library;
 use nightingale::network::Filters;
@@ -86,6 +88,33 @@ impl SegmentSource for SegmentedWav {
     }
 }
 
+struct Stereo;
+
+impl PcmSource for Stereo {
+    fn provider(&self) -> &'static str {
+        "memory"
+    }
+
+    fn duration_ms(&self) -> u64 {
+        2000
+    }
+
+    fn start(&self, ms: u64) -> Result<Packets, String> {
+        let (tx, rx) = tokio::sync::mpsc::channel(2);
+        tokio::spawn(async move {
+            let remaining = (2_000 - ms) * 44_100 / 1000;
+            for frame in (0..remaining).step_by(4096) {
+                let count = (remaining - frame).min(4096) as usize;
+                let samples = [0.125, -0.125].repeat(count);
+                if tx.send(Ok(samples)).await.is_err() {
+                    return;
+                }
+            }
+        });
+        Ok(rx)
+    }
+}
+
 async fn expect(events: &mut Events, expected: &[PlaybackEvent]) -> Result<(), Box<dyn Error>> {
     for event in expected {
         let next = timeout(Duration::from_secs(8), events.next()).await?;
@@ -110,11 +139,16 @@ async fn pause_and_seek(
     source: PlaybackSource,
 ) -> Result<(), Box<dyn Error>> {
     use PlaybackEvent::{Position, Started};
+    let sample_rate = if matches!(source, PlaybackSource::Pcm(_)) {
+        44_100
+    } else {
+        48_000
+    };
     player.play(source, 0, 0.0)?;
     expect(events, &[Started(2_000), Position(0), Position(250)]).await?;
     let signal = player.signal();
     assert_eq!(signal.peaks()[0], 1.0);
-    assert_eq!(player.sample_rate(), Some(48_000));
+    assert_eq!(player.sample_rate(), Some(sample_rate));
     let revision = player.revision();
     let mut eq = Equalizer::default();
     eq.select(Preset::Rock);
@@ -190,6 +224,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     assert_eq!(peaks[256], 1.0);
     assert_eq!(peaks[384], 0.0);
     println!("Offline WAV playback, buffered preview and live waveform verified");
+
+    player.control(Control::Speed(100))?;
+    let pcm = PlaybackSource::Pcm(PcmStream(Arc::new(Stereo)));
+    pause_and_seek(&player, &mut events, pcm).await?;
+    assert!(!player.current_cached());
+    assert!(player.preview().is_none());
+    expect(&mut events, &[Position(1_500), Position(1_750), Ended]).await?;
+    println!("Native stereo PCM playback, pause and seek verified");
 
     drop(player);
     assert!(

@@ -143,10 +143,21 @@ fn service_navigation_and_link_handling_follow_the_build_features() {
         ("archive", cfg!(feature = "archive")),
         ("audius", cfg!(feature = "audius")),
         ("soundcloud", cfg!(feature = "soundcloud")),
-        ("spotify", cfg!(feature = "spotify")),
     ] {
         assert_eq!(registry.find(id).is_some(), enabled, "{id}");
         assert_eq!(registry.services().any(|p| p.id() == id), enabled, "{id}");
+    }
+    for (id, included) in [
+        ("spotify", cfg!(feature = "spotify")),
+        ("yandex", cfg!(feature = "yandex")),
+    ] {
+        let service = registry.registered_remote().find(|p| p.id() == id);
+        assert_eq!(service.is_some(), included, "{id}");
+        if let Some(service) = service {
+            assert!(!service.account().unwrap().signed_in());
+            assert!(registry.find(id).is_none());
+            assert!(registry.services().all(|p| p.id() != id));
+        }
     }
     let youtube = cfg!(feature = "youtube");
     let video = "https://music.youtube.com/watch?v=AbC_9-Fxy78";

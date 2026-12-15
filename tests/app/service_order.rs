@@ -5,6 +5,7 @@ use iced::Task;
 use std::sync::Arc;
 
 pub(crate) struct Service(pub(crate) &'static str, pub(crate) &'static str);
+pub(crate) const EXTERNAL: Service = Service("links", "Links");
 
 impl MusicProvider for Service {
     fn id(&self) -> &'static str {
@@ -17,7 +18,8 @@ impl MusicProvider for Service {
 
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
-            recommendations: self.0 != "hidden",
+            recommendations: self.0 != "hidden" && self.0 != EXTERNAL.0,
+            external_link: self.0 == EXTERNAL.0,
             ..Default::default()
         }
     }

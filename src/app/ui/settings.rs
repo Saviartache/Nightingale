@@ -78,10 +78,21 @@ fn providers(model: &Model) -> View<'_> {
         if !pending {
             switch = switch.on_toggle(move |on| Msg::Provider(id, on));
         }
-        let hint = service.description();
+        let account = service.account();
+        let waiting = pending && account.is_some_and(|a| a.browser_sign_in());
+        let hint = if waiting {
+            "Ожидаем подтверждения входа в браузере"
+        } else {
+            service.description()
+        };
         let title = row![
             section(service.name()),
-            service.account().map(|account| {
+            account.map(|account| {
+                if waiting {
+                    return Button::secondary("Отменить")
+                        .hug()
+                        .on_press(Msg::Account(model.login.cancel_action(id)));
+                }
                 if pending {
                     return Button::secondary("Проверяем…").hug();
                 }

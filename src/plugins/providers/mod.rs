@@ -38,6 +38,8 @@ use crate::database::Database;
 pub use archive::ArchiveProvider;
 #[cfg(feature = "audius")]
 pub use audius::AudiusProvider;
+#[cfg(any(feature = "desktop", feature = "spotify"))]
+pub(crate) use contract::BROWSER_REDIRECT_URI;
 pub use contract::{
     AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderAccount,
     ProviderBadge, ProviderCapabilities, ProviderEvent,

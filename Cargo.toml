@@ -35,7 +35,10 @@ catalog = ["storage", "dep:image", "dep:lofty", "dep:rusqlite", "dep:sha2"]
 archive = ["catalog", "dep:open"]
 audius = ["catalog", "dep:open"]
 soundcloud = ["catalog", "dep:open", "dep:roxmltree"]
-spotify = ["catalog", "dep:open"]
+spotify = [
+    "catalog", "dep:open", "dep:base64", "dep:getrandom", "dep:httparse", "dep:librespot-core",
+    "dep:librespot-playback", "dep:rustls",
+]
 youtube = ["catalog", "dep:base64", "dep:open"]
 hitmo = ["catalog", "dep:open"]
 yandex = ["catalog", "dep:open", "dep:md-5"]
@@ -70,6 +73,11 @@ lofty = { version = "0.26.0", optional = true }
 sha2 = { version = "0.11.3", optional = true }
 md-5 = { version = "=0.11.0", optional = true, default-features = false }
 base64 = { version = "0.23.1", optional = true }
+getrandom = { version = "0.4.4", optional = true }
+httparse = { version = "1.10.1", optional = true }
+librespot-core = { package = "spotatui-librespot-core", version = "=0.8.10", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
+librespot-playback = { package = "spotatui-librespot-playback", version = "=0.8.10", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs"], optional = true }
 open = { version = "5.4.5", optional = true }
 tempfile = { version = "3.27.0", optional = true }
 image = { version = "0.25.10", optional = true, default-features = false, features = ["png", "jpeg", "webp"] }

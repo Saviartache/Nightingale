@@ -55,7 +55,6 @@ impl ProviderBadge<'static> {
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ProviderCapabilities {
     pub external_link: bool,
-    pub external_search: bool,
     /// Generic file links are matched after service-specific links.
     pub file_links: bool,
     pub temporary_urls: bool,
@@ -110,7 +109,13 @@ fn unsupported<T>() -> Call<'static, T> {
     Box::pin(async { Err("Операция недоступна у провайдера".into()) })
 }
 
+#[cfg(any(feature = "desktop", feature = "spotify"))]
+pub(crate) const BROWSER_REDIRECT_URI: &str = "http://127.0.0.1:8989/login";
+
 pub trait ProviderAccount: Send + Sync {
+    fn browser_sign_in(&self) -> bool {
+        false
+    }
     fn signed_in(&self) -> bool;
     fn open_oauth(&self) -> Call<'static, ()>;
     fn sign_in(&self, token: String) -> Call<'static, ()>;
@@ -156,6 +161,10 @@ pub trait MusicProvider: Send + Sync {
     fn catalog_link(&self, _url: &Url) -> Option<CatalogItem> {
         None
     }
+    /// Old bookmarks may represent an entire collection in a track row.
+    fn collection_link(&self, _track: &Track) -> Option<Url> {
+        None
+    }
     fn default_base_url(&self) -> Option<&'static str> {
         None
     }
@@ -172,9 +181,6 @@ pub trait MusicProvider: Send + Sync {
         None
     }
     fn open_original(&self, _track: Track) -> Call<'_, ()> {
-        unsupported()
-    }
-    fn open_search(&self, _query: String) -> Call<'_, ()> {
         unsupported()
     }
     fn search(&self, _query: String, _offset: usize, _limit: usize) -> Call<'_, Vec<Track>> {

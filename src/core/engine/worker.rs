@@ -138,7 +138,32 @@ impl Worker {
             interrupt.wait(async { tokio::time::sleep_until(deadline.into()).await })?;
         }
         let failed = Arc::new(AtomicBool::new(false));
-        let mut decoder = self.decode(source, request, interrupt.clone(), failed.clone())?;
+        let device = if let PlaybackSource::Pcm(stream) = source {
+            let audio = super::stream::Audio::open(
+                stream,
+                request.position,
+                interrupt.clone(),
+                failed.clone(),
+            )?;
+            self.render(source, request, interrupt, previous, audio)?
+        } else {
+            let decoder = self.decode(source, request, interrupt.clone(), failed.clone())?;
+            self.render(source, request, interrupt, previous, decoder)?
+        };
+        if failed.load(Ordering::Relaxed) {
+            return Err("Соединение с источником прервано".into());
+        }
+        Ok(device)
+    }
+
+    fn render(
+        &mut self,
+        source: &PlaybackSource,
+        request: &Request,
+        interrupt: &mut Interrupt,
+        previous: Option<Device>,
+        mut decoder: impl Source,
+    ) -> Result<Device, String> {
         let duration = duration_ms(source, decoder.total_duration());
         let timeline = match duration {
             0 => request.duration_hint,
@@ -149,7 +174,12 @@ impl Worker {
         } else {
             request.position
         };
-        if start > 0 && !matches!(source, PlaybackSource::Fragments(_)) {
+        if start > 0
+            && !matches!(
+                source,
+                PlaybackSource::Fragments(_) | PlaybackSource::Pcm(_)
+            )
+        {
             decoder
                 .try_seek(Duration::from_millis(start))
                 .map_err(|_| "Перемотка недоступна для этого источника")?;
@@ -184,9 +214,6 @@ impl Worker {
                 .record(start, samples, rate, timeline, &block);
             samples += block.len() as u64;
         }
-        if failed.load(Ordering::Relaxed) {
-            return Err("Соединение с источником прервано".into());
-        }
         Ok(output.device)
     }
 
@@ -198,6 +225,7 @@ impl Worker {
         failed: Arc<AtomicBool>,
     ) -> Result<Decoder<Box<dyn Input>>, String> {
         let (reader, len): (Box<dyn Input>, Option<u64>) = match source {
+            PlaybackSource::Pcm(_) => return Err("Поток уже декодирован".into()),
             PlaybackSource::Fragments(stream) => {
                 return super::fragments::decode(
                     &self.remote,

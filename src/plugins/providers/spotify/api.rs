@@ -1,0 +1,261 @@
+use super::{Call, ProviderAccount, oauth, web};
+use librespot_core::{Session, SessionConfig, authentication::Credentials};
+use reqwest::{Client, StatusCode, Url, header};
+use serde_json::Value;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+use tokio::time::{sleep, timeout};
+
+#[cfg(test)]
+#[path = "../../../../tests/plugins/providers/spotify/api.rs"]
+mod tests;
+
+pub(super) const LOGIN: &str = "Войдите в Spotify с подпиской Premium";
+const CANCELLED: &str = "Вход отменён";
+const INVALID: &str = "Spotify вернул некорректный ответ";
+const OFFLINE: &str = "Не удалось подключиться к Spotify";
+
+struct Connected {
+    session: Session,
+    catalog: tokio::sync::Mutex<oauth::Token>,
+}
+
+#[derive(Default)]
+struct State {
+    revision: u64,
+    user: Option<Arc<Connected>>,
+}
+
+#[derive(Clone)]
+pub(super) struct Api {
+    client: Client,
+    state: Arc<Mutex<State>>,
+}
+
+impl Api {
+    pub fn new(client: Client) -> Self {
+        Self {
+            client,
+            state: Arc::default(),
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn user(&self) -> Result<Arc<Connected>, String> {
+        self.state()
+            .user
+            .as_ref()
+            .filter(|user| !user.session.is_invalid())
+            .cloned()
+            .ok_or_else(|| LOGIN.into())
+    }
+
+    pub fn session(&self) -> Result<Session, String> {
+        Ok(self.user()?.session.clone())
+    }
+
+    pub async fn get(&self, path: &str, query: &[(&str, &str)]) -> Result<Value, String> {
+        let user = self.user()?;
+        let response = fetch(&self.client, &user.catalog, path, query).await;
+        if !Arc::ptr_eq(&self.user()?, &user) {
+            return Err(CANCELLED.into());
+        }
+        if matches!(response, Err(oauth::Error::Revoked)) {
+            self.revoke(&user);
+        }
+        response.map_err(oauth::Error::message)
+    }
+
+    fn revoke(&self, user: &Arc<Connected>) {
+        let mut state = self.state();
+        if state.user.as_ref().is_some_and(|u| Arc::ptr_eq(u, user)) {
+            user.session.shutdown();
+            state.user = None;
+        }
+    }
+
+    fn install(&self, revision: u64, user: Connected) -> Result<(), String> {
+        let mut state = self.state();
+        if state.revision != revision || !premium(&user.session) {
+            user.session.shutdown();
+            return Err(CANCELLED.into());
+        }
+        if let Some(old) = state.user.replace(Arc::new(user)) {
+            old.session.shutdown();
+        }
+        Ok(())
+    }
+}
+
+impl ProviderAccount for Api {
+    fn signed_in(&self) -> bool {
+        self.state()
+            .user
+            .as_ref()
+            .is_some_and(|user| !user.session.is_invalid())
+    }
+
+    fn browser_sign_in(&self) -> bool {
+        true
+    }
+
+    fn open_oauth(&self) -> Call<'static, ()> {
+        Box::pin(async {
+            web::open(Url::parse("https://developer.spotify.com/dashboard").unwrap()).await
+        })
+    }
+
+    fn sign_in(&self, client_id: String) -> Call<'static, ()> {
+        let api = self.clone();
+        let revision = {
+            let mut state = self.state();
+            state.revision = state.revision.wrapping_add(1);
+            state.revision
+        };
+        Box::pin(async move {
+            if api.state().revision != revision {
+                return Err(CANCELLED.into());
+            }
+            let user = connect(&api.client, client_id.trim()).await?;
+            api.install(revision, user)
+        })
+    }
+
+    fn sign_out(&self) {
+        let mut state = self.state();
+        state.revision = state.revision.wrapping_add(1);
+        if let Some(user) = state.user.take() {
+            user.session.shutdown();
+        }
+    }
+}
+
+pub(super) fn premium(session: &Session) -> bool {
+    !session.is_invalid() && session.get_user_attribute("type").as_deref() == Some("premium")
+}
+
+async fn connect(client: &Client, catalog_id: &str) -> Result<Connected, String> {
+    let config = SessionConfig::default();
+    let separate = !catalog_id.is_empty() && catalog_id != config.client_id;
+    let token = if separate {
+        oauth::login(client, catalog_id, "user-top-read playlist-read-private").await?
+    } else {
+        oauth::login(
+            client,
+            &config.client_id,
+            "streaming user-top-read playlist-read-private",
+        )
+        .await?
+    };
+    let catalog = tokio::sync::Mutex::new(token);
+    let profile = fetch(client, &catalog, "/v1/me", &[])
+        .await
+        .map_err(oauth::Error::message)?;
+    let id = profile["id"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or(INVALID)?;
+    let access = if separate {
+        oauth::login(client, &config.client_id, "streaming")
+            .await?
+            .access
+    } else {
+        catalog.lock().await.access.clone()
+    };
+    let session = timeout(Duration::from_secs(35), listen(config, access))
+        .await
+        .map_err(|_| "Истекло время подключения к Spotify")??;
+    if session.username() != id {
+        session.shutdown();
+        return Err("Для каталога и плеера выберите один аккаунт Spotify".into());
+    }
+    Ok(Connected { session, catalog })
+}
+
+async fn listen(config: SessionConfig, access: String) -> Result<Session, String> {
+    // Both ring and aws-lc are linked. The native streaming client needs an explicit default.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    }
+    let session = Session::new(config, None);
+    session
+        .connect(Credentials::with_access_token(access), false)
+        .await
+        .map_err(|_| "Spotify не подтвердил доступ к плееру. Проверьте подписку Premium")?;
+    // The Web API omits subscription status for personal apps. The session gets it asynchronously.
+    while !session.is_invalid() && session.get_user_attribute("type").is_none() {
+        sleep(Duration::from_millis(50)).await;
+    }
+    if !premium(&session) {
+        session.shutdown();
+        return Err(LOGIN.into());
+    }
+    Ok(session)
+}
+
+fn endpoint(path: &str, query: &[(&str, &str)]) -> Result<Url, String> {
+    if !path.starts_with("/v1/")
+        || path[4..]
+            .split('/')
+            .any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+    {
+        return Err(INVALID.into());
+    }
+    let mut url = Url::parse("https://api.spotify.com").unwrap();
+    url.set_path(path);
+    if !query.is_empty() {
+        url.query_pairs_mut().extend_pairs(query);
+    }
+    Ok(url)
+}
+
+async fn fetch(
+    client: &Client,
+    token: &tokio::sync::Mutex<oauth::Token>,
+    path: &str,
+    query: &[(&str, &str)],
+) -> Result<Value, oauth::Error> {
+    let url = endpoint(path, query)?;
+    let mut rejected = None;
+    for _ in 0..2 {
+        let auth = token
+            .lock()
+            .await
+            .current(client, rejected.as_ref())
+            .await?;
+        let request = client
+            .get(url.clone())
+            .header(header::AUTHORIZATION, auth.clone())
+            .timeout(Duration::from_secs(15));
+        let response = crate::network::get(request)
+            .await
+            .map_err(|_| OFFLINE.to_owned())?;
+        match response.status() {
+            StatusCode::UNAUTHORIZED => rejected = Some(auth),
+            StatusCode::FORBIDDEN if path == "/v1/me" => {
+                return Err(oauth::Error::Request(
+                    "Нет доступа к каталогу Spotify. Укажите свой Client ID при входе".into(),
+                ));
+            }
+            StatusCode::FORBIDDEN => {
+                return Err(oauth::Error::Request(
+                    "Spotify ограничил доступ к этому разделу".into(),
+                ));
+            }
+            StatusCode::TOO_MANY_REQUESTS => {
+                return Err(oauth::Error::Request(
+                    "Лимит запросов Spotify исчерпан. Повторите позже".into(),
+                ));
+            }
+            _ => {
+                let raw = web::body(response, "Spotify", 4 * 1024 * 1024).await?;
+                return serde_json::from_str(&raw)
+                    .map_err(|_| oauth::Error::Request(INVALID.into()));
+            }
+        }
+    }
+    Err(oauth::Error::Revoked)
+}

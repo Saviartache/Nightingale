@@ -1,8 +1,14 @@
-use reqwest::{RequestBuilder, Response, Url};
-use std::time::Duration;
+use reqwest::{Response, Url};
 
+#[cfg(any(
+    feature = "archive",
+    feature = "audius",
+    feature = "soundcloud",
+    feature = "yandex",
+    feature = "zaycev"
+))]
 pub(super) async fn fetch(
-    request: RequestBuilder,
+    request: reqwest::RequestBuilder,
     service: &str,
     limit: usize,
 ) -> Result<String, String> {
@@ -12,7 +18,7 @@ pub(super) async fn fetch(
             .map_err(|_| format!("Не удалось подключиться к {service}"))?;
         body(response, service, limit).await
     };
-    tokio::time::timeout(Duration::from_secs(18), receive)
+    tokio::time::timeout(std::time::Duration::from_secs(18), receive)
         .await
         .map_err(|_| format!("Истекло время ожидания ответа {service}"))?
 }

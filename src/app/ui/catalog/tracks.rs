@@ -59,10 +59,7 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
     let toggle = current && (queue || player.active || player.starting());
     let external = model.providers.external_only(track);
     let action = if external {
-        let open = model.providers.find(&track.provider).is_some();
-        icons::button(glyph::EXTERNAL_LINK)
-            .variant(ButtonVariant::Neutral)
-            .on_press_maybe(open.then_some(Msg::Library(Library::OriginalAt(index))))
+        bookmark_action(model, track, index)
     } else {
         let play = if toggle {
             Player::Key(MediaKey::Toggle)
@@ -106,6 +103,24 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
     container(line.align_y(Center).spacing(gap::SM))
         .height(TRACK_ROW)
         .into()
+}
+
+fn bookmark_action(model: &Model, track: &Track, index: usize) -> Button<'static, Msg> {
+    let service = model.providers.find(&track.provider);
+    if let Some(url) = service.and_then(|p| p.collection_link(track)) {
+        let page = Page::from_link(&model.providers, url.as_str());
+        let icon = if page.as_ref().is_some_and(Page::is_album) {
+            icons::ALBUM
+        } else {
+            icons::PLAYLIST_MUSIC
+        };
+        return icons::button(icon)
+            .variant(ButtonVariant::Neutral)
+            .on_press_maybe(page.map(Msg::Navigate));
+    }
+    icons::button(glyph::EXTERNAL_LINK)
+        .variant(ButtonVariant::Neutral)
+        .on_press_maybe(service.map(|_| Msg::Library(Library::OriginalAt(index))))
 }
 
 fn queue_tools(queue: bool, index: usize) -> View<'static> {
