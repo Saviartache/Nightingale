@@ -1,5 +1,8 @@
 use super::{Database, Queue, storage, track};
 
+#[path = "queue/append.rs"]
+mod append;
+
 #[tokio::test]
 async fn playback_registers_new_tracks_and_preserves_edits_in_recent_history() {
     let (_temp, storage) = storage();

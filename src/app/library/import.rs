@@ -89,7 +89,8 @@ impl Model {
     fn append_imported(&mut self, tracks: Vec<Track>) -> Task<Message> {
         let queue = &mut self.player.queue;
         let empty = queue.tracks.is_empty();
-        queue.tracks.reserve(tracks.len());
+        let count = tracks.len();
+        queue.tracks.reserve(count);
         for track in tracks {
             queue.push(track);
         }
@@ -107,7 +108,12 @@ impl Model {
             }
             _ => Task::none(),
         };
-        Task::batch([self.save(true), self.load_art(), self.prefetch(), reload])
+        Task::batch([
+            self.save_appended(count),
+            self.load_art(),
+            self.prefetch(),
+            reload,
+        ])
     }
 
     pub(super) fn open_link(&mut self, download: bool) -> Task<Message> {

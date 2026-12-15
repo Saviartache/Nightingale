@@ -1,0 +1,76 @@
+use super::*;
+use std::sync::Arc;
+
+fn song(id: usize) -> Track {
+    Track {
+        id: format!("service:{id}"),
+        provider: "service".into(),
+        source_id: id.to_string(),
+        title: format!("Track {id}"),
+        ..Track::default()
+    }
+}
+
+fn ready() -> (tempfile::TempDir, Model) {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let (mut model, _) = Arc::new(Bootstrap::isolated(storage).unwrap())
+        .start()
+        .unwrap();
+    model.player.queue = Queue::restore((0..5).map(song).collect(), 0);
+    (temp, model)
+}
+
+#[tokio::test]
+async fn append_coalesces_with_pending_positions_and_yields_to_manual_reorders() {
+    let (_temp, mut model) = ready();
+    let first = model.save(false);
+    assert_eq!(first.units(), 1);
+    model.player.queue.push(song(5));
+    assert_eq!(model.save_appended(1).units(), 0);
+    model.player.position = 800;
+    assert_eq!(model.save(false).units(), 0);
+    model.player.queue.push(song(6));
+    assert_eq!(model.save_appended(1).units(), 0);
+    let next = model.saved(Ok(()));
+    assert_eq!(next.units(), 1);
+    assert!(matches!(model.saving.running, Some(Write::Append(2))));
+
+    model.player.queue.toggle_shuffle();
+    assert_eq!(model.save(true).units(), 0);
+    model.player.queue.push(song(7));
+    assert_eq!(model.save_appended(1).units(), 0);
+    let rewrite = model.saved(Ok(()));
+    assert_eq!(rewrite.units(), 1);
+    assert!(matches!(model.saving.running, Some(Write::Full)));
+    assert_eq!(model.saved(Ok(())).units(), 0);
+}
+
+#[tokio::test]
+async fn empty_prefix_or_reordered_tail_uses_a_snapshot() {
+    let (_temp, mut model) = ready();
+    assert_eq!(model.save_appended(5).units(), 1);
+    assert!(matches!(model.saving.running, Some(Write::Full)));
+    assert_eq!(model.saved(Ok(())).units(), 0);
+    assert!(model.player.queue.restore_order(vec![1, 0, 4, 3, 2]));
+    assert_eq!(model.save_appended(2).units(), 1);
+    assert!(matches!(model.saving.running, Some(Write::Full)));
+}
+
+#[tokio::test]
+async fn stale_append_retries_once_as_a_snapshot_and_respects_disabled_persistence() {
+    let (_temp, mut model) = ready();
+    model.config.restore_queue = false;
+    assert_eq!(model.save_appended(1).units(), 0);
+    model.config.restore_queue = true;
+    assert_eq!(model.save_appended(0).units(), 0);
+    assert_eq!(model.save_appended(2).units(), 1);
+    let retry = model.saved(Err("stale".into()));
+    assert_eq!(retry.units(), 1);
+    assert!(matches!(model.saving.running, Some(Write::Full)));
+    assert!(model.notice.is_none());
+    assert_eq!(model.saved(Err("full".into())).units(), 0);
+    assert_eq!(model.notice, Some((true, "full".into())));
+    assert_eq!(model.save_appended(1).units(), 1);
+    assert!(matches!(model.saving.running, Some(Write::Full)));
+}

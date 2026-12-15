@@ -1,7 +1,61 @@
-use rusqlite::params;
+use rusqlite::{Transaction, params};
 
-use super::{Database, catalog::store_unknown, query};
-use crate::core::queue::Queue;
+use super::{Database, DbResult, catalog::store_unknown, query};
+use crate::core::{Track, queue::Queue};
+
+fn insert_slots(
+    tx: &Transaction<'_>,
+    tracks: &[Track],
+    offset: usize,
+    index: usize,
+    position_ms: i64,
+    rank: impl Fn(usize) -> usize,
+) -> DbResult<()> {
+    let mut insert = tx.prepare_cached(
+        "INSERT INTO playback_queue(slot, track_id, position_ms, shuffle_rank)
+         VALUES (?1, ?2, ?3, ?4)",
+    )?;
+    for (i, track) in tracks.iter().enumerate() {
+        let slot = offset + i;
+        insert.execute(params![
+            i64::try_from(slot)?,
+            track.id,
+            (slot == index).then_some(position_ms),
+            i64::try_from(rank(slot))?
+        ])?;
+    }
+    Ok(())
+}
+
+fn clear_position(tx: &Transaction<'_>) -> DbResult<()> {
+    tx.prepare_cached("UPDATE playback_queue SET position_ms=NULL WHERE position_ms IS NOT NULL")?
+        .execute([])?;
+    Ok(())
+}
+
+#[cfg(any(feature = "desktop", test))]
+fn verify_prefix(
+    tx: &Transaction<'_>,
+    offset: usize,
+    last: (usize, String),
+    shuffle: bool,
+) -> DbResult<()> {
+    // A cascade can leave holes in slots or shuffle ranks. Check the last
+    // rank in playback order without scanning the entire shuffle column.
+    let len = i64::try_from(offset)?;
+    let rank = if shuffle { len } else { 0 };
+    let mut check = tx.prepare_cached(
+        "SELECT 1 FROM playback_queue
+         WHERE slot=?1 AND track_id=?2 AND shuffle_rank=?3
+           AND (SELECT min(slot) FROM playback_queue)=0
+           AND (SELECT max(slot) FROM playback_queue)+1=?4
+           AND (SELECT count(*) FROM playback_queue)=?4",
+    )?;
+    if !check.exists(params![i64::try_from(last.0)?, last.1, rank, len])? {
+        return Err("Нужно заново сохранить очередь".into());
+    }
+    Ok(())
+}
 
 impl Database {
     pub async fn save_playback(&self, queue: Queue, position_ms: u64) -> Result<(), String> {
@@ -17,27 +71,51 @@ impl Database {
                 }
                 ranks.resize(tracks.len(), 0);
                 for (rank, &slot) in order.iter().enumerate() {
-                    ranks[slot] = i64::try_from(rank + 1)?;
+                    ranks[slot] = rank + 1;
                 }
             }
             let position_ms = i64::try_from(position_ms)?;
             let tx = db.transaction()?;
             store_unknown(&tx, storage, tracks)?;
             tx.execute("DELETE FROM playback_queue", [])?;
-            {
-                let mut insert = tx.prepare_cached(
-                    "INSERT INTO playback_queue(slot, track_id, position_ms, shuffle_rank)
-                     VALUES (?1, ?2, ?3, ?4)",
-                )?;
-                for (slot, track) in tracks.iter().enumerate() {
-                    insert.execute(params![
-                        i64::try_from(slot)?,
-                        track.id,
-                        (slot == queue.index).then_some(position_ms),
-                        ranks.get(slot).copied().unwrap_or_default()
-                    ])?;
-                }
+            insert_slots(&tx, tracks, 0, queue.index, position_ms, |slot| {
+                ranks.get(slot).copied().unwrap_or_default()
+            })?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    #[cfg(any(feature = "desktop", test))]
+    pub(crate) async fn append_playback(
+        &self,
+        offset: usize,
+        last: (usize, String),
+        shuffle: bool,
+        tracks: Vec<Track>,
+        index: usize,
+        position_ms: u64,
+    ) -> Result<(), String> {
+        self.run(move |db, storage| {
+            let len = offset
+                .checked_add(tracks.len())
+                .ok_or("Очередь переполнена")?;
+            if tracks.is_empty() || index >= len {
+                return Err("Позиция вне очереди".into());
             }
+            let position_ms = i64::try_from(position_ms)?;
+            let tx = db.transaction()?;
+            verify_prefix(&tx, offset, last, shuffle)?;
+            store_unknown(&tx, storage, &tracks)?;
+            clear_position(&tx)?;
+            if index < offset {
+                tx.prepare_cached("UPDATE playback_queue SET position_ms=?2 WHERE slot=?1")?
+                    .execute([i64::try_from(index)?, position_ms])?;
+            }
+            insert_slots(&tx, &tracks, offset, index, position_ms, |slot| {
+                if shuffle { slot + 1 } else { 0 }
+            })?;
             tx.commit()?;
             Ok(())
         })
@@ -47,10 +125,7 @@ impl Database {
     pub async fn checkpoint(&self, index: usize, position_ms: u64) -> Result<(), String> {
         self.run(move |db, _| {
             let tx = db.transaction()?;
-            tx.prepare_cached(
-                "UPDATE playback_queue SET position_ms=NULL WHERE position_ms IS NOT NULL",
-            )?
-            .execute([])?;
+            clear_position(&tx)?;
             // Normal saves assign consecutive slots. Only a cascading library
             // deletion can leave holes requiring an ordinal lookup.
             let affected = tx

@@ -100,7 +100,12 @@ impl Model {
             "Добавлено в конец очереди"
         };
         self.notify(Ok(message.into()));
-        Task::batch([self.save(true), self.load_art(), self.prefetch()])
+        let save = if next {
+            self.save(true)
+        } else {
+            self.save_appended(1)
+        };
+        Task::batch([save, self.load_art(), self.prefetch()])
     }
 
     pub(super) fn clear_queue(&mut self) -> Task<Message> {

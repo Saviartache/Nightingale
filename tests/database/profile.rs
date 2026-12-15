@@ -58,4 +58,28 @@ async fn profile_large_queue_and_fts() {
     let (queue, ms) = db.playback(false).await.unwrap();
     assert_eq!((queue.tracks.len(), queue.index, ms), (SIZE, SIZE - 20, 19));
     assert_eq!(queue.current(), Some(&generate(SIZE - 20)));
+
+    for (batch, elapsed) in times.iter_mut().enumerate() {
+        let len = SIZE + batch * 5;
+        let tail = (len..len + 5).map(generate).collect();
+        let anchor = (len - 1, generate(len - 1).id);
+        let start = Instant::now();
+        db.append_playback(len, anchor, false, tail, len - 1, 0)
+            .await
+            .unwrap();
+        *elapsed = start.elapsed();
+    }
+    report("Append 5 new tracks to queue", times);
+    let (queue, ms) = db.playback(false).await.unwrap();
+    assert_eq!(
+        (queue.tracks.len(), queue.index, ms),
+        (SIZE + 100, SIZE + 94, 0)
+    );
+    let mut full = queue;
+    for id in SIZE + 100..SIZE + 105 {
+        full.push(generate(id));
+    }
+    let start = Instant::now();
+    db.save_playback(full, 0).await.unwrap();
+    eprintln!("Full queue rewrite with 5 new tracks {:?}", start.elapsed());
 }
