@@ -1,9 +1,11 @@
+mod lights;
+
 use super::*;
 use crate::app::chrome;
-use iced::widget::{column, hover};
+use iced::widget::{column, stack};
 use iced::{Vector, border};
 use uikit::widgets::Waveform;
-use uikit::window::{TRAFFIC_LIGHT_SIZE, style::TrafficLight};
+use uikit::window::TRAFFIC_LIGHT_SIZE;
 
 const COVER: f32 = 56.0;
 
@@ -16,15 +18,11 @@ pub(super) fn view(model: &Model, alt_pressed: bool) -> View<'_> {
     } else {
         Msg::MiniAction(Action::SuperMini)
     };
-    let art = hover(
+    let art = stack![
         rounded_cover(model, track, COVER, corners, gap::SM + TRAFFIC_LIGHT_SIZE),
-        row![
-            dot(TrafficLight::close(), Msg::Close),
-            dot(TrafficLight::minimize(), minimize)
-        ]
-        .spacing(gap::SM)
-        .padding([gap::SM, 10.0]),
-    );
+        lights::view(minimize)
+    ]
+    .clip(true);
     let metadata = if let Some((true, reason)) = &model.notice {
         row![container(notice(true, reason)).width(Fill)]
     } else {
@@ -48,16 +46,6 @@ pub(super) fn view(model: &Model, alt_pressed: bool) -> View<'_> {
     column![metadata, container(wave).padding([0.0, gap::XS])]
         .spacing(gap::XS)
         .width(Fill)
-        .into()
-}
-
-fn dot(light: TrafficLight, msg: Msg) -> View<'static> {
-    iced::widget::button(Space::new())
-        .padding(0)
-        .width(TRAFFIC_LIGHT_SIZE)
-        .height(TRAFFIC_LIGHT_SIZE)
-        .on_press(msg)
-        .style(move |theme, status| light.style(theme, status))
         .into()
 }
 

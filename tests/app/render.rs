@@ -1,6 +1,7 @@
 use super::{Cursor, Layout, Limits, Renderer, Size, Tree, View};
-use iced::advanced::{Renderer as _, graphics, renderer::Headless};
-use iced::{Color, Pixels, Theme};
+use iced::advanced::{Renderer as _, Shell, clipboard, graphics, renderer::Headless};
+use iced::time::{Duration, Instant};
+use iced::{Color, Event, Pixels, Theme, window};
 
 pub(in crate::app::ui) async fn renderer() -> Renderer {
     graphics::text::font_system()
@@ -19,7 +20,8 @@ pub(super) fn snapshot(
     theme: &Theme,
     scale: u32,
 ) -> image::RgbaImage {
-    let [frame] = snapshots(renderer, panel, size, theme, scale, [Cursor::Unavailable]);
+    let start = [(0, Cursor::Unavailable)];
+    let [(frame, _)] = snapshots(renderer, panel, size, theme, scale, start);
     frame
 }
 
@@ -29,14 +31,28 @@ pub(super) fn snapshots<const N: usize>(
     size: Size,
     theme: &Theme,
     scale: u32,
-    cursors: [Cursor; N],
-) -> [image::RgbaImage; N] {
+    frames: [(u64, Cursor); N],
+) -> [(image::RgbaImage, window::RedrawRequest); N] {
     let mut tree = Tree::new(panel.as_widget());
     let widget = panel.as_widget_mut();
     let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, size));
     assert_eq!(node.size(), size);
     let pixels = Size::new(size.width as u32 * scale, size.height as u32 * scale);
-    cursors.map(|cursor| {
+    let start = Instant::now();
+    frames.map(|(ms, cursor)| {
+        let now = start + Duration::from_millis(ms);
+        let mut messages = Vec::new();
+        let mut shell = Shell::new(&mut messages);
+        widget.update(
+            &mut tree,
+            &Event::Window(window::Event::RedrawRequested(now)),
+            Layout::new(&node),
+            cursor,
+            renderer,
+            &mut clipboard::Null,
+            &mut shell,
+            &node.bounds(),
+        );
         renderer.reset(node.bounds());
         widget.draw(
             &tree,
@@ -48,6 +64,7 @@ pub(super) fn snapshots<const N: usize>(
             &node.bounds(),
         );
         let rgba = Headless::screenshot(renderer, pixels, scale as f32, Color::TRANSPARENT);
-        image::RgbaImage::from_raw(pixels.width, pixels.height, rgba).unwrap()
+        let frame = image::RgbaImage::from_raw(pixels.width, pixels.height, rgba).unwrap();
+        (frame, shell.redraw_request())
     })
 }

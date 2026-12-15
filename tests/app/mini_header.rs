@@ -91,7 +91,8 @@ async fn badge_cycles_recorded_bitrate_frequency_and_both() {
 }
 
 #[tokio::test]
-async fn traffic_lights_only_appear_over_the_album_cover() {
+async fn traffic_lights_fade_over_the_cover_and_reverse_without_jumping() {
+    use iced::window::RedrawRequest::{NextFrame, Wait};
     use uikit::tokens::traffic;
 
     let mut renderer = renderer().await;
@@ -110,21 +111,41 @@ async fn traffic_lights_only_appear_over_the_album_cover() {
         &iced::Theme::Light,
         1,
         [
-            Cursor::Unavailable,
-            cover,
-            title,
-            cover,
-            Cursor::Unavailable,
+            (0, Cursor::Unavailable),
+            (10, cover),
+            (90, cover),
+            (210, cover),
+            (220, title),
+            (300, title),
+            (300, cover),
+            (500, cover),
+            (510, Cursor::Unavailable),
+            (710, Cursor::Unavailable),
         ],
     );
+    assert_eq!(
+        frames.each_ref().map(|(_, request)| *request),
+        [
+            Wait, NextFrame, NextFrame, Wait, NextFrame, NextFrame, NextFrame, Wait, NextFrame,
+            Wait
+        ]
+    );
     for (x, color) in [(16, traffic::CLOSE), (36, traffic::MINIMIZE)] {
-        let visible = frames.each_ref().map(|frame| {
+        let distance = frames.each_ref().map(|(frame, _)| {
             frame[(x, 14)]
                 .0
                 .into_iter()
                 .zip(color.into_rgba8())
-                .all(|(actual, expected)| actual.abs_diff(expected) <= 3)
+                .map(|(actual, expected)| actual.abs_diff(expected))
+                .max()
+                .unwrap()
         });
-        assert_eq!(visible, [false, true, false, true, false], "x={x}");
+        let [off, enter, rise, on, leave, fade, rev, back, lost, end] = distance;
+        assert!(off > 3 && on <= 3 && back <= 3, "x={x}: {distance:?}");
+        assert_eq!([enter, end], [off; 2]);
+        assert_eq!([leave, lost], [on; 2]);
+        assert!(on < rise && rise < off, "x={x}: {distance:?}");
+        assert!(on < fade && fade < off, "x={x}: {distance:?}");
+        assert!(fade.abs_diff(rev) <= 1, "x={x}: {distance:?}");
     }
 }
