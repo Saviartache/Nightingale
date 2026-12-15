@@ -133,7 +133,7 @@ impl Model {
             Message::MiniAction(action) => self.mini_action(window, action),
             Message::Escape if window.panels.super_mini() => window.toggle_super_mini(),
             Message::Equalizer(_) if window.panels.super_mini() => Task::none(),
-            Message::Escape if self.mini.search.is_some() => {
+            Message::Escape if window.panels.queue && self.mini.search.is_some() => {
                 self.mini_action(window, Action::Search)
             }
             Message::Equalizer(action) => {
@@ -170,8 +170,12 @@ impl Model {
                 return window.toggle_panel(false);
             }
             Action::Queue => {
+                let task = window.toggle_panel(true);
+                if !window.panels.queue {
+                    return task;
+                }
                 self.mini.search = None;
-                return Task::batch([window.toggle_panel(true), self.mini.filter(queue)]);
+                return Task::batch([task, self.mini.filter(queue)]);
             }
             Action::Current => {
                 self.mini.search = None;

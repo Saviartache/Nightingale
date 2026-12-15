@@ -4,6 +4,8 @@ use crate::platform::MediaKey;
 use crate::platform::desktop::{MINI_EQ, MINI_HEAD, MINI_MIN_SIZE, MINI_SIZE};
 use uikit::window::frame;
 
+#[path = "mini_fold.rs"]
+mod mini_fold;
 #[path = "mini_header.rs"]
 mod mini_header;
 #[path = "mini_spacing.rs"]
@@ -140,6 +142,8 @@ async fn gain_edits_and_panel_toggles_keep_the_other_panel_independent() {
             let _ = model.mini_update(&mut window, toggle);
             assert_eq!(window.panels.queue, queue);
             assert_eq!(window.panels.bands, bands);
+            mini_fold::advance(&mut window, 200);
+            assert!(!window.panels.animating());
             area.height = MINI_HEAD + if bands { MINI_EQ } else { 0.0 };
             if queue {
                 area.height += list;

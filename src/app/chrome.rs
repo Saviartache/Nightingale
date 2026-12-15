@@ -18,6 +18,7 @@ pub(crate) enum Action {
     Refresh,
     Measured(u64, Option<Point>, Option<Rectangle>),
     Resized(Size),
+    PanelFrame(iced::time::Instant),
     Maximized(Size, bool),
     Cursor(Point),
     #[cfg(target_os = "macos")]
@@ -112,6 +113,9 @@ impl Window {
     }
 
     pub(super) fn motion(&self) -> Subscription<Message> {
+        if self.panels.animating() {
+            return window::frames().map(|now| Message::Window(Action::PanelFrame(now)));
+        }
         if !self.tracking() {
             return Subscription::none();
         }
@@ -134,6 +138,7 @@ impl Window {
             return Task::none();
         };
         match action {
+            Action::PanelFrame(now) => return self.panel_frame(id, now),
             Action::Moved(position) if self.position != Some(position) => {
                 self.position = Some(position);
                 return self.measure(id, !self.switching);
@@ -155,6 +160,7 @@ impl Window {
                     size.height - side + local.y,
                 ));
             }
+            Action::Press | Action::Resize if self.panels.animating() => return Task::none(),
             Action::Press if self.mini_layout => {
                 self.chrome.pending_drag =
                     self.chrome.cursor.map(|origin| uikit::window::PendingDrag {
@@ -199,6 +205,9 @@ impl Window {
             return Task::none();
         }
         self.chrome.on_size(id, size);
+        if !self.panels.animating() {
+            self.panels.cancel();
+        }
         self.sync_layout(size);
         if self.switching {
             return Task::none();
@@ -264,6 +273,8 @@ impl Window {
         self.mini = !self.mini;
         if self.mini {
             self.panels = Panels::default();
+        } else {
+            self.panels.cancel();
         }
         self.chrome.stop_resize();
         self.chrome.disarm_drag();

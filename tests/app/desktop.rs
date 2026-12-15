@@ -26,6 +26,7 @@ enum Step {
     App(Message),
     PlacementFailed(String),
     Capture,
+    PanelSize(window::Id, Size),
     Mode(window::Id, window::Mode),
     Rendered(window::Screenshot),
     Timeout,
@@ -139,6 +140,7 @@ impl Test {
                     task
                 }
             }
+            Step::PanelSize(id, size) => self.panel_size(id, size),
             Step::Capture => window::oldest()
                 .and_then(|id| window::mode(id).map(move |mode| Step::Mode(id, mode))),
             Step::Mode(id, mode) => {
@@ -316,10 +318,7 @@ impl Test {
                 assert_eq!(screen.first, 0);
                 Message::Escape
             }
-            16 => {
-                let corner = placement::check_corner(self.app.window.id().unwrap(), size);
-                return corner.chain(self.advance(Message::Mini));
-            }
+            16 => return self.panel_size(self.app.window.id().unwrap(), size),
             17 => {
                 let model = self.app.model.as_mut().unwrap();
                 assert!(model.catalog.playlists.is_empty());
@@ -453,6 +452,39 @@ impl Test {
             _ => panic!("unexpected frame"),
         };
         self.advance(message)
+    }
+
+    fn panel_size(&mut self, id: window::Id, size: Size) -> Task<Step> {
+        use crate::platform::desktop::{MINI_EQ, MINI_HEAD};
+        let panels = &self.app.window.panels;
+        let original = self.before_player.unwrap();
+        let expected = if panels.bands {
+            original.height
+        } else if panels.queue {
+            original.height - MINI_EQ
+        } else {
+            MINI_HEAD + 2.0 * frame::INSET
+        };
+        let measure = || {
+            settle()
+                .discard()
+                .chain(window::size(id).map(move |size| Step::PanelSize(id, size)))
+        };
+        if panels.animating() || (expected - size.height).abs() > 1.0 {
+            return measure();
+        }
+        assert_eq!(size.width, original.width);
+        let corner = placement::check_corner(id, size);
+        let action = if panels.bands {
+            mini::Action::Bands
+        } else if panels.queue {
+            mini::Action::Queue
+        } else {
+            return corner.chain(self.advance(Message::Mini));
+        };
+        let close = self.app.update(Message::MiniAction(action)).map(Step::App);
+        assert!(self.app.window.panels.animating());
+        corner.chain(close).chain(measure())
     }
 
     fn resize_queue(&mut self, size: Size) -> Task<Step> {

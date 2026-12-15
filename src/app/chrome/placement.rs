@@ -55,7 +55,7 @@ impl Window {
         }))
     }
 
-    fn anchored(&self, area: Rectangle, size: Size) -> bool {
+    pub(super) fn anchored(&self, area: Rectangle, size: Size) -> bool {
         self.mini
             && self
                 .position

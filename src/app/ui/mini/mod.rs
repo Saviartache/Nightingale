@@ -1,5 +1,6 @@
 mod badge;
 mod bands;
+mod fold;
 mod header;
 mod queue;
 
@@ -45,19 +46,27 @@ pub(super) fn view<'a>(model: &'a Model, window: &Window) -> View<'a> {
     ]
     .height(MINI_HEAD)
     .width(Fill);
-    let corners = if panels.bands || panels.queue {
+    let heights = panels.heights();
+    let corners = if heights.bands > 0.0 || heights.queue > 0.0 {
         iced::border::top(frame::RADIUS)
     } else {
         iced::border::Radius::new(frame::RADIUS)
     };
     let player = Grain::new(player).background(surface).radius(corners);
-    let eq = panels.bands.then(|| {
+    let eq = fold::panel(panels.bands, heights.bands, MINI_EQ, || {
         column![divider(), bands::view(model)]
             .height(MINI_EQ)
             .width(Fill)
+            .into()
     });
-    let queue = panels.queue.then(|| queue::view(model));
-    column![player, eq, queue].height(Fill).width(Fill).into()
+    let queue = fold::panel(panels.queue, heights.queue, panels.queue_height, || {
+        queue::view(model)
+    });
+    // Keep the queue's tree slot and scroll position when the equalizer is hidden.
+    Column::from_vec(vec![player.into(), eq, queue])
+        .height(Fill)
+        .width(Fill)
+        .into()
 }
 
 fn divider() -> View<'static> {

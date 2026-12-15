@@ -1,6 +1,9 @@
 use super::*;
 use crate::platform::desktop::{MINI_EQ, SUPER_MINI_SIZE};
 
+#[path = "chrome/panels.rs"]
+mod panels_test;
+
 #[cfg(target_os = "macos")]
 #[path = "chrome/resize.rs"]
 mod resize;
@@ -30,6 +33,7 @@ fn compact_modes_keep_eight_pixels_to_the_visible_monitor_edges() {
     let _ = window.update(Action::Measured(window.revision, Some(start), Some(area)));
     check(&mut window, MINI_SIZE);
     let _ = window.toggle_panel(false);
+    panels_test::finish(&mut window);
     let without_eq = Size::new(MINI_SIZE.width, MINI_SIZE.height - MINI_EQ);
     check(&mut window, without_eq);
     let _ = window.toggle_super_mini();
@@ -63,6 +67,7 @@ fn dragging_a_mini_player_does_not_snap_it_back_on_focus_or_panel_changes() {
     let _ = window.update(Action::Refresh);
     let _ = window.update(Action::Measured(window.revision, Some(dragged), Some(area)));
     let _ = window.toggle_panel(true);
+    panels_test::finish(&mut window);
     assert_eq!(window.position, Some(dragged));
     let _ = window.update(Action::Resized(window.chrome.min_size));
     let _ = window.toggle_super_mini();
@@ -196,6 +201,7 @@ fn super_mini_restores_the_resized_window_and_hidden_panels_at_the_screen_edge()
     ));
     let _ = window.update(Action::Resized(frame::outer(MINI_SIZE)));
     let _ = window.toggle_panel(false);
+    panels_test::finish(&mut window);
     let resized = frame::outer(Size::new(460.0, 390.0));
     let _ = window.update(Action::Resized(resized));
     let _ = window.toggle_super_mini();

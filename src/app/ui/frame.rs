@@ -24,7 +24,16 @@ pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool)
         if window.panels.super_mini() {
             return Frame::new(body).radius(super::mini::pill_radius()).into();
         }
-        return Frame::new(stack![body, grip(window)]).into();
+        let frame = Frame::new(stack![body, grip(window)]);
+        if let Some((height, anchored)) = window.folding_frame() {
+            let frame = container(frame.build().height(height)).height(Fill);
+            return if anchored {
+                frame.align_bottom(Fill).into()
+            } else {
+                frame.into()
+            };
+        }
+        return frame.into();
     }
     let id = window.id().unwrap_or_else(window::Id::unique);
     let title = header(id, "")
