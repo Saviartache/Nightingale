@@ -34,13 +34,14 @@ pub(super) fn view(model: &Model) -> View<'_> {
         (empty(model), gap::SM)
     };
     let header = header(model);
-    let toolbar = if catalog.page.filterable() {
+    let has_filters = catalog.page.filterable();
+    let toolbar = if has_filters {
         column![header, filters::bar(model)].spacing(gap::SM).into()
     } else {
         header
     };
     column![toolbar, content]
-        .spacing(content_gap)
+        .spacing(if has_filters { gap::SM } else { content_gap })
         .height(Fill)
         .into()
 }

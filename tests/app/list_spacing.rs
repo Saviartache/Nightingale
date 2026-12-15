@@ -67,6 +67,23 @@ async fn favorites_toolbar_has_equal_gaps_above_and_below_play() {
 }
 
 #[tokio::test]
+async fn playlist_filters_leave_a_gap_above_the_scrollable_tracks() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.catalog.page = Page::Playlist(1, "Mix".into());
+    model.catalog.tracks = vec![remote_track(); 100];
+
+    let mut panel = catalog::view(&model);
+    let mut tree = Tree::new(panel.as_widget());
+    let limits = Limits::new(Size::ZERO, AREA);
+    let node = panel.as_widget_mut().layout(&mut tree, &renderer, &limits);
+    let layout = Layout::new(&node);
+    let toolbar = layout.child(0).bounds();
+    let tracks = layout.child(1).bounds();
+    assert_eq!(tracks.y - (toolbar.y + toolbar.height), gap::SM);
+}
+
+#[tokio::test]
 async fn playlist_rows_reach_both_edges_of_the_catalog() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
