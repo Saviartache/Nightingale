@@ -82,19 +82,25 @@ pub(super) fn transport<'a>(
     .into()
 }
 
+pub(super) fn subtitle<'a>(
+    model: &Model,
+    current: Option<&'a Track>,
+    size: f32,
+    empty: &'static str,
+) -> View<'a> {
+    match current {
+        _ if model.player.starting() => label("Подключаем аудиопоток…", size, LabelTone::Muted),
+        Some(track) => artist(model, track, size),
+        None => label(empty, size, LabelTone::Muted),
+    }
+}
+
 fn now(model: &Model) -> View<'_> {
     let current = model.player.queue.current();
     let title = current.map_or("Нет трека", |t| t.title.as_str());
-    let subtitle = if model.player.starting() {
-        "Подключаем аудиопоток…"
-    } else {
-        current.map_or("Добавьте музыку в очередь", |t| {
-            artist(model, t)
-        })
-    };
     let labels = column![
         label(title, size::TITLE, LabelTone::Normal),
-        label(subtitle, size::LEAD, LabelTone::Muted),
+        subtitle(model, current, size::LEAD, "Добавьте музыку в очередь"),
     ]
     .spacing(gap::XS);
     row![

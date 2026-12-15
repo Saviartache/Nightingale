@@ -9,7 +9,7 @@ pub(super) fn view<'a>(model: &'a Model, track: &'a Track, area: iced::Size) -> 
     let split = portrait && side < CONTROLS_WIDTH;
     let labels = column![
         label(&track.title, size::TITLE, LabelTone::Normal),
-        label(artist(model, track), size::LEAD, LabelTone::Muted),
+        artist(model, track, size::LEAD),
     ]
     .width(Fill);
     let header = row![

@@ -30,6 +30,43 @@ fn press(renderer: &Renderer, model: &Model, label: &str) -> Msg {
     message
 }
 
+#[tokio::test]
+async fn clicking_a_track_artist_searches_home_and_keeps_the_title_for_details() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.catalog.page = Page::Service("hitmo");
+    model.catalog.query = "черновик".into();
+    model.catalog.search_kind = Some(CatalogKind::Album);
+    model.catalog.tracks = songs();
+    model.catalog.tracks[1].artist = "  Луна  ".into();
+
+    assert!(matches!(
+        press(&renderer, &model, "Вторая"),
+        Msg::Details(1)
+    ));
+    let action = press(&renderer, &model, "Луна");
+    let _ = model.update(action);
+    assert!(model.dialog.is_none());
+    assert_eq!(model.catalog.query, "Луна");
+    assert_eq!(model.catalog.search_kind, None);
+    assert!(model.catalog.target() == &Page::Search("Луна".into()));
+    assert!(model.catalog.request.is_some());
+}
+
+#[tokio::test]
+async fn clicking_the_artist_heading_searches_across_services() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let artist = item(CatalogKind::Artist, "42", "Луна", "Поп");
+    for page in [Page::Artist("Луна".into()), Page::Browse("hitmo", artist)] {
+        model.catalog.page = page;
+        let action = press(&renderer, &model, "Луна");
+        let _ = model.update(action);
+        assert_eq!(model.catalog.query, "Луна");
+        assert!(model.catalog.target() == &Page::Search("Луна".into()));
+    }
+}
+
 #[cfg(feature = "hitmo")]
 #[tokio::test]
 async fn back_and_refresh_keep_the_service_page_with_an_unsent_query() {

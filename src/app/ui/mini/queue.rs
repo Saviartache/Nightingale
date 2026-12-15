@@ -141,7 +141,7 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
     };
     let labels = column![
         label(&track.title, size::BODY, tone),
-        label(artist(model, track), size::MICRO, LabelTone::Muted),
+        artist(model, track, size::MICRO),
     ]
     .width(Fill);
     let clock = (track.duration_ms != 0).then(|| text(time(track.duration_ms)).size(size::BODY));

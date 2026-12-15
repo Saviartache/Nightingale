@@ -59,13 +59,6 @@ fn draggable(content: View<'_>, side: f32) -> View<'_> {
 
 fn labels<'a>(model: &Model, track: Option<&'a Track>, small: bool) -> View<'a> {
     let title = track.map_or("Нет трека", |track| track.title.as_str());
-    let artist = if model.player.starting() {
-        "Подключаем аудиопоток…"
-    } else {
-        track.map_or("Добавьте музыку", |track| {
-            artist(model, track)
-        })
-    };
     let (main, sub) = if small {
         (size::BODY, size::MICRO)
     } else {
@@ -73,7 +66,7 @@ fn labels<'a>(model: &Model, track: Option<&'a Track>, small: bool) -> View<'a> 
     };
     column![
         label(title, main, LabelTone::Normal),
-        label(artist, sub, LabelTone::Muted),
+        player::subtitle(model, track, sub, "Добавьте музыку"),
     ]
     .spacing(if small { 0.0 } else { gap::XS })
     .width(Fill)

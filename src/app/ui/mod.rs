@@ -252,15 +252,20 @@ fn selected(active: bool) -> ButtonVariant {
     }
 }
 
-fn artist<'a>(model: &Model, track: &'a Track) -> &'a str {
-    if track.artist.is_empty() {
-        model
+fn artist<'a>(model: &Model, track: &'a Track, size: f32) -> View<'a> {
+    let name = track.artist.trim();
+    if name.is_empty() {
+        let source = model
             .providers
             .find(&track.provider)
-            .map_or("—", |p| p.name())
-    } else {
-        &track.artist
+            .map_or("—", |p| p.name());
+        return label(source, size, LabelTone::Muted);
     }
+    artist_link(name, size, LabelTone::Muted)
+}
+
+fn artist_link(name: &str, size: f32, tone: LabelTone) -> View<'_> {
+    ellipsis::link(name, size, tone, move || Msg::FindArtist(name.to_owned()))
 }
 
 fn time(ms: u64) -> String {

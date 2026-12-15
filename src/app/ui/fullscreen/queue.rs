@@ -68,7 +68,7 @@ fn entry(model: &Model, rank: usize, slot: usize, index_width: f32) -> View<'_> 
     };
     let labels = column![
         label(&track.title, size::TITLE, tone),
-        label(artist(model, track), size::BODY, LabelTone::Muted),
+        artist(model, track, size::BODY),
     ]
     .width(Fill);
     let duration = text(if track.duration_ms == 0 {

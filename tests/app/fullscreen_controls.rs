@@ -196,6 +196,37 @@ async fn queue_toggles_after_the_volume_slider_in_the_transport_row() {
 }
 
 #[tokio::test]
+async fn artist_click_leaves_expanded_player_for_global_search_without_changing_playback() {
+    let renderer = renderer().await;
+    let window = chrome::Window::default();
+    for (area, queue, name) in [
+        (AREA, false, "Исполнитель"),
+        (COMPACT, false, "Исполнитель"),
+        (AREA, true, "Другой"),
+    ] {
+        let (_temp, mut model) = expanded();
+        model.player.queue.tracks[1].artist = "Другой".into();
+        model.player.playing = true;
+        model.player.position = 15_000;
+        if queue {
+            let _ = model.update(Msg::Screen(Action::ToggleQueue));
+        }
+        let target = Target(name, None);
+        let (_, captured, messages) =
+            interact(&renderer, view(&model, &window), target, Button::Left, area);
+        assert!(captured);
+        let [message]: [_; 1] = messages.try_into().expect("single artist action");
+        let _ = model.update(message);
+        assert!(!model.fullscreen.open());
+        assert_eq!(model.catalog.query, name);
+        assert!(model.catalog.target() == &Page::Search(name.into()));
+        assert!(model.player.playing);
+        assert_eq!(model.player.queue.index, 0);
+        assert_eq!(model.player.position, 15_000);
+    }
+}
+
+#[tokio::test]
 async fn gap_between_queue_rows_does_not_trigger_playback() {
     let renderer = renderer().await;
     let (_temp, mut model) = expanded();

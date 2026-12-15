@@ -161,6 +161,7 @@ pub enum Message {
     MoreRemote(u64, RemotePage),
     Filter(super::catalog::Filter),
     Find,
+    FindArtist(String),
     SearchKind(Option<CatalogKind>),
     ShowTracks(bool),
     Scroll(usize, usize),

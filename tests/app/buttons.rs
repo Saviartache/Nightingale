@@ -123,6 +123,31 @@ fn remote_track() -> Track {
         .track
 }
 
+#[tokio::test]
+async fn player_artist_click_uses_the_full_name_and_ignores_the_provider_fallback() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let track = remote_track();
+    let provider = model.providers.find(&track.provider).unwrap().name();
+    model.player.queue.push(track);
+    let (_, captured, messages) = interact(
+        &renderer,
+        super::player::bar(&model),
+        Target(provider, None),
+        Button::Left,
+        AREA,
+    );
+    assert!(!captured && messages.is_empty());
+
+    let name = ["Очень длинное имя исполнителя"; 5].join(" ");
+    model.player.queue.tracks[0].artist.clone_from(&name);
+    let (_, messages) = click(&renderer, super::player::bar(&model), &name, Button::Left);
+    let [message]: [_; 1] = messages.try_into().expect("single artist action");
+    let _ = model.update(message);
+    assert_eq!(model.catalog.query, name);
+    assert!(model.catalog.target() == &Page::Search(name.as_str().into()));
+}
+
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn corner_press_starts_resizing_without_a_preceding_hover() {

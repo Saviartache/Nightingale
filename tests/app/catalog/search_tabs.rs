@@ -22,6 +22,39 @@ async fn load_search(model: &mut Model) -> u64 {
 }
 
 #[tokio::test]
+async fn artist_search_replaces_the_pending_service_and_includes_local_tracks() {
+    let (_temp, mut model) = opened_catalog().await;
+    for service in ["one", "two"] {
+        model.providers.register(Service(service)).unwrap();
+    }
+    let mut track = Service("one").track("first");
+    track.artist = "Луна".into();
+    model.db.upsert(track.clone()).await.unwrap();
+    let _ = model.update(Message::Navigate(Page::Service("one")));
+    let previous = model.catalog.generation;
+    let _ = model.update(Message::FindArtist(track.artist.clone()));
+    let services = pending_search(&model).services(&model.providers);
+    assert!(services.contains(&"one") && services.contains(&"two"));
+    let _ = model.update(Message::ShowLoading(previous));
+    load_search(&mut model).await;
+    assert!(model.catalog.page == Page::Search("Луна".into()));
+    assert_eq!(model.rows(), &[track]);
+}
+
+#[tokio::test]
+async fn invalid_artist_metadata_cannot_open_links_or_replace_a_search() {
+    let (_temp, mut model) = opened_catalog().await;
+    model.catalog.query = "черновик".into();
+    let generation = model.catalog.generation;
+    for name in ["  ", "https://example.org/song", "A\nB", &"a".repeat(4097)] {
+        let _ = model.update(Message::FindArtist(name.into()));
+        assert_eq!(model.catalog.generation, generation);
+        assert_eq!(model.catalog.query, "черновик");
+        assert!(model.catalog.pending_page.is_none());
+    }
+}
+
+#[tokio::test]
 async fn switching_services_restores_rows_scroll_and_pagination_without_reusing_request_ids() {
     let (_temp, mut model) = opened_catalog().await;
     model.providers = ProviderRegistry::default();

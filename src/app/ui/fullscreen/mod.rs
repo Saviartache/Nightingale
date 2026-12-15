@@ -185,7 +185,7 @@ fn labels_height() -> f32 {
 fn labels<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     column![
         label(&track.title, TITLE_SIZE, LabelTone::Normal),
-        label(artist(model, track), ARTIST_SIZE, LabelTone::Muted),
+        artist(model, track, ARTIST_SIZE),
     ]
     .spacing(gap::XS)
     .width(Fill)

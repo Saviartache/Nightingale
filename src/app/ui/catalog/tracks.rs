@@ -155,7 +155,7 @@ fn title<'a>(model: &'a Model, track: &'a Track, index: usize, current: bool) ->
     };
     let badge = model.providers.badge(track);
     let artist = track.artist.trim();
-    let artist = (!artist.is_empty()).then(|| label(artist, size::LEAD, LabelTone::Muted));
+    let artist = (!artist.is_empty()).then(|| artist_link(artist, size::LEAD, LabelTone::Muted));
     let title = column![
         label(&track.title, size::TITLE, tone),
         row![provider_badge::compact(badge), artist]

@@ -25,13 +25,38 @@ pub(super) enum Tone {
 }
 
 pub(super) fn label(value: &str, size: f32, tone: Tone) -> View<'_> {
-    Element::new(Label { value, size, tone })
+    Element::new(Label {
+        value,
+        size,
+        tone,
+        width: Fill,
+    })
+}
+
+pub(super) fn link<'a>(
+    value: &'a str,
+    size: f32,
+    tone: Tone,
+    on_press: impl Fn() -> Msg + 'a,
+) -> View<'a> {
+    let text = Element::new(Label {
+        value,
+        size,
+        tone,
+        width: Length::Shrink,
+    });
+    iced::widget::button(text)
+        .padding(0)
+        .style(uikit::button::tab(false))
+        .on_press_with(on_press)
+        .into()
 }
 
 struct Label<'a> {
     value: &'a str,
     size: f32,
     tone: Tone,
+    width: Length,
 }
 
 impl Widget<Msg, Theme, Renderer> for Label<'_> {
@@ -44,7 +69,7 @@ impl Widget<Msg, Theme, Renderer> for Label<'_> {
     }
 
     fn size(&self) -> Size<Length> {
-        Size::new(Fill, Length::Shrink)
+        Size::new(self.width, Length::Shrink)
     }
 
     fn layout(
@@ -77,7 +102,8 @@ impl Widget<Msg, Theme, Renderer> for Label<'_> {
             });
         }
         let height = text::LineHeight::default().to_absolute(self.size.into()).0;
-        layout::Node::new(limits.resolve(Fill, height, Size::ZERO))
+        let intrinsic = Size::new(state.paragraph.min_width().ceil(), height);
+        layout::Node::new(limits.resolve(self.width, height, intrinsic))
     }
 
     fn draw(

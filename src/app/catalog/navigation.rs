@@ -83,6 +83,24 @@ impl Catalog {
 }
 
 impl Model {
+    pub(in crate::app) fn find_artist(&mut self, name: String) -> Task<Message> {
+        if name.trim().is_empty()
+            || name.len() > 4096
+            || name.contains(char::is_control)
+            || search::is_link(&name)
+        {
+            return self.error("Некорректное имя исполнителя".into());
+        }
+        self.equalizer_focus = None;
+        self.catalog.query = name;
+        self.catalog.search_kind = None;
+        let search = self.find(Some(Page::Home));
+        if self.fullscreen.open() {
+            return Task::batch([search, self.toggle_fullscreen()]);
+        }
+        search
+    }
+
     pub(in crate::app) fn set_search_kind(&mut self, kind: Option<CatalogKind>) -> Task<Message> {
         self.catalog.search_kind = kind;
         if let Page::Search(query) = self.catalog.target()

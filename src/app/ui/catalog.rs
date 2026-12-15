@@ -8,6 +8,7 @@ mod tracks;
 mod tests;
 
 use super::*;
+use crate::plugins::providers::CatalogKind;
 pub(super) use discovery::{related, search_kind};
 pub(super) use filters::artists;
 use iced::widget::column;
@@ -64,27 +65,37 @@ fn title(model: &Model) -> &str {
         }
         Page::Browse(_, item) => &item.title,
         Page::Search(query) => match query.scope.kind {
-            Some(crate::plugins::providers::CatalogKind::Artist) => "Артисты",
-            Some(crate::plugins::providers::CatalogKind::Album) => "Альбомы",
+            Some(CatalogKind::Artist) => "Артисты",
+            Some(CatalogKind::Album) => "Альбомы",
             None => "Результаты поиска",
         },
         Page::Settings | Page::Downloads => unreachable!(),
     }
 }
 
+fn page_heading(model: &Model) -> View<'_> {
+    let page = &model.catalog.page;
+    let (size, subtitle) = match page {
+        Page::Browse(_, item) if !item.subtitle.is_empty() => (
+            size::TITLE,
+            Some(label(&item.subtitle, size::LEAD, LabelTone::Muted)),
+        ),
+        _ => (size::DISPLAY, None),
+    };
+    let heading = match page {
+        Page::Artist(name) => artist_link(name.trim(), size, LabelTone::Normal),
+        Page::Browse(_, item) if item.kind == CatalogKind::Artist && !item.title.is_empty() => {
+            artist_link(item.title.trim(), size, LabelTone::Normal)
+        }
+        _ => label(title(model), size, LabelTone::Normal),
+    };
+    column![heading, subtitle].width(Fill).into()
+}
+
 fn header(model: &Model) -> View<'_> {
     let page = &model.catalog.page;
-    let heading = match page {
-        Page::Browse(_, item) if !item.subtitle.is_empty() => column![
-            label(&item.title, size::TITLE, LabelTone::Normal),
-            label(&item.subtitle, size::LEAD, LabelTone::Muted),
-        ]
-        .width(Fill)
-        .into(),
-        _ => ellipsis::label(title(model), size::DISPLAY, LabelTone::Normal),
-    };
     let back = (!model.catalog.parents.is_empty()).then(|| tool(glyph::ARROW_LEFT, Msg::Back));
-    let mut header = row![back, heading]
+    let mut header = row![back, page_heading(model)]
         .height(CONTROL_HEIGHT)
         .spacing(gap::SM)
         .align_y(Center);

@@ -187,6 +187,7 @@ impl Model {
             M::Filter(action) => return self.filter_playlist(action),
             M::ShowLoading(ticket) => return self.show_loading(ticket),
             M::Find => return self.find(None),
+            M::FindArtist(name) => return self.find_artist(name),
             M::SearchKind(kind) => return self.set_search_kind(kind),
             M::ShowTracks(show) => {
                 self.catalog.show_tracks = show;

@@ -73,6 +73,38 @@ async fn album_controls_close_or_collapse_without_interrupting_playback() {
 }
 
 #[tokio::test]
+async fn artist_click_restores_global_search_without_dragging_or_changing_playback() {
+    let renderer = renderer().await;
+    for (area, name) in [
+        (MINI_SIZE, "Автор"),
+        (SUPER_MINI_SIZE, "Автор"),
+        (MINI_SIZE, "Другой"),
+    ] {
+        let (_temp, mut model) = model();
+        for artist in ["Автор", "Другой"] {
+            let mut track = remote_track();
+            track.artist = artist.into();
+            model.player.queue.push(track);
+        }
+        model.player.playing = true;
+        model.player.position = 15_000;
+        let (mut window, _) = opened(MINI_SIZE);
+        if area == SUPER_MINI_SIZE {
+            let _ = window.toggle_super_mini();
+            let _ = window.update(chrome::Action::Resized(frame::outer(area)));
+        }
+        let (_, message) = press(&renderer, &model, &window, area, Target(name, None));
+        let _ = model.mini_update(&mut window, message);
+        assert!(!window.mini);
+        assert_eq!(model.catalog.query, name);
+        assert!(model.catalog.target() == &Page::Search(name.into()));
+        assert!(model.player.playing);
+        assert_eq!(model.player.queue.index, 0);
+        assert_eq!(model.player.position, 15_000);
+    }
+}
+
+#[tokio::test]
 async fn badge_cycles_recorded_bitrate_frequency_and_both() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();

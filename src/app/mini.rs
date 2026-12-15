@@ -132,6 +132,9 @@ impl Model {
             Message::Library(Library::Pick) => self.mini_import(None),
             Message::Library(Library::Import(paths)) => self.mini_import(Some(paths)),
             Message::MiniAction(action) => self.mini_action(window, action),
+            Message::FindArtist(name) if window.mini => {
+                Task::batch([window.toggle_mini(), self.find_artist(name)])
+            }
             Message::Escape if window.panels.super_mini() => window.toggle_super_mini(),
             Message::Equalizer(_) if window.panels.super_mini() => Task::none(),
             Message::Escape if window.panels.queue && self.mini.search.is_some() => {
