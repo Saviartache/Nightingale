@@ -2,7 +2,8 @@ use super::{Bootstrap, Message, Model, Page, fetch, opened_catalog};
 use crate::app::{chrome, ui};
 use iced::advanced::widget::{Id, Operation, Tree};
 use iced::advanced::{Layout, layout::Limits, renderer::Headless};
-use iced::{Pixels, Rectangle, Renderer, Size};
+use iced::{Pixels, Rectangle, Size};
+use iced_renderer::Renderer;
 use std::sync::Arc;
 
 const CREATE: &str = "Новый плейлист";
@@ -70,9 +71,10 @@ async fn quick_access_only_remembers_five_successfully_opened_playlists() {
 
 #[tokio::test]
 async fn quick_access_shows_recent_playlists_first_and_create_last() {
-    let renderer = <Renderer as Headless>::new(uikit::font::NERD_FONT, Pixels(16.0), None)
-        .await
-        .unwrap();
+    let renderer =
+        <Renderer as Headless>::new(uikit::font::NERD_FONT, Pixels(16.0), Some("tiny-skia"))
+            .await
+            .expect("software renderer for quick access layout");
     let (_temp, mut model) = opened_catalog().await;
     assert_eq!(shortcuts(&model, &renderer), [CREATE]);
     for i in 1..=7 {
