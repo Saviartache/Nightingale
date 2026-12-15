@@ -93,6 +93,7 @@ pub(super) async fn fetch(
     offset: usize,
 ) -> Result<Results, String> {
     let paginated = matches!(page, Page::Home | Page::Search(_) | Page::History);
+    let mut rule = page.filterable().then(super::Rule::default);
     let mut tracks = match page {
         Page::Home => local_page(&db, &providers, None, offset).await?,
         Page::Search(query) => local_page(&db, &providers, Some(query), offset).await?,
@@ -100,6 +101,17 @@ pub(super) async fn fetch(
         Page::History => db.history(offset, PAGE_SIZE + 1).await?,
         Page::Favorites => db.collection().await?,
         Page::Playlist(id, _) => providers.local()?.playlist(id.to_string()).await?,
+        Page::Smart(id, _) => {
+            let (source, json) = db.smart_rule(id).await?;
+            rule = Some(
+                serde_json::from_str(&json)
+                    .map_err(|_| "Не удалось прочитать условия смарт-плейлиста".to_owned())?,
+            );
+            match source {
+                Some(playlist) => db.playlist(playlist).await?,
+                None => db.collection().await?,
+            }
+        }
         Page::PublicPlaylist(provider, id) => {
             let tracks = providers.get(provider)?.playlist(id).await?;
             db.merge_saved(tracks).await?
@@ -118,9 +130,19 @@ pub(super) async fn fetch(
     } else {
         tracks.retain(|t| t.local_path.is_some() || !providers.is_disabled(&t.provider));
     }
+    let (playlists, smart) = db.playlist_index().await?;
+    let (tracks, keys) = if let Some(rule) = rule {
+        tokio::task::spawn_blocking(move || rule.apply(tracks))
+            .await
+            .map_err(|_| "Не удалось обработать плейлист".to_owned())?
+    } else {
+        (tracks, Vec::new())
+    };
     Ok(Results {
         tracks,
-        playlists: db.playlists().await?,
+        keys,
+        playlists,
+        smart,
         more,
         append: offset != 0,
         local_count: offset + PAGE_SIZE,

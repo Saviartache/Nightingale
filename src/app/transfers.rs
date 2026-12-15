@@ -40,9 +40,9 @@ impl Model {
     }
 
     fn download_tracks(&self, index: Option<usize>) -> Vec<Track> {
-        let rows = self.rows();
         if let Some(slot) = index {
-            return rows
+            return self
+                .rows()
                 .get(slot)
                 .filter(|track| self.can_download(track))
                 .into_iter()
@@ -50,8 +50,7 @@ impl Model {
                 .collect();
         }
         let mut seen = HashSet::new();
-        (0..rows.len())
-            .map(|rank| &rows[self.row_slot(rank)])
+        self.ordered_rows()
             .filter(|track| self.can_download(track) && seen.insert(track.id.as_str()))
             .take(quality::MAX_TRACKS + 1)
             .cloned()

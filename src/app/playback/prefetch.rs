@@ -74,7 +74,7 @@ impl Ahead {
 }
 
 impl Playback {
-    fn time_left(&self, position: u64) -> u64 {
+    pub(super) fn time_left(&self, position: u64) -> u64 {
         self.duration
             .saturating_sub(position)
             .saturating_mul(u64::from(NORMAL_SPEED))
@@ -97,7 +97,7 @@ impl Model {
     pub(super) fn approaching_end(&mut self, previous: u64) -> Task<Message> {
         let before = self.player.time_left(previous);
         let left = self.player.time_left(self.player.position);
-        if [RESOLVE_MS, BUFFER_MS]
+        if [RESOLVE_MS, continuation::SEARCH_MS, BUFFER_MS]
             .iter()
             .any(|&ms| before > ms && left <= ms)
         {
@@ -107,6 +107,10 @@ impl Model {
     }
 
     pub(in crate::app) fn prefetch(&mut self) -> Task<Message> {
+        Task::batch([self.plan_continuation(false), self.prefetch_audio()])
+    }
+
+    fn prefetch_audio(&mut self) -> Task<Message> {
         let player = &mut self.player;
         let left = player.time_left(player.position);
         let next = queue::upcoming(&player.queue, &self.providers).filter(|track| {

@@ -12,6 +12,8 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
     let action = Msg::Library;
     let modal = match dialog {
         Dialog::Playlist => playlist(model, "Новый плейлист", Library::Create),
+        Dialog::SmartPlaylist => playlist(model, "Новый смарт-плейлист", Library::CreateSmart),
+        Dialog::Artists => super::catalog::artists(model),
         Dialog::CopyPlaylist => playlist(model, "Сохранить плейлист", Library::CopyPlaylist),
         Dialog::Add(_) => form(model, playlists(model)).title("Добавить в плейлист"),
         Dialog::Link => link(model),
@@ -19,7 +21,7 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
         Dialog::Details(track) => details(model, track),
         Dialog::DeletePlaylist(id) => {
             let playlist = match &model.catalog.page {
-                Page::Playlist(open, name) if open == id => {
+                Page::Playlist(open, name) | Page::Smart(open, name) if open == id => {
                     Some(label(name, size::TITLE, LabelTone::Normal))
                 }
                 _ => None,
@@ -63,19 +65,41 @@ fn playlist<'a>(model: &'a Model, title: &str, action: Library) -> Modal<'a, Msg
         .id("playlist-name")
         .on_input(|s| Msg::Input(Field::Playlist, s))
         .on_submit(submit.clone());
-    form(model, field).title(title).on_enter(submit)
+    let origin = if matches!(model.dialog, Some(Dialog::SmartPlaylist)) {
+        let source = match &model.catalog.page {
+            Page::Playlist(_, name) => name.as_str(),
+            _ => "Избранное",
+        };
+        Some(
+            text(format!(
+                "Текущие фильтры и сортировка будут автоматически применяться к «{source}»."
+            ))
+            .size(size::LEAD)
+            .wrapping(text::Wrapping::WordOrGlyph),
+        )
+    } else {
+        None
+    };
+    form(model, column![field, origin].spacing(gap::SM))
+        .title(title)
+        .on_enter(submit)
 }
 
 fn playlists(model: &Model) -> View<'_> {
-    if model.catalog.playlists.is_empty() {
+    if model.catalog.playlists.len() == model.catalog.smart.len() {
         return muted("Сначала создайте плейлист в медиатеке").into();
     }
-    let entries = model.catalog.playlists.iter().map(|(id, name)| {
-        Button::new(label(name, size::TITLE, LabelTone::Normal))
-            .variant(ButtonVariant::Neutral)
-            .width(Fill)
-            .on_press(Msg::Library(Library::Add(*id)))
-            .into()
+    let entries = model.catalog.playlists.iter().filter_map(|(id, name)| {
+        if model.catalog.smart.contains_key(id) {
+            return None;
+        }
+        Some(
+            Button::new(label(name, size::TITLE, LabelTone::Normal))
+                .variant(ButtonVariant::Neutral)
+                .width(Fill)
+                .on_press(Msg::Library(Library::Add(*id)))
+                .into(),
+        )
     });
     List::Dialog(260.0).view(Column::with_children(entries).spacing(gap::SM))
 }

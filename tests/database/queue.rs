@@ -93,7 +93,8 @@ async fn legacy_backup_migrates_in_isolation_and_keeps_saved_position() {
     {
         let old = rusqlite::Connection::open(&path).unwrap();
         old.execute_batch(
-            "DROP TABLE artwork_previews;
+            "DROP TABLE smart_playlists;
+             DROP TABLE artwork_previews;
              ALTER TABLE playback_queue DROP COLUMN shuffle_rank;
              PRAGMA user_version=1;",
         )

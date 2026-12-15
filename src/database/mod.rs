@@ -8,6 +8,10 @@ mod media;
 mod playlists;
 mod query;
 mod queue;
+#[cfg(feature = "desktop")]
+mod recommendations;
+#[cfg(any(feature = "desktop", test))]
+mod smart;
 
 #[cfg(test)]
 #[path = "../../tests/database/mod.rs"]
@@ -28,6 +32,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../scripts/migrations/001_catalog.sql"),
     include_str!("../../scripts/migrations/002_queue_order.sql"),
     include_str!("../../scripts/migrations/003_artwork_previews.sql"),
+    include_str!("../../scripts/migrations/004_smart_playlists.sql"),
 ];
 const APP_ID: i32 = 0x4e47414c;
 

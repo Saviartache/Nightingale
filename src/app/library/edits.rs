@@ -1,5 +1,26 @@
 use super::*;
 
+enum Playlist {
+    Empty,
+    Copy(Vec<Track>),
+    Smart(Option<i64>, catalog::Rule),
+}
+
+impl Playlist {
+    async fn save(self, db: Database, name: String) -> Result<Page, String> {
+        let id = match self {
+            Self::Empty => db.create_playlist(name.clone()).await?,
+            Self::Copy(tracks) => db.import_playlist(name.clone(), tracks).await?,
+            Self::Smart(source, rule) => {
+                let json = serde_json::to_string(&rule).map_err(|e| e.to_string())?;
+                let id = db.create_smart(name.clone(), source, json).await?;
+                return Ok(Page::Smart(id, name));
+            }
+        };
+        Ok(Page::Playlist(id, name))
+    }
+}
+
 impl Model {
     pub(super) fn toggle_favorite(&self, index: usize) -> Task<Message> {
         let Some(mut track) = self.rows().get(index).cloned() else {
@@ -37,13 +58,7 @@ impl Model {
         )
     }
 
-    pub(super) fn create_playlist(&mut self, copy: bool) -> Task<Message> {
-        if !matches!(
-            (&self.dialog, copy),
-            (Some(Dialog::Playlist), false) | (Some(Dialog::CopyPlaylist), true)
-        ) {
-            return Task::none();
-        }
+    pub(super) fn create_playlist(&mut self, action: Library) -> Task<Message> {
         let name = self.playlist_name.trim();
         if name.is_empty() || name.chars().count() > 256 || name.chars().any(char::is_control) {
             return self.error("Введите название длиной от 1 до 256 символов".into());
@@ -51,23 +66,27 @@ impl Model {
         if self.catalog.playlists.iter().any(|(_, n)| n == name) {
             return self.error("Плейлист с таким названием уже есть".into());
         }
-        let name = name.to_owned();
-        let db = self.db.clone();
-        self.dialog = None;
-        let tracks = copy.then(|| {
-            (0..self.rows().len())
-                .map(|rank| self.providers.bookmark(&self.rows()[self.row_slot(rank)]))
-                .collect()
-        });
-        Task::perform(
-            async move {
-                let id = match tracks {
-                    Some(rows) => db.import_playlist(name.clone(), rows).await?,
-                    None => db.create_playlist(name.clone()).await?,
+        let playlist = match (&self.dialog, action) {
+            (Some(Dialog::Playlist), Library::Create) => Playlist::Empty,
+            (Some(Dialog::CopyPlaylist), Library::CopyPlaylist) => Playlist::Copy(
+                self.ordered_rows()
+                    .map(|track| self.providers.bookmark(track))
+                    .collect(),
+            ),
+            (Some(Dialog::SmartPlaylist), Library::CreateSmart) => {
+                let source = match self.catalog.page {
+                    Page::Playlist(id, _) => Some(id),
+                    Page::Favorites => None,
+                    _ => return Task::none(),
                 };
-                Ok(Page::Playlist(id, name))
-            },
-            |result| match result {
+                Playlist::Smart(source, self.catalog.filters.rule.clone())
+            }
+            _ => return Task::none(),
+        };
+        self.dialog = None;
+        Task::perform(
+            playlist.save(self.db.clone(), name.to_owned()),
+            |r| match r {
                 Ok(page) => Message::Navigate(page),
                 Err(error) => Message::Notice(Err(error)),
             },

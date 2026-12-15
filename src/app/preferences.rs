@@ -24,6 +24,8 @@ pub enum Action {
     ShowArtwork(bool),
     PreloadNext(bool),
     AutoAdvance(bool),
+    SmartQueue(bool),
+    SearchArtists(bool),
     AskQuality(bool),
     CopyPath,
 }
@@ -86,6 +88,14 @@ impl Model {
                 self.config.auto_advance = on;
                 return self.prefetch();
             }
+            Action::SmartQueue(on) => {
+                self.config.smart_queue = on;
+                return self.refresh_suggestions();
+            }
+            Action::SearchArtists(on) => {
+                self.config.search_artists = on;
+                return self.refresh_suggestions();
+            }
             Action::AskQuality(on) => self.config.ask_quality = on,
             Action::CopyPath => {
                 return iced::clipboard::write(self.storage.root.display().to_string());
@@ -140,6 +150,6 @@ impl Model {
             Page::Settings | Page::Downloads | Page::Queue => self.load_art(),
             _ => self.load(false),
         };
-        Task::batch([refresh, self.prefetch()])
+        Task::batch([refresh, self.refresh_suggestions()])
     }
 }

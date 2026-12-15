@@ -21,6 +21,7 @@ pub enum Page {
     Artist(String),
     Album(String),
     Playlist(i64, String),
+    Smart(i64, String),
     PublicPlaylist(&'static str, String),
 }
 
@@ -32,7 +33,9 @@ pub enum RemotePage {
 
 #[derive(Clone)]
 pub enum Dialog {
+    Artists,
     Playlist,
+    SmartPlaylist,
     Add(Box<Track>),
     CopyPlaylist,
     Details(Box<Track>),
@@ -63,6 +66,7 @@ pub enum Library {
     ChoosePlaylist(usize),
     Original,
     Create,
+    CreateSmart,
     CopyPlaylist,
     Delete(i64),
     ClearHistory,
@@ -123,6 +127,7 @@ pub enum Message {
     Navigate(Page),
     More,
     MoreRemote(u64, RemotePage),
+    Filter(super::catalog::Filter),
     Find,
     Scroll(usize, usize),
     Loaded(u64, Result<Results, String>),
@@ -144,6 +149,7 @@ pub enum Message {
     Player(Player),
     Resolved(u64, Result<PlaybackSource, String>),
     Prepared(u64, Result<PlaybackSource, String>),
+    Suggested(u64, Result<Vec<Track>, String>),
     Buffered(u64, bool),
     Audio(u64, PlaybackEvent),
     Transfer(Transfer),

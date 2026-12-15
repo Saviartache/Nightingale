@@ -1,4 +1,5 @@
 mod appearance;
+mod artists;
 mod artwork;
 mod bootstrap;
 mod catalog;
@@ -63,10 +64,12 @@ struct App {
 #[derive(Default)]
 struct Catalog {
     page: Page,
+    filters: catalog::PlaylistFilters,
     pending_page: Option<Page>,
     show_loading: bool,
     tracks: Vec<Track>,
     playlists: Vec<(i64, String)>,
+    smart: BTreeMap<i64, Option<i64>>,
     quick_access: Vec<usize>,
     remote_page: Option<RemotePage>,
     query: String,

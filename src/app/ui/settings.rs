@@ -21,6 +21,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
             Card::new(playback::queue(model)),
         ]
         .spacing(gap::MD),
+        Card::new(continuation(model)),
         Card::new(providers(model)).padding([gap::MD, gap::LG]),
         Card::new(playback::network(model)),
         Card::new(menu(model)),
@@ -28,6 +29,31 @@ pub(super) fn view(model: &Model) -> View<'_> {
     ]
     .spacing(gap::MD);
     List::Panel.view(content)
+}
+
+pub(super) fn smart_toggle(model: &Model) -> Toggle<'_, Msg> {
+    let mut toggle = Toggle::new(model.config.smart_queue).label("Умная очередь");
+    if model.config.auto_advance {
+        toggle = toggle.on_toggle(|on| Msg::Preference(Action::SmartQueue(on)));
+    }
+    toggle
+}
+
+fn continuation(model: &Model) -> View<'_> {
+    let search = Toggle::new(model.config.search_artists)
+        .label("Искать по исполнителям у провайдеров")
+        .on_toggle(|on| Msg::Preference(Action::SearchArtists(on)));
+    let hint = if model.config.auto_advance {
+        "В конце очереди подбираем музыку из избранного и плейлистов. Повтор имеет приоритет."
+    } else {
+        "Чтобы включить умную очередь, разрешите автопереход к следующему треку."
+    };
+    column![
+        row![container(smart_toggle(model)).width(Fill), search].align_y(Center),
+        muted(hint),
+    ]
+    .spacing(gap::SM)
+    .into()
 }
 
 fn section(title: &str) -> iced::widget::Text<'_> {

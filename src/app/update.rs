@@ -177,6 +177,7 @@ impl Model {
             M::Fullscreen => return self.toggle_fullscreen(),
             M::Escape | M::Mini if self.fullscreen.open() => return self.toggle_fullscreen(),
             M::Navigate(page) => return self.select_page(page),
+            M::Filter(action) => return self.filter_playlist(action),
             M::ShowLoading(ticket) => return self.show_loading(ticket),
             M::Find => {
                 let query = self.catalog.query.trim();
@@ -237,8 +238,10 @@ impl Model {
             }
             M::PlaylistAdded(id, result) => {
                 self.notify(result);
-                if matches!(self.catalog.page, Page::Favorites | Page::Home)
-                    || matches!(self.catalog.page, Page::Playlist(open, _) if open == id)
+                if matches!(
+                    self.catalog.page,
+                    Page::Favorites | Page::Smart(..) | Page::Home
+                ) || matches!(self.catalog.page, Page::Playlist(open, _) if open == id)
                 {
                     return self.load(false);
                 }
@@ -249,6 +252,7 @@ impl Model {
             M::Player(action) => return self.player_action(action),
             M::Resolved(ticket, result) => return self.resolved(ticket, result),
             M::Prepared(ticket, result) => return self.prepared(ticket, result),
+            M::Suggested(ticket, result) => return self.suggested(ticket, result),
             M::Buffered(ticket, success) => self.buffered(ticket, success),
             M::Audio(revision, event) => return self.audio(revision, event),
             M::Transfer(action) => return self.transfer(action),

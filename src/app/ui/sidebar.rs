@@ -92,8 +92,13 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
         list = list.push(section("Быстрый доступ"));
         for &index in &catalog.quick_access {
             let (id, name) = &catalog.playlists[index];
-            let page = Page::Playlist(*id, name.clone());
-            list = list.push(navigation(model, icons::PLAYLIST_MUSIC, page, name));
+            let page = catalog.playlist_page(*id, name);
+            let symbol = if matches!(page, Page::Smart(..)) {
+                glyph::BOLT
+            } else {
+                icons::PLAYLIST_MUSIC
+            };
+            list = list.push(navigation(model, symbol, page, name));
         }
         list = list.push(item(
             icons::PLAYLIST_PLUS,

@@ -15,10 +15,18 @@ impl Page {
 }
 
 impl Catalog {
+    pub(in crate::app) fn playlist_page(&self, id: i64, name: &str) -> Page {
+        if self.smart.contains_key(&id) {
+            Page::Smart(id, name.to_owned())
+        } else {
+            Page::Playlist(id, name.to_owned())
+        }
+    }
+
     pub(super) fn set_playlists(&mut self, playlists: Vec<(i64, String)>, recent: &mut Vec<i64>) {
         const LIMIT: usize = 5;
         self.playlists = playlists;
-        if let Page::Playlist(id, _) = self.page
+        if let Page::Playlist(id, _) | Page::Smart(id, _) = self.page
             && recent.first() != Some(&id)
         {
             recent.insert(0, id);
@@ -95,6 +103,7 @@ impl Model {
             0
         };
         self.catalog.page = page;
+        self.catalog.filters = PlaylistFilters::default();
         self.catalog.more = false;
         self.catalog.remote_page = None;
         self.catalog.tracks.clear();

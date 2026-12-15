@@ -1,9 +1,13 @@
+mod filters;
 mod navigation;
 mod query;
+mod rule;
 
 use super::*;
+pub(super) use filters::{Filter, PlaylistFilters};
 pub(super) use query::lookup;
 use query::{fetch, remote};
+pub(super) use rule::{Rule, Sort};
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -14,7 +18,9 @@ mod tests;
 #[derive(Clone)]
 pub struct Results {
     tracks: Vec<Track>,
+    keys: Vec<rule::Key>,
     playlists: Vec<(i64, String)>,
+    smart: BTreeMap<i64, Option<i64>>,
     more: bool,
     append: bool,
     local_count: usize,
@@ -25,8 +31,23 @@ impl Model {
         if self.catalog.page == Page::Queue {
             self.player.queue.slot(rank).unwrap_or(rank)
         } else {
-            rank
+            self.catalog
+                .filters
+                .slots()
+                .map_or(rank, |slots| slots[rank])
         }
+    }
+
+    pub(super) fn row_count(&self) -> usize {
+        self.catalog
+            .filters
+            .slots()
+            .map_or(self.rows().len(), <[_]>::len)
+    }
+
+    pub(super) fn ordered_rows(&self) -> impl ExactSizeIterator<Item = &Track> {
+        let rows = self.rows();
+        (0..self.row_count()).map(move |rank| &rows[self.row_slot(rank)])
     }
 
     pub(super) fn rows(&self) -> &[Track] {
@@ -38,7 +59,7 @@ impl Model {
     }
 
     pub(super) fn range(&self) -> std::ops::Range<usize> {
-        self.range_for(self.rows().len())
+        self.range_for(self.row_count())
     }
 
     pub(super) fn range_for(&self, len: usize) -> std::ops::Range<usize> {
@@ -101,7 +122,15 @@ impl Model {
         } else {
             self.catalog.tracks = data.tracks;
             self.catalog.remote_page = None;
+            if self.catalog.page.filterable() {
+                let picking = matches!(self.dialog, Some(Dialog::Artists));
+                self.catalog
+                    .filters
+                    .load(data.keys, &self.catalog.tracks, picking);
+                self.check_downloads();
+            }
         }
+        self.catalog.smart = data.smart;
         self.catalog
             .set_playlists(data.playlists, &mut self.config.recent_playlists);
         self.catalog.local_count = data.local_count;

@@ -72,12 +72,21 @@ impl Model {
                 queue.advance(false);
             }
         } else {
-            let mut list = Queue::restore(self.catalog.tracks.clone(), index);
+            let tracks = &self.catalog.tracks;
+            let mut list = if let Some(slots) = self.catalog.filters.slots() {
+                let Some(rank) = slots.iter().position(|&i| i == index) else {
+                    return Task::none();
+                };
+                Queue::restore(slots.iter().map(|&i| tracks[i].clone()).collect(), rank)
+            } else {
+                Queue::restore(tracks.clone(), index)
+            };
             list.repeat = queue.repeat;
             if queue.shuffle {
                 list.toggle_shuffle();
             }
             *queue = list;
+            self.player.continuation.added = 0;
         }
         self.start(0, false, true)
     }
@@ -111,6 +120,7 @@ impl Model {
     pub(super) fn clear_queue(&mut self) -> Task<Message> {
         self.stop();
         self.player.queue.clear();
+        self.player.continuation.added = 0;
         self.player.reset_position();
         if self.catalog.page == Page::Queue {
             self.catalog.first = 0;

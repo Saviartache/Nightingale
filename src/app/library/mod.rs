@@ -8,10 +8,11 @@ pub(super) use import::Imports;
 impl Model {
     pub(super) fn show_dialog(&mut self, dialog: Option<Dialog>) -> Task<Message> {
         let focus = match &dialog {
-            Some(Dialog::Playlist | Dialog::CopyPlaylist) => {
+            Some(Dialog::Playlist | Dialog::CopyPlaylist | Dialog::SmartPlaylist) => {
                 self.playlist_name.clear();
                 Some("playlist-name")
             }
+            Some(Dialog::Artists) => Some("playlist-artist"),
             Some(Dialog::Link) => Some("track-link"),
             _ => None,
         };
@@ -36,8 +37,9 @@ impl Model {
                 self.show_dialog(Some(Dialog::Add(Box::new(track))))
             }
             Library::Original => self.open_original(),
-            Library::Create => self.create_playlist(false),
-            Library::CopyPlaylist => self.create_playlist(true),
+            Library::Create | Library::CreateSmart | Library::CopyPlaylist => {
+                self.create_playlist(action)
+            }
             Library::Delete(id) => self.delete_playlist(id),
             Library::ClearHistory => self.clear_history(),
             Library::Unlink(playlist, id) => self.unlink_track(playlist, id),
@@ -112,12 +114,8 @@ impl Model {
     }
 
     pub(super) fn changed(&mut self, track: Track) -> Task<Message> {
-        for item in self
-            .catalog
-            .tracks
-            .iter_mut()
-            .chain(&mut self.player.queue.tracks)
-        {
+        self.update_catalog_track(&track);
+        for item in &mut self.player.queue.tracks {
             if item.id == track.id {
                 item.clone_from(&track);
             }
@@ -125,7 +123,7 @@ impl Model {
         self.publish();
         let task = if matches!(
             self.catalog.page,
-            Page::Favorites | Page::Artist(_) | Page::Album(_)
+            Page::Favorites | Page::Smart(..) | Page::Artist(_) | Page::Album(_)
         ) {
             self.load(false)
         } else {
@@ -161,7 +159,11 @@ impl Model {
         if self.saving.closing {
             return self.finish();
         }
-        Task::batch([self.save(true), self.load(false), self.prefetch()])
+        Task::batch([
+            self.save(true),
+            self.load(false),
+            self.refresh_suggestions(),
+        ])
     }
 }
 

@@ -13,7 +13,7 @@ pub(super) fn list(model: &Model) -> View<'_> {
         let index = model.row_slot(rank);
         list = list.push(track_row(model, index, &rows[index]));
     }
-    list = list.push(Space::new().height((rows.len() - range.end) as f32 * TRACK_ROW));
+    list = list.push(Space::new().height((model.row_count() - range.end) as f32 * TRACK_ROW));
     let catalog = &model.catalog;
     if catalog.show_loading {
         list = list.push(loading::rows(LOADING_ROWS));

@@ -29,9 +29,7 @@ impl Model {
                     self.player.active = false;
                     return self.start(0, false, false);
                 }
-                self.stop();
-                self.player.position = 0;
-                self.save(false)
+                self.finish_track()
             }
         }
     }

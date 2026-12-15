@@ -2,6 +2,37 @@ use super::*;
 use crate::plugins::providers::DirectProvider;
 
 #[tokio::test]
+async fn playlist_downloads_follow_the_visible_order_and_respect_empty_filters() {
+    use crate::app::catalog::{Filter, Sort};
+
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let boot = Bootstrap::isolated(storage).unwrap();
+    let (mut model, _) = Arc::new(boot).start().unwrap();
+    model.catalog.page = Page::Playlist(3, "Mix".into());
+    model.catalog.tracks = ["C", "B", "A"]
+        .map(|name| Track {
+            artist: if name == "B" { "Guest" } else { "Band" }.into(),
+            title: name.into(),
+            ..DirectProvider::track(&format!("https://example.org/{name}.flac")).unwrap()
+        })
+        .into();
+    let _ = model.update(Message::Filter(Filter::Sort(Sort::Title)));
+    let _ = model.update(Message::Filter(Filter::Artist(Some("Band".into()))));
+    let tracks = model.rows();
+    assert_eq!(
+        model.download_tracks(None),
+        [tracks[2].clone(), tracks[0].clone()]
+    );
+    assert_eq!(
+        model.download_tracks(Some(model.row_slot(0))),
+        [tracks[2].clone()]
+    );
+    let _ = model.update(Message::Filter(Filter::Favorites));
+    assert!(model.download_tracks(None).is_empty());
+}
+
+#[tokio::test]
 async fn bulk_download_counts_distinct_eligible_ids_in_visible_order_before_limiting() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();

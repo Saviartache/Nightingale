@@ -1,6 +1,8 @@
+mod continuation;
 mod events;
 mod prefetch;
 mod queue;
+mod recommend;
 mod sources;
 
 #[cfg(test)]
@@ -30,6 +32,7 @@ pub(super) struct Playback {
     retry_cached: bool,
     sources: Sources,
     ahead: Ahead,
+    continuation: continuation::State,
 }
 
 impl Default for Playback {
@@ -40,7 +43,7 @@ impl Default for Playback {
 
 impl Playback {
     pub(super) fn starting(&self) -> bool {
-        self.request.is_some()
+        self.request.is_some() || self.continuation.waiting
     }
 
     pub(super) fn reset_position(&mut self) {
@@ -65,6 +68,7 @@ impl Playback {
             retry_cached: false,
             sources: Sources::default(),
             ahead: Ahead::default(),
+            continuation: continuation::State::default(),
         }
     }
 }
@@ -154,6 +158,7 @@ impl Model {
                 }
             }
             Seek(ms) if player.duration != 0 || ms == 0 => {
+                player.continuation.cancel();
                 player.position = ms.min(player.duration.saturating_sub(1));
                 if !player.active {
                     player.checkpoint = player.position;
@@ -173,6 +178,7 @@ impl Model {
         self.publish();
         match command {
             Control::Pause | Control::Seek(0) => {
+                self.player.continuation.cancel();
                 self.cancel_prefetch();
                 self.player.checkpoint = self.player.position;
                 self.save(false)
@@ -193,6 +199,7 @@ impl Model {
     }
 
     fn interrupt(&mut self) {
+        self.player.continuation.cancel();
         self.player.revision = self.player.revision.wrapping_add(1);
         if self.player.active
             && let Err(error) = self.native.control(Control::Stop)

@@ -11,6 +11,7 @@ mod artwork;
 mod playlists;
 mod profile;
 mod queue;
+mod smart;
 
 fn storage() -> (tempfile::TempDir, Storage) {
     let temp = tempfile::tempdir().unwrap();

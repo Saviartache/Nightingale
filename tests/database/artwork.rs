@@ -53,8 +53,10 @@ async fn version_two_catalog_gains_empty_preview_storage_without_losing_metadata
     drop(db);
     {
         let old = Connection::open(storage.resolve("database.sqlite3").unwrap()).unwrap();
-        old.execute_batch("DROP TABLE artwork_previews; PRAGMA user_version=2;")
-            .unwrap();
+        old.execute_batch(
+            "DROP TABLE smart_playlists; DROP TABLE artwork_previews; PRAGMA user_version=2;",
+        )
+        .unwrap();
     }
     let db = Database::open(&storage).unwrap();
     assert_eq!(db.get(track().id).await.unwrap(), Some(track()));

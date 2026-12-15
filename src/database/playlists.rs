@@ -3,7 +3,7 @@ use rusqlite::{Connection, params};
 use super::{Database, DbResult, catalog::store_unknown, query::select};
 use crate::core::Track;
 
-fn create(db: &Connection, name: &str) -> DbResult<i64> {
+pub(super) fn create(db: &Connection, name: &str) -> DbResult<i64> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 256 || name.chars().any(char::is_control) {
         return Err("Введите название длиной от 1 до 256 символов".into());
@@ -20,6 +20,12 @@ fn create(db: &Connection, name: &str) -> DbResult<i64> {
 }
 
 fn append(db: &Connection, playlist: i64, id: &str) -> DbResult<bool> {
+    if db
+        .prepare_cached("SELECT 1 FROM smart_playlists WHERE playlist_id=?")?
+        .exists([playlist])?
+    {
+        return Err("Состав смарт-плейлиста определяется его условиями".into());
+    }
     let written = db
         .prepare_cached(
             "INSERT INTO playlist_tracks(playlist_id, track_id, position)
@@ -71,6 +77,12 @@ impl Database {
 
     pub async fn delete_playlist(&self, id: i64) -> Result<(), String> {
         self.run(move |db, _| {
+            if db
+                .prepare_cached("SELECT 1 FROM smart_playlists WHERE source_id=?")?
+                .exists([id])?
+            {
+                return Err("Сначала удалите смарт-плейлисты на основе этого плейлиста".into());
+            }
             db.execute("DELETE FROM playlists WHERE id=?", [id])?;
             Ok(())
         })

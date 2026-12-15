@@ -1,7 +1,13 @@
+mod filters;
 mod loading;
 mod tracks;
 
+#[cfg(all(test, feature = "desktop-test"))]
+#[path = "../../../tests/app/catalog/toolbar.rs"]
+mod tests;
+
 use super::*;
+pub(super) use filters::artists;
 use iced::widget::column;
 use uikit::control::CONTROL_HEIGHT;
 
@@ -15,22 +21,22 @@ pub(super) fn view(model: &Model) -> View<'_> {
     let catalog = &model.catalog;
     let (content, spacing) = if catalog.page == Page::Library && !catalog.playlists.is_empty() {
         (playlists(model), gap::SM)
-    } else if !model.rows().is_empty() || catalog.more || catalog.remote_page.is_some() {
+    } else if model.row_count() > 0 || catalog.more || catalog.remote_page.is_some() {
         (tracks::list(model), TRACK_GAP)
     } else if catalog.show_loading {
         (loading::rows(6), TRACK_GAP)
     } else {
         (empty(model), gap::SM)
     };
-    column![header(model), content]
-        .spacing(spacing)
-        .height(Fill)
-        .into()
+    let mut body = column![header(model)];
+    if catalog.page.filterable() {
+        body = body.push(filters::bar(model));
+    }
+    body.push(content).spacing(spacing).height(Fill).into()
 }
 
-fn header(model: &Model) -> View<'_> {
-    let page = &model.catalog.page;
-    let label = match page {
+fn title(model: &Model) -> &str {
+    match &model.catalog.page {
         Page::Home => "Всё",
         Page::Library => "Мои плейлисты",
         Page::Favorites => "Избранное",
@@ -40,11 +46,18 @@ fn header(model: &Model) -> View<'_> {
         Page::Service(id) | Page::PublicPlaylist(id, _) => {
             model.providers.find(id).map_or("Сервис", |p| p.name())
         }
-        Page::Playlist(_, name) | Page::Artist(name) | Page::Album(name) => name,
+        Page::Playlist(_, name) | Page::Smart(_, name) | Page::Artist(name) | Page::Album(name) => {
+            name
+        }
         Page::Search(_) => "Результаты поиска",
         Page::Settings | Page::Downloads => unreachable!(),
-    };
-    let mut header = row![ellipsis::label(label, size::DISPLAY, LabelTone::Normal)]
+    }
+}
+
+fn header(model: &Model) -> View<'_> {
+    let page = &model.catalog.page;
+    let heading = ellipsis::label(title(model), size::DISPLAY, LabelTone::Normal);
+    let mut header = row![heading]
         .height(CONTROL_HEIGHT)
         .spacing(gap::SM)
         .align_y(Center);
@@ -55,8 +68,11 @@ fn header(model: &Model) -> View<'_> {
                 .on_press(Msg::Dialog(Some(Dialog::Playlist))),
         );
     }
+    if page.filterable() {
+        header = header.push(filters::summary(model));
+    }
     let delete = match page {
-        Page::Playlist(id, _) => Some(Dialog::DeletePlaylist(*id)),
+        Page::Playlist(id, _) | Page::Smart(id, _) => Some(Dialog::DeletePlaylist(*id)),
         Page::History if !model.rows().is_empty() => Some(Dialog::ClearHistory),
         _ => None,
     };
@@ -76,9 +92,24 @@ fn header(model: &Model) -> View<'_> {
                 .on_press_maybe(model.catalog.request.is_none().then_some(Msg::More)),
         );
     }
-    if page == &Page::Queue && !model.rows().is_empty() {
-        let queue = &model.player.queue;
-        header = header
+    if page == &Page::Queue {
+        header = header.push(queue_controls(model));
+    }
+    if model.row_count() > 0 {
+        header = header.push(track_actions(model));
+    }
+    header.into()
+}
+
+fn queue_controls(model: &Model) -> View<'_> {
+    let mut actions = Row::new().align_y(Center).spacing(gap::SM);
+    if model.player.searching() {
+        actions = actions.push(Badge::accent("Подбор…"));
+    }
+    actions = actions.push(settings::smart_toggle(model));
+    let queue = &model.player.queue;
+    if !queue.tracks.is_empty() {
+        actions = actions
             .push(Badge::accent(format!(
                 "{} / {}",
                 queue.rank() + 1,
@@ -90,26 +121,43 @@ fn header(model: &Model) -> View<'_> {
                     .on_press(Msg::Player(Player::Clear)),
             );
     }
-    if matches!(page, Page::PublicPlaylist(..) | Page::Queue) && !model.rows().is_empty() {
-        header = header
+    actions.into()
+}
+
+fn track_actions(model: &Model) -> View<'_> {
+    let page = &model.catalog.page;
+    let mut actions = Row::new().align_y(Center).spacing(gap::SM);
+    if matches!(
+        page,
+        Page::PublicPlaylist(..) | Page::Smart(..) | Page::Queue
+    ) {
+        actions = actions
             .push(Button::icon(glyph::SAVE).on_press(Msg::Dialog(Some(Dialog::CopyPlaylist))));
     }
     if matches!(
         page,
-        Page::Album(_) | Page::Playlist(..) | Page::PublicPlaylist(..) | Page::Queue
-    ) && model.rows().iter().any(|t| model.can_download(t))
+        Page::Album(_)
+            | Page::Playlist(..)
+            | Page::Smart(..)
+            | Page::PublicPlaylist(..)
+            | Page::Queue
+    ) && model
+        .catalog
+        .filters
+        .downloadable
+        .unwrap_or_else(|| model.ordered_rows().any(|t| model.can_download(t)))
     {
-        header = header
+        actions = actions
             .push(Button::icon(glyph::DOWNLOAD).on_press(Msg::Transfer(Transfer::Queue(None))));
     }
-    if !model.rows().is_empty() && page != &Page::Queue {
-        header = header.push(
+    if page != &Page::Queue {
+        actions = actions.push(
             Button::icon(icons::PLAY)
                 .variant(ButtonVariant::Primary)
-                .on_press(Msg::Player(Player::Play(0))),
+                .on_press(Msg::Player(Player::Play(model.row_slot(0)))),
         );
     }
-    header.into()
+    actions.into()
 }
 
 fn playlists(model: &Model) -> View<'_> {
@@ -117,9 +165,11 @@ fn playlists(model: &Model) -> View<'_> {
     let range = model.range_for(entries.len());
     let mut list = viewport::rows(model, &range, TRACK_ROW);
     for (id, name) in &entries[range.clone()] {
+        let page = model.catalog.playlist_page(*id, name);
         let entry = row![
             icon(icons::PLAYLIST_MUSIC).size(font::ICON_SIZE),
             label(name, size::TITLE, LabelTone::Normal),
+            matches!(page, Page::Smart(..)).then(|| Badge::accent("Смарт")),
             icon(icons::PLAY).size(font::ICON_SIZE),
         ]
         .spacing(gap::MD)
@@ -128,7 +178,7 @@ fn playlists(model: &Model) -> View<'_> {
             .variant(ButtonVariant::Neutral)
             .width(Fill)
             .height(TRACK_ROW - gap::SM)
-            .on_press(Msg::Navigate(Page::Playlist(*id, name.clone())));
+            .on_press(Msg::Navigate(page));
         list = list.push(container(open).height(TRACK_ROW));
     }
     list = list.push(Space::new().height((entries.len() - range.end) as f32 * TRACK_ROW));
@@ -138,6 +188,13 @@ fn playlists(model: &Model) -> View<'_> {
 fn empty(model: &Model) -> View<'_> {
     let page = &model.catalog.page;
     let (label, detail) = match page {
+        _ if page.filterable() && !model.rows().is_empty() => {
+            ("Нет совпадений", "Измените запрос или сбросьте фильтры.")
+        }
+        Page::Smart(..) => (
+            "Нет подходящих треков",
+            "Треки появятся, когда будут соответствовать условиям смарт-плейлиста.",
+        ),
         Page::Search(_) => (
             "Нет совпадений",
             "Попробуйте другое название трека или исполнителя.",
