@@ -1,6 +1,88 @@
 use super::*;
 use crate::core::equalizer::Curve;
 
+fn render_stereo(speed: u16, frames: &[f32]) -> Vec<f32> {
+    let (commands, requests) = watch::channel(Request {
+        volume: 1.0,
+        speed,
+        ..Request::default()
+    });
+    let (recycle, mut feedback) = mpsc::channel(BLOCKS);
+    let (audio, input) = mpsc::channel(BLOCKS);
+    let mut blocks = frames
+        .chunks(2)
+        .map(|chunk| chunk.iter().flat_map(|&x| [x, -x]).collect::<Vec<_>>());
+    let first = blocks.next().unwrap();
+    for block in blocks {
+        audio.try_send(block).unwrap();
+    }
+    drop(audio);
+    let source = Pcm::new(
+        ChannelCount::new(2).unwrap(),
+        SampleRate::new(8_000).unwrap(),
+        requests,
+        0,
+        input,
+        recycle,
+        first,
+    )
+    .unwrap();
+    let mut samples = Vec::new();
+    for value in source.take(frames.len() * 4 + 1) {
+        if samples.len() % 2 == 1 {
+            assert_eq!(samples.last(), Some(&-value));
+        }
+        samples.push(value);
+    }
+    drop(commands);
+    for chunk in frames.chunks(2) {
+        assert_eq!(feedback.try_recv().unwrap().len(), chunk.len() * 2);
+    }
+    assert!(samples.len().is_multiple_of(2));
+    samples.into_iter().step_by(2).collect()
+}
+
+#[test]
+fn speed_interpolates_across_blocks_and_recycles_each_source_frame_once() {
+    let frames = [0.0, 0.25, 0.5, 0.75, 1.0];
+    for speed in 50..=200 {
+        let output = render_stereo(speed, &frames);
+        let length = (frames.len() * 100).div_ceil(usize::from(speed));
+        assert_eq!(output.len(), length, "speed {speed}");
+        for (i, sample) in output.iter().enumerate() {
+            let expected = (0.25 * i as f32 * f32::from(speed) / 100.0).min(1.0);
+            assert!((sample - expected).abs() < 1e-6, "speed {speed}, frame {i}");
+        }
+    }
+}
+
+#[test]
+fn speed_changes_during_pause_apply_to_buffered_audio_on_resume() {
+    let (commands, requests) = watch::channel(Request {
+        volume: 1.0,
+        ..Request::default()
+    });
+    let (recycle, _feedback) = mpsc::channel(BLOCKS);
+    let (_audio, input) = mpsc::channel(BLOCKS);
+    let mut source = Pcm::new(
+        ChannelCount::new(1).unwrap(),
+        SampleRate::new(8_000).unwrap(),
+        requests,
+        0,
+        input,
+        recycle,
+        (0..256).map(|x| x as f32 / 256.0).collect(),
+    )
+    .unwrap();
+    assert_eq!(source.by_ref().nth(79), Some(79.0 / 256.0));
+    commands.send_modify(|req| req.paused = true);
+    commands.send_modify(|req| req.speed = 200);
+    assert!(source.by_ref().take(80).all(|x| x == 0.0));
+    commands.send_modify(|req| req.paused = false);
+    assert_eq!(source.next(), Some(80.0 / 256.0));
+    assert_eq!(source.next(), Some(82.0 / 256.0));
+}
+
 #[test]
 fn live_equalizer_edits_reach_already_buffered_audio_without_interrupting_it() {
     let current = Request {

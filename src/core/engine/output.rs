@@ -1,8 +1,11 @@
+mod frames;
+
 use super::{
     equalizer::{Equalizer, MAX_CHANNELS},
     native::Request,
 };
 use crate::core::equalizer::Curve;
+use frames::Frames;
 use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, SampleRate, Source};
 use std::{mem, time::Duration};
 use tokio::sync::{mpsc, watch};
@@ -119,10 +122,7 @@ struct Pcm {
     revision: u64,
     volume: f32,
     paused: bool,
-    input: mpsc::Receiver<Vec<f32>>,
-    recycle: mpsc::Sender<Vec<f32>>,
-    block: Vec<f32>,
-    offset: usize,
+    frames: Frames,
     silence: usize,
     until_update: usize,
 }
@@ -137,7 +137,7 @@ impl Pcm {
         recycle: mpsc::Sender<Vec<f32>>,
         block: Vec<f32>,
     ) -> Result<Self, String> {
-        let (volume, paused, curve) =
+        let (volume, paused, curve, speed) =
             Self::controls(&mut requests, revision).ok_or("Смена источника")?;
         Ok(Self {
             channels,
@@ -147,10 +147,7 @@ impl Pcm {
             revision,
             volume,
             paused,
-            input,
-            recycle,
-            block,
-            offset: 0,
+            frames: Frames::new(channels.get().into(), input, recycle, block, speed),
             silence: 0,
             until_update: 0,
         })
@@ -159,9 +156,14 @@ impl Pcm {
     fn controls(
         requests: &mut watch::Receiver<Request>,
         revision: u64,
-    ) -> Option<(f32, bool, Curve)> {
+    ) -> Option<(f32, bool, Curve, u16)> {
         let state = requests.borrow_and_update();
-        (state.revision == revision).then_some((state.volume, state.paused, state.equalizer))
+        (state.revision == revision).then_some((
+            state.volume,
+            state.paused,
+            state.equalizer,
+            state.speed,
+        ))
     }
 }
 
@@ -171,9 +173,11 @@ impl Iterator for Pcm {
     fn next(&mut self) -> Option<f32> {
         if self.until_update == 0 {
             if self.requests.has_changed().ok()? {
-                let (volume, paused, curve) = Self::controls(&mut self.requests, self.revision)?;
+                let (volume, paused, curve, speed) =
+                    Self::controls(&mut self.requests, self.revision)?;
                 self.volume = volume;
                 self.paused = paused;
+                self.frames.set_speed(speed);
                 self.equalizer.update(curve);
             }
             self.until_update = (self.rate.get() / 100) as usize * self.channels.get() as usize;
@@ -186,24 +190,14 @@ impl Iterator for Pcm {
             self.silence -= 1;
             return Some(0.0);
         }
-        if self.offset == self.block.len() {
-            if self.offset > 0 {
-                self.recycle.try_send(mem::take(&mut self.block)).ok()?;
-                self.offset = 0;
-            }
-            match self.input.try_recv() {
-                Ok(block) => self.block = block,
-                Err(mpsc::error::TryRecvError::Disconnected) => return None,
-                Err(mpsc::error::TryRecvError::Empty) => {
-                    self.silence =
-                        (self.rate.get() / 200) as usize * self.channels.get() as usize - 1;
-                    return Some(0.0);
-                }
+        match self.frames.next() {
+            Ok(sample) => Some(self.equalizer.process(sample, self.volume)),
+            Err(mpsc::error::TryRecvError::Disconnected) => None,
+            Err(mpsc::error::TryRecvError::Empty) => {
+                self.silence = (self.rate.get() / 200) as usize * self.channels.get() as usize - 1;
+                Some(0.0)
             }
         }
-        let sample = self.block[self.offset];
-        self.offset += 1;
-        Some(self.equalizer.process(sample, self.volume))
     }
 }
 

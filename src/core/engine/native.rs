@@ -10,16 +10,33 @@ use std::time::{Duration, Instant};
 use std::{future::ready, sync::Arc, thread};
 use tokio::{runtime::Handle, sync::watch};
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(super) struct Request {
     pub revision: u64,
     pub source: Option<Arc<PlaybackSource>>,
     pub position: u64,
     pub seek_after: Option<Instant>,
     pub volume: f32,
+    pub speed: u16,
     pub equalizer: Curve,
     pub paused: bool,
     pub shutdown: bool,
+}
+
+impl Default for Request {
+    fn default() -> Self {
+        Self {
+            revision: 0,
+            source: None,
+            position: 0,
+            seek_after: None,
+            volume: 0.0,
+            speed: super::NORMAL_SPEED,
+            equalizer: Curve::default(),
+            paused: false,
+            shutdown: false,
+        }
+    }
 }
 
 impl Request {
@@ -28,6 +45,7 @@ impl Request {
             Control::Pause => self.paused = true,
             Control::Resume => self.paused = false,
             Control::Volume(value) => self.volume = volume(value),
+            Control::Speed(speed) => self.speed = speed,
             Control::Equalizer(curve) => self.equalizer = curve,
             Control::Stop => {
                 self.revision = self.revision.wrapping_add(1);
@@ -159,6 +177,7 @@ impl PlaybackEngine for NativePlaybackEngine {
                 source: Some(Arc::new(source)),
                 position: position_ms,
                 volume: volume(gain),
+                speed: current.speed,
                 equalizer: current.equalizer,
                 ..Request::default()
             };
@@ -166,6 +185,11 @@ impl PlaybackEngine for NativePlaybackEngine {
     }
 
     fn control(&self, command: Control) -> Result<(), String> {
+        if let Control::Speed(speed) = command
+            && !(50..=200).contains(&speed)
+        {
+            return Err("Скорость воспроизведения должна быть от 0,5× до 2×".into());
+        }
         if let Control::Equalizer(curve) = command
             && !curve.valid()
         {

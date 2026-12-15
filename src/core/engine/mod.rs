@@ -12,6 +12,8 @@ mod tests;
 use crate::core::PlaybackSource;
 pub use native::NativePlaybackEngine;
 
+pub(crate) const NORMAL_SPEED: u16 = 100;
+
 pub trait LocalMedia: Send + 'static {
     fn open_audio(&self, path: &str) -> Result<std::fs::File, String>;
 }
@@ -23,6 +25,8 @@ pub enum Control {
     Stop,
     Seek(u64),
     Volume(f32),
+    /// Playback rate as a percentage (50–200), with proportional pitch.
+    Speed(u16),
     Equalizer(crate::core::equalizer::Curve),
 }
 

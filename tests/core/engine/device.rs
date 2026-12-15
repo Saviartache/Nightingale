@@ -107,6 +107,8 @@ async fn pause_and_seek(
     player.control(Control::Equalizer(eq.output()))?;
     assert_eq!(player.revision(), revision);
     player.control(Control::Pause)?;
+    player.control(Control::Speed(150))?;
+    assert_eq!(player.revision(), revision);
     player.control(Control::Seek(1_000))?;
     expect(events, &[Started(2_000), Position(1_000)]).await?;
     stationary(events).await?;
@@ -138,7 +140,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     player.control(Control::Stop)?;
     stationary(&mut events).await?;
 
-    for next in [source.clone(), source] {
+    for (next, speed) in [(source.clone(), 50), (source, 200)] {
+        player.control(Control::Speed(speed))?;
         player.play(next, 1_500, 0.0)?;
         expect(
             &mut events,
@@ -147,6 +150,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .await?;
     }
 
+    player.control(Control::Speed(100))?;
     let segmented = PlaybackSource::Segments(Segments(Arc::new(SegmentedWav::new(&wav))));
     player.prefetch(segmented.clone()).await?;
     pause_and_seek(&player, &mut events, segmented).await?;
