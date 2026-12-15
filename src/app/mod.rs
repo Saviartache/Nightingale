@@ -10,6 +10,7 @@ mod equalizer;
 mod fullscreen;
 mod library;
 mod message;
+mod mini;
 mod persistence;
 mod playback;
 mod preferences;
@@ -89,6 +90,7 @@ pub(crate) struct Model {
     downloads: BTreeMap<String, Progress>,
     catalog: Catalog,
     player: Playback,
+    mini: mini::State,
     equalizer_focus: Option<usize>,
     fullscreen: fullscreen::Screen,
     artwork: Artwork,

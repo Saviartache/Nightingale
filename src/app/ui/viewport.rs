@@ -13,6 +13,7 @@ mod tests;
 pub(super) enum List {
     Catalog,
     FullscreenQueue,
+    MiniQueue,
     Panel,
     Dialog(f32),
 }
@@ -20,7 +21,7 @@ pub(super) enum List {
 impl List {
     pub(super) fn view(self, rows: Column<'_, Msg>) -> View<'_> {
         let (gutter, direction) = match self {
-            Self::FullscreenQueue => {
+            Self::FullscreenQueue | Self::MiniQueue => {
                 let rail = scrollbar::properties()
                     .width(gap::XS)
                     .scroller_width(gap::XS);
@@ -35,6 +36,7 @@ impl List {
         let scroll = match self {
             Self::Catalog => scroll.id("songs").height(Fill),
             Self::FullscreenQueue => scroll.id("fullscreen-queue").height(Fill),
+            Self::MiniQueue => scroll.id(crate::app::mini::LIST).height(Fill),
             Self::Panel => scroll.height(Fill),
             Self::Dialog(_) => scroll,
         };
@@ -54,11 +56,29 @@ pub(super) fn rows<'a>(model: &Model, range: &Range<usize>, row: f32) -> Column<
     } else {
         (model.catalog.first, model.catalog.visible)
     };
+    virtual_rows(
+        range,
+        row,
+        current,
+        if screen.open() {
+            |first, visible| Msg::Screen(Action::Scroll(first, visible))
+        } else {
+            Msg::Scroll
+        },
+    )
+}
+
+pub(super) fn virtual_rows<'a>(
+    range: &Range<usize>,
+    row: f32,
+    current: (usize, usize),
+    on_scroll: fn(usize, usize) -> Msg,
+) -> Column<'a, Msg> {
     let start = ListStart {
         height: range.start as f32 * row,
         row,
         current,
-        fullscreen: screen.open(),
+        on_scroll,
     };
     Column::with_capacity(range.len() + 3).push(Element::new(start))
 }
@@ -69,7 +89,7 @@ struct ListStart {
     height: f32,
     row: f32,
     current: (usize, usize),
-    fullscreen: bool,
+    on_scroll: fn(usize, usize) -> Msg,
 }
 
 impl ListStart {
@@ -79,11 +99,7 @@ impl ListStart {
         if self.current == (first, visible) {
             return None;
         }
-        Some(if self.fullscreen {
-            Msg::Screen(Action::Scroll(first, visible))
-        } else {
-            Msg::Scroll(first, visible)
-        })
+        Some((self.on_scroll)(first, visible))
     }
 }
 

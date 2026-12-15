@@ -86,6 +86,7 @@ pub enum Player {
     Remove(usize),
     Switch(bool),
     Key(MediaKey),
+    Speed(u16),
     Repeat,
     Mute,
 }
@@ -109,6 +110,7 @@ pub enum Message {
     Close,
     Exit(Result<(), String>),
     Mini,
+    MiniAction(super::mini::Action),
     Fullscreen,
     Escape,
     Screen(super::fullscreen::Action),
@@ -135,6 +137,7 @@ pub enum Message {
     Updated(Result<String, String>),
     PlaylistAdded(i64, Result<String, String>),
     Imported(Result<String, String>),
+    MiniImported((Vec<Track>, Option<String>)),
     Attached(Result<Option<Box<Track>>, String>),
     Changed(Result<Box<Track>, String>),
     Removed(String, Result<(), String>),

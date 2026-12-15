@@ -38,7 +38,11 @@ impl Window {
     }
 
     pub(super) fn minimum(&self, mini: bool) -> Size {
-        self.fit(frame::outer(if mini { MINI_MIN_SIZE } else { MIN_SIZE }))
+        self.fit(frame::outer(if mini {
+            self.panels.minimum()
+        } else {
+            MIN_SIZE
+        }))
     }
 
     pub(super) fn outside(&self, size: Size) -> bool {

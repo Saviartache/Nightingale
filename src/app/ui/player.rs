@@ -23,11 +23,6 @@ pub(super) fn play_icon(model: &Model) -> char {
 }
 
 pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
-    let queue = &model.player.queue;
-    let repeat = match queue.repeat {
-        Repeat::One => icons::REPEAT_ONCE,
-        Repeat::All | Repeat::Off => icons::REPEAT,
-    };
     let action = |symbol, message: Option<Msg>, active: Option<bool>| -> View<'_> {
         if large {
             return fullscreen::control(symbol, message, active.unwrap_or_default());
@@ -39,6 +34,19 @@ pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
                 .on_press_maybe(message)
                 .into(),
         }
+    };
+    transport(model, action, if large { gap::MD } else { gap::XS })
+}
+
+pub(super) fn transport<'a>(
+    model: &Model,
+    action: impl Fn(char, Option<Msg>, Option<bool>) -> View<'a>,
+    spacing: f32,
+) -> View<'a> {
+    let queue = &model.player.queue;
+    let repeat = match queue.repeat {
+        Repeat::One => icons::REPEAT_ONCE,
+        Repeat::All | Repeat::Off => icons::REPEAT,
     };
     let previous = model.can_skip(false).then_some(key(MediaKey::Previous));
     let next = model.can_skip(true).then_some(key(MediaKey::Next));
@@ -58,7 +66,7 @@ pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
             Some(queue.repeat != Repeat::Off)
         ),
     ]
-    .spacing(if large { gap::MD } else { gap::XS })
+    .spacing(spacing)
     .align_y(Center)
     .into()
 }
@@ -179,20 +187,5 @@ pub(super) fn compact_controls(model: &Model) -> View<'_> {
         volume(model)
     ]
     .align_y(Center)
-    .into()
-}
-
-pub(super) fn mini(model: &Model) -> View<'_> {
-    let expand = tool(icons::ARROW_EXPAND, Msg::Mini);
-    container(
-        column![
-            row![now(model), expand].align_y(Center),
-            timeline(model),
-            compact_controls(model),
-        ]
-        .spacing(gap::SM),
-    )
-    .padding(gap::MD)
-    .center(Fill)
     .into()
 }

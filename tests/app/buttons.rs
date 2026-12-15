@@ -15,6 +15,8 @@ use std::sync::Arc;
 mod fullscreen_controls;
 #[path = "list_spacing.rs"]
 mod list_spacing;
+#[path = "mini_controls.rs"]
+mod mini_controls;
 
 pub(super) const AREA: Size = Size::new(1137.0, 762.0);
 

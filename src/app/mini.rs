@@ -1,0 +1,192 @@
+mod waveform;
+
+use super::{Dialog, Library, Message, Model, Page, Queue, Task, chrome, equalizer};
+use iced::widget::operation::{AbsoluteOffset, focus, scroll_to};
+use std::ops::Range;
+use std::sync::Arc;
+
+pub(super) const ROW: f32 = 36.0;
+pub(super) const LIST: &str = "mini-queue";
+pub(super) const SEARCH: &str = "mini-search";
+
+#[derive(Clone)]
+pub(crate) enum Action {
+    Queue,
+    Bands,
+    Search,
+    Query(String),
+    Scroll(usize, usize),
+    Current,
+    Library,
+    Details,
+    Peaks(u64, Arc<[f32]>),
+}
+
+#[derive(Default)]
+pub(super) struct State {
+    pub(super) imports: super::library::Imports,
+    pub(super) waveform: waveform::Waveform,
+    pub(super) search: Option<String>,
+    matches: Vec<usize>,
+    pub(super) first: usize,
+    pub(super) visible: usize,
+    cursor: (usize, usize, bool),
+    length: usize,
+}
+
+impl State {
+    pub(super) fn hide(&mut self) {
+        self.search = None;
+        self.matches.clear();
+        self.waveform.cancel();
+    }
+
+    fn filtering(&self) -> bool {
+        self.search.as_ref().is_some_and(|s| !s.trim().is_empty())
+    }
+
+    pub(super) fn len(&self, queue: &Queue) -> usize {
+        if self.filtering() {
+            self.matches.len()
+        } else {
+            queue.tracks.len()
+        }
+    }
+
+    pub(super) fn rank(&self, row: usize) -> usize {
+        self.matches.get(row).copied().unwrap_or(row)
+    }
+
+    pub(super) fn range(&self, len: usize) -> Range<usize> {
+        let visible = self.visible.max(16);
+        let start = self.first.min(len.saturating_sub(visible));
+        start.saturating_sub(3)..(start + visible + 3).min(len)
+    }
+
+    fn filter(&mut self, queue: &Queue) -> Task<Message> {
+        self.matches.clear();
+        if self.filtering() {
+            let query = self
+                .search
+                .as_deref()
+                .unwrap_or_default()
+                .trim()
+                .to_lowercase();
+            self.matches.extend((0..queue.tracks.len()).filter(|&rank| {
+                let Some(slot) = queue.slot(rank) else {
+                    return false;
+                };
+                let track = &queue.tracks[slot];
+                track.title.to_lowercase().contains(&query)
+                    || track.artist.to_lowercase().contains(&query)
+            }));
+        }
+        self.scroll(if self.filtering() { 0 } else { queue.rank() })
+    }
+
+    fn scroll(&mut self, row: usize) -> Task<Message> {
+        self.first = row.saturating_sub(2);
+        let offset = AbsoluteOffset {
+            x: 0.0,
+            y: self.first as f32 * ROW,
+        };
+        scroll_to(LIST, offset)
+    }
+}
+
+impl Model {
+    pub(super) fn sync_mini(&mut self, entering: bool) -> Task<Message> {
+        let queue = &self.player.queue;
+        let path = queue
+            .current()
+            .and_then(|track| track.local_path.as_deref());
+        let wave = self.mini.waveform.sync(&self.storage, path);
+        let cursor = (queue.rank(), queue.index, queue.shuffle);
+        let moved = self.mini.cursor != cursor;
+        let changed = self.mini.length != queue.tracks.len();
+        self.mini.cursor = cursor;
+        self.mini.length = queue.tracks.len();
+        if entering || moved || changed && self.mini.filtering() {
+            return Task::batch([wave, self.mini.filter(queue)]);
+        }
+        wave
+    }
+
+    pub(super) fn mini_update(
+        &mut self,
+        window: &mut chrome::Window,
+        msg: Message,
+    ) -> Task<Message> {
+        match msg {
+            Message::Library(Library::Pick) => self.mini_import(None),
+            Message::Library(Library::Import(paths)) => self.mini_import(Some(paths)),
+            _ if self.fullscreen.open() => self.update(msg),
+            Message::MiniAction(action) => self.mini_action(window, action),
+            Message::Fullscreen => {
+                self.equalizer_focus = None;
+                self.toggle_fullscreen()
+            }
+            Message::Escape if self.mini.search.is_some() => {
+                self.mini_action(window, Action::Search)
+            }
+            Message::Equalizer(action) => {
+                let toggle = matches!(action, equalizer::Action::Toggle);
+                if !toggle && self.equalizer_focus.is_none() {
+                    self.equalizer_focus = Some(0);
+                }
+                let task = self.equalizer(action);
+                if toggle && self.equalizer_focus.is_some() && !window.panels.bands {
+                    return Task::batch([task, window.toggle_panel(false)]);
+                }
+                task
+            }
+            _ => self.update(msg),
+        }
+    }
+
+    fn mini_action(&mut self, window: &mut chrome::Window, action: Action) -> Task<Message> {
+        let queue = &self.player.queue;
+        match action {
+            Action::Bands => {
+                self.equalizer_focus = None;
+                return window.toggle_panel(false);
+            }
+            Action::Queue => {
+                self.mini.search = None;
+                return Task::batch([window.toggle_panel(true), self.mini.filter(queue)]);
+            }
+            Action::Current => {
+                self.mini.search = None;
+                return self.mini.filter(queue);
+            }
+            Action::Search => {
+                if self.mini.search.take().is_some() {
+                    return self.mini.filter(queue);
+                }
+                self.mini.search = Some(String::new());
+                return focus(SEARCH);
+            }
+            Action::Query(value) if value.len() <= 512 => {
+                self.mini.search = Some(value);
+                return self.mini.filter(queue);
+            }
+            Action::Query(_) => return self.error("Слишком длинный запрос".into()),
+            Action::Scroll(first, visible) => {
+                self.mini.first = first;
+                self.mini.visible = visible.clamp(1, 128);
+            }
+            Action::Library | Action::Details if window.mini => {
+                self.equalizer_focus = None;
+                let task = if matches!(action, Action::Details) {
+                    self.show_dialog(queue.current().cloned().map(Box::new).map(Dialog::Details))
+                } else {
+                    self.select_page(Page::Library)
+                };
+                return Task::batch([window.toggle_mini(), task]);
+            }
+            Action::Library | Action::Details => {}
+            Action::Peaks(ticket, peaks) => self.mini.waveform.loaded(ticket, peaks),
+        }
+        Task::none()
+    }
+}

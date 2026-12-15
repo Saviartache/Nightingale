@@ -6,7 +6,7 @@ fn width_changes_and_partial_row_resizes_do_not_rebuild_the_list() {
         height: 6.0 * 60.0,
         row: 60.0,
         current: (10, 7),
-        fullscreen: false,
+        on_scroll: Msg::Scroll,
     };
     let mut area = Rectangle::new(iced::Point::new(0.0, 707.0), Size::new(720.0, 325.0));
     assert!(start.changed(100.0, &area).is_none());
@@ -27,7 +27,7 @@ fn downloads_and_fullscreen_measure_their_own_viewport() {
         height: 0.0,
         row: 116.0,
         current: (0, 10),
-        fullscreen: false,
+        on_scroll: Msg::Scroll,
     };
     let area = Rectangle::new(iced::Point::new(0.0, 290.0), Size::new(900.0, 464.0));
     assert!(matches!(
@@ -35,7 +35,7 @@ fn downloads_and_fullscreen_measure_their_own_viewport() {
         Some(Msg::Scroll(2, 5))
     ));
     start.row = crate::app::fullscreen::QUEUE_ROW;
-    start.fullscreen = true;
+    start.on_scroll = |first, visible| Msg::Screen(Action::Scroll(first, visible));
     assert!(matches!(
         start.changed(50.0, &area),
         Some(Msg::Screen(Action::Scroll(6, 13)))

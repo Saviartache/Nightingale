@@ -16,8 +16,13 @@ pub(super) fn select<'a, T: ToString + PartialEq + Clone + 'a>(
     height: f32,
     on_select: impl Fn(T) -> Msg + 'a,
 ) -> View<'a> {
-    let field = Select::new(options, selected, on_select).height(height);
-    Element::new(Field(field.view()))
+    bounded(Select::new(options, selected, on_select).height(height))
+}
+
+pub(super) fn bounded<'a, T: ToString + PartialEq + Clone + 'a>(
+    select: Select<'a, T, Msg>,
+) -> View<'a> {
+    Element::new(Field(select.view()))
 }
 
 struct Field<'a>(View<'a>);

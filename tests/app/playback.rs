@@ -183,6 +183,33 @@ async fn switching_the_source_of_a_playing_track_keeps_the_same_history_entry() 
 }
 
 #[tokio::test]
+async fn speed_keeps_media_time_and_recalculates_the_preload_window() {
+    let (_temp, mut model, _) = playing();
+    assert_eq!(model.player.speed, 100);
+    model.player.position = 45_000;
+    let revision = model.native.revision();
+    let _invalid = model.player_action(Player::Speed(49));
+    assert!(matches!(model.notice.take(), Some((true, _))));
+    assert_eq!(model.player.speed, 100);
+    let _fast = model.player_action(Player::Speed(200));
+    assert_eq!(model.player.position, 45_000);
+    assert_eq!(model.player.speed, 200);
+    assert_eq!(model.native.revision(), revision);
+    let ticket = model.player.ahead.ticket;
+    let source = model.player.ahead.lookup(&track(1)).unwrap().await;
+    assert_eq!(model.prepared(ticket, source).units(), 1);
+    let _seek = model.player_action(Player::Key(MediaKey::Seek(10_000)));
+    assert_eq!(model.player.position, 10_000);
+    let _pause = model.player_action(Player::Key(MediaKey::Pause));
+    let _next = model.player_action(Player::Key(MediaKey::Next));
+    assert_eq!(model.player.queue.index, 1);
+    assert_eq!(model.player.speed, 200);
+    let _invalid = model.player_action(Player::Speed(201));
+    assert_eq!(model.player.speed, 200);
+    assert!(matches!(model.notice.take(), Some((true, _))));
+}
+
+#[tokio::test]
 async fn mute_restores_the_last_audible_gain_even_after_a_slider_change() {
     let (_temp, mut model, _) = playing();
     let _ = model.player_action(Player::Key(MediaKey::Volume(0.37)));

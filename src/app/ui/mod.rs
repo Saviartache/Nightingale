@@ -6,6 +6,7 @@ mod equalizer;
 mod frame;
 mod fullscreen;
 mod icons;
+mod mini;
 mod player;
 mod select;
 mod settings;
@@ -59,16 +60,16 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
             .center(Fill)
             .into();
     }
-    if window.mini_layout
-        && let Some(focus) = model.equalizer_focus
-    {
-        return equalizer::mini(model, focus);
+    if window.mini_layout {
+        if !model.fullscreen.open() {
+            return mini::view(model, &window.panels);
+        }
+        if let Some(focus) = model.equalizer_focus {
+            return equalizer::mini(model, focus);
+        }
     }
     if model.fullscreen.open() {
         return fullscreen::view(model, frame::corner(window), window.in_mini_mode());
-    }
-    if window.mini_layout {
-        return player::mini(model);
     }
     if let Some(dialog) = &model.dialog {
         return dialog::show(model, dialog, frame::corner(window));

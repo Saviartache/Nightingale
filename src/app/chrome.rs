@@ -3,7 +3,9 @@ use crate::platform::desktop::{DEFAULT_SIZE, MIN_SIZE, MINI_MIN_SIZE, MINI_SIZE}
 use iced::{Event, Point, Rectangle, Size, Subscription, Task, event, mouse, window};
 use uikit::window::{WindowChrome, frame};
 
+mod panels;
 mod placement;
+pub(super) use panels::Panels;
 
 #[cfg(test)]
 #[path = "../../tests/app/chrome.rs"]
@@ -58,6 +60,7 @@ pub(super) struct Window {
     switching: bool,
     grip_limit: Option<Size>,
     pub(super) mini_layout: bool,
+    pub(super) panels: Panels,
     restore_maximized: bool,
     pub(super) mini: bool,
 }
@@ -76,6 +79,7 @@ impl Default for Window {
             switching: false,
             grip_limit: None,
             mini_layout: false,
+            panels: Panels::default(),
             restore_maximized: false,
             mini: false,
         }
@@ -221,6 +225,9 @@ impl Window {
             return Task::none();
         };
         self.mini = !self.mini;
+        if self.mini {
+            self.panels = Panels::default();
+        }
         self.chrome.stop_resize();
         self.chrome.disarm_drag();
         if self.mini {

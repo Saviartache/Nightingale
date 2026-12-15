@@ -35,6 +35,30 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
 
 impl App {
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
+        let was_visible = self.mini_visible();
+        let task = self.dispatch(message);
+        let visible = self.mini_visible();
+        let Some(model) = &mut self.model else {
+            return task;
+        };
+        if visible {
+            return Task::batch([task, model.sync_mini(!was_visible)]);
+        }
+        if was_visible {
+            model.mini.hide();
+        }
+        task
+    }
+
+    fn mini_visible(&self) -> bool {
+        self.window.mini_layout
+            && self
+                .model
+                .as_ref()
+                .is_some_and(|model| !model.fullscreen.open() && !model.saving.closing)
+    }
+
+    fn dispatch(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Boot(result) => match result.and_then(Bootstrap::start) {
                 Ok((model, tasks)) => {
@@ -93,6 +117,11 @@ impl App {
                     .as_ref()
                     .is_some_and(|m| !m.saving.closing && !m.fullscreen.open()) =>
             {
+                if self.window.mini
+                    && let Some(model) = &mut self.model
+                {
+                    model.equalizer_focus = None;
+                }
                 self.window.toggle_mini()
             }
             Message::Screen(_) | Message::Navigate(Page::Queue) if self.window.in_mini_mode() => {
@@ -104,7 +133,11 @@ impl App {
             Message::Exit(Ok(())) => self.appearance.exit(),
             _ => match &mut self.model {
                 Some(model) => {
-                    let task = model.update(message);
+                    let task = if self.window.mini_layout && !model.saving.closing {
+                        model.mini_update(&mut self.window, message)
+                    } else {
+                        model.update(message)
+                    };
                     if model.fullscreen.open() {
                         Task::batch([task, model.sync_screen()])
                     } else {
@@ -143,6 +176,7 @@ impl Model {
                     | M::Saved(_)
                     | M::Download(_)
                     | M::Imported(_)
+                    | M::MiniImported(_)
                     | M::Attached(_)
                     | M::Removed(..)
             )
@@ -210,6 +244,7 @@ impl Model {
                 }
                 return self.navigate(Page::Home);
             }
+            M::MiniImported(result) => return self.mini_imported(result),
             M::Updated(result) => {
                 self.notify(result);
                 return self.load(false);

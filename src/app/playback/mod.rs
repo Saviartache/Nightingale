@@ -9,16 +9,16 @@ mod tests;
 
 use super::*;
 use crate::core::PlaybackSource;
-use crate::core::engine::{Control, PlaybackEngine, PlaybackEvent};
+use crate::core::engine::{Control, NORMAL_SPEED, PlaybackEngine, PlaybackEvent};
 use crate::platform::MediaKey;
 use prefetch::Ahead;
 use sources::Sources;
 
-#[derive(Default)]
 pub(super) struct Playback {
     pub(super) queue: Queue,
     pub(super) position: u64,
     pub(super) duration: u64,
+    pub(super) speed: u16,
     pub(super) active: bool,
     pub(super) playing: bool,
     pub(super) streaming: bool,
@@ -30,6 +30,12 @@ pub(super) struct Playback {
     retry_cached: bool,
     sources: Sources,
     ahead: Ahead,
+}
+
+impl Default for Playback {
+    fn default() -> Self {
+        Self::restore(Queue::default(), 0)
+    }
 }
 
 impl Playback {
@@ -47,7 +53,18 @@ impl Playback {
             duration: queue.current().map_or(0, |t| t.duration_ms),
             position,
             queue,
-            ..Self::default()
+            speed: NORMAL_SPEED,
+            active: false,
+            playing: false,
+            streaming: false,
+            media: None,
+            request: None,
+            revision: 0,
+            recorded: false,
+            checkpoint: 0,
+            retry_cached: false,
+            sources: Sources::default(),
+            ahead: Ahead::default(),
         }
     }
 }
@@ -72,6 +89,13 @@ impl Model {
                 self.prefetch()
             }
             Player::Key(key) => self.handle_key(key),
+            Player::Speed(speed) => {
+                if let Err(error) = self.native.control(Control::Speed(speed)) {
+                    return self.error(error);
+                }
+                self.player.speed = speed;
+                self.prefetch()
+            }
             Player::Mute => {
                 let gain = if self.config.volume > 0.0 {
                     0.0

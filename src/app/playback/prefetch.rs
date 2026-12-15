@@ -73,6 +73,15 @@ impl Ahead {
     }
 }
 
+impl Playback {
+    fn time_left(&self, position: u64) -> u64 {
+        self.duration
+            .saturating_sub(position)
+            .saturating_mul(u64::from(NORMAL_SPEED))
+            / u64::from(self.speed)
+    }
+}
+
 impl Model {
     pub(super) fn cancel_prefetch(&mut self) {
         self.player.ahead.cancel();
@@ -86,8 +95,8 @@ impl Model {
     }
 
     pub(super) fn approaching_end(&mut self, previous: u64) -> Task<Message> {
-        let before = self.player.duration.saturating_sub(previous);
-        let left = self.player.duration.saturating_sub(self.player.position);
+        let before = self.player.time_left(previous);
+        let left = self.player.time_left(self.player.position);
         if [RESOLVE_MS, BUFFER_MS]
             .iter()
             .any(|&ms| before > ms && left <= ms)
@@ -99,7 +108,7 @@ impl Model {
 
     pub(in crate::app) fn prefetch(&mut self) -> Task<Message> {
         let player = &mut self.player;
-        let left = player.duration.saturating_sub(player.position);
+        let left = player.time_left(player.position);
         let next = queue::upcoming(&player.queue, &self.providers).filter(|track| {
             self.config.auto_advance
                 && self.config.preload_next
@@ -147,13 +156,14 @@ impl Model {
         result: Result<PlaybackSource, String>,
     ) -> Task<Message> {
         let player = &mut self.player;
+        let left = player.time_left(player.position);
         let ahead = &mut player.ahead;
         if ticket != ahead.ticket || !matches!(ahead.phase, Phase::Resolving(_)) {
             return Task::none();
         }
         ahead.task = None;
         ahead.phase = Phase::Done;
-        if result.is_err() && player.duration.saturating_sub(player.position) > BUFFER_MS {
+        if result.is_err() && left > BUFFER_MS {
             ahead.phase = Phase::RetryAtEnd;
             return Task::none();
         }

@@ -3,6 +3,7 @@ mod import;
 
 use super::*;
 use crate::plugins::providers::LOCAL_LIBRARY;
+pub(super) use import::Imports;
 
 impl Model {
     pub(super) fn show_dialog(&mut self, dialog: Option<Dialog>) -> Task<Message> {
