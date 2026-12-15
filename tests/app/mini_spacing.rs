@@ -117,7 +117,7 @@ async fn errors_stay_in_one_queue_row_above_the_footer_without_hiding_track_deta
         let (close, boxes) = measure(&renderer, view(&model, &window), area, &symbol);
         let row = boxes
             .iter()
-            .find(|r| r.width == area.width && r.height == ROW && r.contains(close.center()))
+            .find(|r| r.width == area.width && r.height == ROW && r.center_y() == close.center_y())
             .expect("error row");
         assert!(error.is_within(row) && row.y + row.height <= footer.y);
         assert_eq!(bounds(&model, &trash), footer);
@@ -150,39 +150,61 @@ async fn empty_queue_keeps_the_file_picker_visible_above_an_error() {
 }
 
 #[tokio::test]
-async fn queue_time_has_padding_and_the_gap_before_remove_is_inert() {
-    let renderer = renderer().await;
+async fn queue_highlight_and_clicks_reach_all_four_corners() {
+    let mut renderer = renderer().await;
     let (_temp, mut model) = model();
     model.player.queue.tracks = vec![remote_track(); 2];
-    model.player.queue.tracks[1].duration_ms = 123_000;
+    model.player.queue.tracks[0].duration_ms = 123_000;
     for size in [MINI_SIZE, MINI_MIN_SIZE] {
         let (window, area) = opened(size);
-        let (time, boxes) = measure(&renderer, view(&model, &window), area, "2:03");
-        let y = time.center_y();
-        let mut row = boxes
-            .iter()
-            .filter(|r| r.height < ROW && r.contains(Point::new(r.center_x(), y)));
-        let play = row.find(|r| r.contains(time.center())).unwrap();
-        let edge = play.x + play.width;
-        let remove = row.find(|r| r.x >= edge && r.width == r.height).unwrap();
-        assert!(edge - (time.x + time.width) >= gap::SM - 0.01);
-        assert_eq!(remove.x - edge, gap::XS);
-        assert_eq!(area.width - (remove.x + remove.width), gap::SM);
-        let click = |x| {
-            let target = Target("queue row", Some(Point::new(x, y)));
-            interact(&renderer, view(&model, &window), target, Button::Left, area)
+        let panel = || view(&model, &window);
+        let (time, _) = measure(&renderer, panel(), area, "2:03");
+        assert!((area.width - time.x - time.width - gap::SM).abs() < 0.01);
+        let frame = render::snapshot(&mut renderer, panel(), area, &iced::Theme::Dark, 1);
+        let top = (time.center_y() - ROW / 2.0) as u32;
+        let next = top + ROW as u32;
+        let fill = frame[(frame.width() / 2, time.center_y() as u32)];
+        assert_ne!(fill, frame[(frame.width() / 2, next)]);
+        let click = |x, y, button| {
+            let point = Point::new(x as f32 + 0.5, y as f32 + 0.5);
+            let target = Target("queue row", Some(point));
+            interact(&renderer, panel(), target, button, area).2
         };
-        assert!(matches!(
-            click(edge - 1.0).2.as_slice(),
-            [Msg::Player(Player::SelectQueued(1))]
-        ));
-        for x in [edge + gap::XS / 2.0, area.width - gap::SM / 2.0] {
-            let (_, captured, messages) = click(x);
-            assert!(!captured && messages.is_empty());
+        for x in [0, frame.width() - 1] {
+            for y in [top, next - 1] {
+                assert_eq!(frame[(x, y)], fill);
+                assert!(matches!(
+                    click(x, y, Button::Left).as_slice(),
+                    [Msg::Player(Player::Key(MediaKey::Toggle))]
+                ));
+                assert!(matches!(
+                    click(x, y, Button::Right).as_slice(),
+                    [Msg::Player(Player::Remove(0))]
+                ));
+            }
         }
         assert!(matches!(
-            click(remove.center_x()).2.as_slice(),
-            [Msg::Player(Player::Remove(1))]
+            click(frame.width() - 1, next, Button::Left).as_slice(),
+            [Msg::Player(Player::SelectQueued(1))]
         ));
+    }
+}
+
+#[tokio::test]
+async fn queue_scrollbar_stays_inside_the_window_and_never_acts_on_a_track() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.player.queue.tracks = vec![remote_track(); 100];
+    let (window, area) = opened(MINI_MIN_SIZE);
+    let (rank, _) = measure(&renderer, view(&model, &window), area, "2");
+    let rail = Point::new(area.width - gap::XS, rank.center_y());
+    for button in [Button::Left, Button::Right] {
+        let target = Target("scrollbar", Some(rail));
+        let (_, captured, messages) =
+            interact(&renderer, view(&model, &window), target, button, area);
+        assert!(messages.is_empty());
+        if button == Button::Left {
+            assert!(captured);
+        }
     }
 }

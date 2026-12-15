@@ -20,14 +20,19 @@ pub(super) enum List {
 
 impl List {
     pub(super) fn view(self, rows: Column<'_, Msg>) -> View<'_> {
-        let (gutter, direction) = match self {
+        let gutter = match self {
+            Self::MiniQueue => 0.0,
+            Self::FullscreenQueue => gap::SM,
+            _ => scrollbar::SAFE_PADDING,
+        };
+        let direction = match self {
             Self::FullscreenQueue | Self::MiniQueue => {
                 let rail = scrollbar::properties()
                     .width(gap::XS)
                     .scroller_width(gap::XS);
-                (gap::SM, scrollable::Direction::Vertical(rail))
+                scrollable::Direction::Vertical(rail)
             }
-            _ => (scrollbar::SAFE_PADDING, scrollbar::vertical()),
+            _ => scrollbar::vertical(),
         };
         let scroll = scrollable(rows.padding(padding::right(gutter)))
             .width(Fill)

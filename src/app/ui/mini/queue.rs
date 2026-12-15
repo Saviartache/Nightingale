@@ -150,10 +150,7 @@ fn tracks(model: &Model, len: usize) -> View<'_> {
         }
     }
     list = list.push(Space::new().height((len - range.end) as f32 * ROW));
-    container(List::MiniQueue.view(list))
-        .padding([0.0, gap::SM])
-        .height(Fill)
-        .into()
+    List::MiniQueue.view(list)
 }
 
 fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
@@ -187,19 +184,18 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
         .align_y(Center);
     let play = Button::new(content)
         .width(Fill)
-        .height(ROW - gap::XS)
+        .height(ROW)
         .padding(iced::padding::right(gap::SM))
         .on_press(Msg::Player(play))
         .build()
-        .style(uikit::button::tab(current));
-    row![
-        play,
-        button(glyph::CLOSE, Msg::Player(Player::Remove(slot)), false)
-    ]
-    .spacing(gap::XS)
-    .align_y(Center)
-    .height(ROW)
-    .into()
+        .style(move |theme, status| {
+            let mut style = uikit::button::tab(current)(theme, status);
+            style.border.radius = Default::default();
+            style
+        });
+    mouse_area(play)
+        .on_right_press(Msg::Player(Player::Remove(slot)))
+        .into()
 }
 
 fn footer(model: &Model) -> View<'_> {

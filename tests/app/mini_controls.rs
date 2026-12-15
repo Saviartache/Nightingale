@@ -156,7 +156,7 @@ async fn gain_edits_and_panel_toggles_keep_the_other_panel_independent() {
 }
 
 #[tokio::test]
-async fn search_results_select_playback_slots_in_shuffled_order() {
+async fn search_results_select_and_remove_tracks_in_shuffled_order() {
     let renderer = renderer().await;
     for size in [MINI_SIZE, MINI_MIN_SIZE] {
         let (_temp, mut model) = model();
@@ -166,6 +166,7 @@ async fn search_results_select_playback_slots_in_shuffled_order() {
             track.title = title.into();
             model.player.queue.push(track);
         }
+        model.player.queue.tracks[3].artist = "Artist A".into();
         assert!(model.player.queue.restore_order(vec![0, 3, 1, 2]));
         let symbol = glyph::SEARCH.to_string();
         let (_, search) = press(&renderer, &model, &window, area, Target(&symbol, None));
@@ -180,5 +181,20 @@ async fn search_results_select_playback_slots_in_shuffled_order() {
         assert!(first.y < second.y);
         assert!(matches!(a, Msg::Player(Player::SelectQueued(3))));
         assert!(matches!(b, Msg::Player(Player::SelectQueued(2))));
+        for label in ["Match A", "Artist A"] {
+            let target = Target(label, None);
+            let (_, captured, messages) = interact(
+                &renderer,
+                view(&model, &window),
+                target,
+                Button::Right,
+                area,
+            );
+            assert!(captured);
+            assert!(matches!(
+                messages.as_slice(),
+                [Msg::Player(Player::Remove(3))]
+            ));
+        }
     }
 }
