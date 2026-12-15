@@ -119,31 +119,20 @@ fn queue_tools(queue: bool, index: usize) -> View<'static> {
     .into()
 }
 
-fn title<'a>(model: &Model, track: &'a Track, index: usize, current: bool) -> View<'a> {
+fn title<'a>(model: &'a Model, track: &'a Track, index: usize, current: bool) -> View<'a> {
     let tone = if current {
         LabelTone::Accent
     } else {
         LabelTone::Normal
     };
-    let source = model
-        .providers
-        .find(&track.provider)
-        .and_then(|provider| provider.badge())
-        .unwrap_or_else(|| {
-            if track.provider == "direct" {
-                "HTTPS"
-            } else {
-                &track.format
-            }
-        });
+    let badge = model.providers.badge(track);
+    let artist = track.artist.trim();
+    let artist = (!artist.is_empty()).then(|| label(artist, size::LEAD, LabelTone::Muted));
     let title = column![
         label(&track.title, size::TITLE, tone),
-        row![
-            Badge::new(source),
-            label(artist(model, track), size::LEAD, LabelTone::Muted),
-        ]
-        .align_y(Center)
-        .spacing(gap::SM),
+        row![provider_badge::compact(badge), artist]
+            .align_y(Center)
+            .spacing(gap::SM),
     ]
     .spacing(gap::XS);
     Button::new(container(title).clip(true).width(Fill))

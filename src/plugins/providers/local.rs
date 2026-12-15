@@ -1,4 +1,4 @@
-use super::{AudioSource, Call, MusicProvider, ProviderCapabilities, ProviderEvent};
+use super::{AudioSource, Call, MusicProvider, ProviderBadge, ProviderCapabilities, ProviderEvent};
 use crate::core::{PlaybackSource, Track};
 use crate::database::Database;
 use tokio::sync::broadcast;
@@ -24,6 +24,15 @@ impl MusicProvider for LocalLibraryProvider {
 
     fn name(&self) -> &'static str {
         "На устройстве"
+    }
+
+    fn badge<'a>(&'a self, track: &'a Track) -> ProviderBadge<'a> {
+        ProviderBadge {
+            name: self.name(),
+            label: format_label(&track.format).unwrap_or("Файл"),
+            icon: Some('\u{f0223}'),
+            accent: Some([0, 144, 112]),
+        }
     }
 
     fn capabilities(&self) -> ProviderCapabilities {
@@ -107,4 +116,11 @@ impl MusicProvider for LocalLibraryProvider {
     fn subscribe(&self) -> Result<broadcast::Receiver<ProviderEvent>, String> {
         Ok(self.events.subscribe())
     }
+}
+
+pub(super) fn format_label(format: &str) -> Option<&'static str> {
+    let format = format.trim();
+    ["FLAC", "MP3", "M4A", "WAV", "OGG", "AIFF"]
+        .into_iter()
+        .find(|label| label.eq_ignore_ascii_case(format))
 }

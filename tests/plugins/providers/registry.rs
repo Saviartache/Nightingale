@@ -63,6 +63,75 @@ impl MusicProvider for TestService {
 }
 
 #[test]
+fn new_services_get_a_badge_without_catalog_changes() {
+    let mut registry = ProviderRegistry::default();
+    registry.register(TestService).unwrap();
+    let track = registry
+        .track_link("https://catalog.example/song.mp3")
+        .unwrap();
+    let badge = registry.badge(&track);
+    assert_eq!(badge.label, TestService.name());
+    assert_eq!(badge.name, TestService.name());
+    assert_eq!(badge.icon, TestService.icon());
+    assert!(badge.accent.is_none());
+}
+
+#[test]
+fn saved_tracks_keep_their_source_when_services_are_disabled() {
+    let mut registry = ProviderRegistry::default();
+    registry.register(DirectProvider).unwrap();
+    let track = DirectProvider::track("https://example.org/song.flac").unwrap();
+    let badge = registry.badge(&track);
+    assert_eq!(badge.label, "HTTPS");
+    assert_eq!(badge.name, DirectProvider.name());
+    assert!(badge.icon.is_some() && badge.accent.is_some());
+    registry.apply_disabled(&["direct".into()].into());
+    assert!(registry.find("direct").is_none());
+    assert_eq!(registry.badge(&track), badge);
+}
+
+#[test]
+fn local_badges_follow_the_track_format_and_handle_missing_metadata() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let db = Database::open(&storage).unwrap();
+    let registry = builtins(db, reqwest::Client::new()).unwrap();
+    let mut track = Track {
+        provider: registry.local().unwrap().id().into(),
+        ..Track::default()
+    };
+    for (format, label) in [
+        ("flac", "FLAC"),
+        ("mp3", "MP3"),
+        ("", "Файл"),
+        ("a\nb", "Файл"),
+    ] {
+        track.format = format.into();
+        let badge = registry.badge(&track);
+        assert_eq!(badge.label, label);
+        assert_eq!(badge.name, registry.local().unwrap().name());
+    }
+    track.provider = "missing".into();
+    assert!(!registry.badge(&track).label.trim().is_empty());
+}
+
+#[cfg(feature = "youtube")]
+#[test]
+fn youtube_badge_keeps_brand_case_and_does_not_depend_on_the_codec() {
+    let registry = super::youtube_registry();
+    let track = registry.track_link(super::WEB).unwrap();
+    let badge = registry.badge(&track);
+    assert_eq!(badge.label, "YouTube");
+    assert_eq!(badge.name, "YouTube Music");
+    assert_eq!(badge.icon, registry.get("youtube").unwrap().icon());
+    assert!(badge.accent.is_some());
+    let mut copy = track.clone();
+    copy.format = "m4a".into();
+    copy.local_path = Some("music/song.m4a".into());
+    assert_eq!(registry.badge(&copy), badge);
+}
+
+#[test]
 fn service_navigation_and_link_handling_follow_the_build_features() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();

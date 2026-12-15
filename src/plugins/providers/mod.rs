@@ -11,7 +11,9 @@ mod tests;
 
 pub use crate::config::LOCAL_LIBRARY;
 use crate::database::Database;
-pub use contract::{AudioSource, Call, MusicProvider, ProviderCapabilities, ProviderEvent};
+pub use contract::{
+    AudioSource, Call, MusicProvider, ProviderBadge, ProviderCapabilities, ProviderEvent,
+};
 pub use direct::DirectProvider;
 pub use local::LocalLibraryProvider;
 pub use registry::ProviderRegistry;

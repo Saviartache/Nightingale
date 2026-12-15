@@ -5,6 +5,15 @@ use tokio::sync::broadcast;
 
 pub type Call<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ProviderBadge<'a> {
+    pub name: &'a str,
+    pub label: &'a str,
+    pub icon: Option<char>,
+    /// sRGB accent. The view adapts it to the active theme.
+    pub accent: Option<[u8; 3]>,
+}
+
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ProviderCapabilities {
     pub external_link: bool,
@@ -58,8 +67,14 @@ pub trait MusicProvider: Send + Sync {
     fn icon(&self) -> Option<char> {
         None
     }
-    fn badge(&self) -> Option<&'static str> {
-        None
+    /// Local display metadata, also available for saved tracks of disabled services.
+    fn badge<'a>(&'a self, _track: &'a Track) -> ProviderBadge<'a> {
+        ProviderBadge {
+            name: self.name(),
+            label: self.name(),
+            icon: self.icon(),
+            accent: None,
+        }
     }
     fn track_link(&self, _url: &Url) -> Result<Option<Track>, String> {
         Ok(None)

@@ -9,7 +9,9 @@ mod sabr;
 mod stream;
 mod ump;
 
-use super::{AudioSource, Call, MusicProvider, ProviderCapabilities, registry::parse_url};
+use super::{
+    AudioSource, Call, MusicProvider, ProviderBadge, ProviderCapabilities, registry::parse_url,
+};
 use crate::core::Track;
 use reqwest::{Client, Url};
 use std::time::Duration;
@@ -116,8 +118,13 @@ impl MusicProvider for YouTubeMusicProvider {
         Some('\u{f05c3}')
     }
 
-    fn badge(&self) -> Option<&'static str> {
-        Some("YouTube")
+    fn badge<'a>(&'a self, _: &'a Track) -> ProviderBadge<'a> {
+        ProviderBadge {
+            name: self.name(),
+            label: "YouTube",
+            icon: self.icon(),
+            accent: Some([235, 27, 55]),
+        }
     }
 
     fn track_link(&self, url: &Url) -> Result<Option<Track>, String> {

@@ -1,4 +1,4 @@
-use super::{AudioSource, Call, MusicProvider, ProviderCapabilities};
+use super::{AudioSource, Call, MusicProvider, ProviderBadge, ProviderCapabilities};
 use crate::core::{PlaybackSource, Track, supports_format};
 use crate::network::public_url;
 use crate::storage::hex;
@@ -34,6 +34,15 @@ impl MusicProvider for DirectProvider {
 
     fn name(&self) -> &'static str {
         "Прямые ссылки"
+    }
+
+    fn badge<'a>(&'a self, _: &'a Track) -> ProviderBadge<'a> {
+        ProviderBadge {
+            name: self.name(),
+            label: "HTTPS",
+            icon: Some('\u{f0c1}'),
+            accent: Some([42, 110, 224]),
+        }
     }
 
     fn capabilities(&self) -> ProviderCapabilities {

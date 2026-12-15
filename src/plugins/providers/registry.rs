@@ -1,4 +1,4 @@
-use super::{LOCAL_LIBRARY, MusicProvider};
+use super::{LOCAL_LIBRARY, MusicProvider, ProviderBadge, local};
 use crate::core::{PlaybackSource, Track};
 use reqwest::Url;
 use std::collections::{BTreeMap, BTreeSet};
@@ -63,6 +63,18 @@ impl ProviderRegistry {
 
     pub fn find(&self, id: &str) -> Option<&dyn MusicProvider> {
         self.0.get(id)?.enabled()
+    }
+
+    pub fn badge<'a>(&'a self, track: &'a Track) -> ProviderBadge<'a> {
+        if let Some(entry) = self.0.get(track.provider.as_str()) {
+            return entry.provider.badge(track);
+        }
+        ProviderBadge {
+            name: "Сервис недоступен",
+            label: local::format_label(&track.format).unwrap_or("Аудио"),
+            icon: None,
+            accent: None,
+        }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &dyn MusicProvider> {

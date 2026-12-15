@@ -8,6 +8,7 @@ mod fullscreen;
 mod icons;
 mod mini;
 mod player;
+mod provider_badge;
 mod select;
 mod settings;
 mod sidebar;

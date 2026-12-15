@@ -134,10 +134,7 @@ fn quality<'a>(
 }
 
 fn details<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
-    let provider = model
-        .providers
-        .find(&track.provider)
-        .map_or("—", |p| p.name());
+    let badge = model.providers.badge(track);
     let info = format!(
         "{}   {}   {}",
         track.format,
@@ -147,7 +144,7 @@ fn details<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
     let header = row![
         cover(model, Some(track), 64.0),
         column![
-            Badge::accent(provider),
+            provider_badge::full(badge),
             label(&track.title, size::TITLE, LabelTone::Normal),
             text(info).size(size::LEAD).wrapping(text::Wrapping::None),
         ]
