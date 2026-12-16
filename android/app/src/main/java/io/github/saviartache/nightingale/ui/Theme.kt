@@ -1,10 +1,11 @@
 package io.github.saviartache.nightingale.ui
 
-import android.app.Activity
 import android.content.Context
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -30,8 +31,10 @@ import androidx.core.view.WindowCompat
 internal val Control = RoundedCornerShape(4.dp)
 internal val Surface = RoundedCornerShape(8.dp)
 internal val Night = Color(0xFF0B0D19)
-internal val colors @Composable get() = MaterialTheme.colorScheme
-internal val muted @Composable get() = colors.onSurfaceVariant
+internal val colors: ColorScheme
+    @Composable get() = MaterialTheme.colorScheme
+internal val muted: Color
+    @Composable get() = colors.onSurfaceVariant
 
 // Keep in sync with the UI kit's ThemeType order and card_tones.
 private enum class Palette(val accent: Color) {
@@ -76,8 +79,9 @@ internal fun AppTheme(expanded: Boolean, content: @Composable (() -> Unit) -> Un
         Typography(bodyLarge = body, bodyMedium = body, labelLarge = body, titleMedium = body)
     }
     val view = LocalView.current
+    val window = LocalActivity.current?.window
     SideEffect {
-        val window = (context as? Activity)?.window ?: return@SideEffect
+        if (window == null) return@SideEffect
         val controller = WindowCompat.getInsetsController(window, view)
         controller.isAppearanceLightStatusBars = palette != Palette.Dark
         controller.isAppearanceLightNavigationBars = palette != Palette.Dark

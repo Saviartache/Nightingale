@@ -93,7 +93,7 @@ impl Browser {
             "type": "catalog", "page": page, "playlist": playlist,
             "more": self.pending.is_empty() && !self.next.is_empty(),
         });
-        event["tracks"] = self.tracks.iter().map(|t| track(&s.storage, t)).collect();
+        event["tracks"] = self.tracks.iter().map(|t| track(s, t)).collect();
         s.emit(event).await;
     }
 

@@ -27,6 +27,7 @@ private object Native {
     external fun start(context: Context, root: String): Boolean
     external fun send(action: String, value: String, number: Long): Boolean
     external fun receive(): String?
+    external fun cover(key: String): ByteArray?
 }
 
 internal object Bridge {
@@ -89,6 +90,8 @@ internal object Bridge {
             notices.trySend("Не удалось выполнить команду, повторите действие")
         }
     }
+
+    fun cover(key: String): ByteArray? = if (ready) Native.cover(key) else null
 
     fun import(app: Context, uris: List<Uri>) {
         scope.launch {

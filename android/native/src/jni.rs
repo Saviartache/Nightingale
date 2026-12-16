@@ -26,7 +26,7 @@ pub fn start<'local>(
             unsafe {
                 ndk_context::initialize_android_context(
                     vm.get_raw().cast(),
-                    global.as_raw().cast(),
+                    global.as_obj().as_raw().cast(),
                 );
             }
             global
@@ -60,6 +60,22 @@ pub fn receive<'local>(mut env: EnvUnowned<'local>, _: JObject<'local>) -> jni::
             return Ok(std::ptr::null_mut());
         };
         Ok(env.new_string(event)?.into_raw())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[jni_mangle("io.github.saviartache.nightingale.Native")]
+pub fn cover<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JObject<'local>,
+    key: JString<'local>,
+) -> jni::sys::jbyteArray {
+    env.with_env(|env| -> Result<_> {
+        let key = key.try_to_string(env)?;
+        let Some(bytes) = CLIENT.get().and_then(|client| client.cover(&key)) else {
+            return Ok(std::ptr::null_mut());
+        };
+        Ok(env.byte_array_from_slice(&bytes)?.into_raw())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

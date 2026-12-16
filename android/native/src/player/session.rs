@@ -57,7 +57,7 @@ impl Player {
     pub(super) async fn publish_queue(&mut self) {
         let items: Value = (0..self.queue.tracks.len())
             .filter_map(|rank| self.queue.slot(rank))
-            .map(|slot| track(&self.services.storage, &self.queue.tracks[slot]))
+            .map(|slot| track(&self.services, &self.queue.tracks[slot]))
             .collect();
         self.services
             .emit(json!({"type":"queue","tracks":items}))
@@ -73,7 +73,7 @@ impl Player {
         let next = upcoming.is_some_and(|t| current.is_none_or(|c| c.id != t.id));
         self.services.emit(json!({
             "type":"playback",
-            "track": current.map(|t| track(&self.services.storage, t)),
+            "track": current.map(|t| track(&self.services, t)),
             "playing": self.phase == Phase::Playing,
             "loading": matches!(self.phase, Phase::WaitingForFocus | Phase::Loading),
             "position": self.position, "duration": self.length(), "speed": f32::from(self.speed) / 100.0,

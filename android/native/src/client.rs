@@ -1,4 +1,4 @@
-use crate::{Command, Services, catalog, player};
+use crate::{Command, Services, artwork, catalog, player};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tokio::runtime::{Builder, Runtime};
@@ -9,7 +9,8 @@ pub struct Client {
     player: mpsc::Sender<Command>,
     focus: watch::Sender<u8>,
     events: Mutex<mpsc::Receiver<String>>,
-    _runtime: Runtime,
+    services: Services,
+    runtime: Runtime,
 }
 
 impl Client {
@@ -31,13 +32,14 @@ impl Client {
         };
         let audio = runtime.block_on(player::Player::open(services.clone()))?;
         runtime.spawn(audio.run(controls, changes, levels));
-        runtime.spawn(catalog::run(services, browse, selections));
+        runtime.spawn(catalog::run(services.clone(), browse, selections));
         Ok(Self {
             catalog,
             player,
             focus,
             events: Mutex::new(events),
-            _runtime: runtime,
+            services,
+            runtime,
         })
     }
 
@@ -63,5 +65,11 @@ impl Client {
     // Called by the single Android IO consumer. An idle player never polls the JVM.
     pub fn receive(&self) -> Option<String> {
         self.events.lock().ok()?.blocking_recv()
+    }
+
+    pub fn cover(&self, key: &str) -> Option<Vec<u8>> {
+        let (provider, url) = key.split_once('\n')?;
+        self.runtime
+            .block_on(artwork::fetch(&self.services, provider, url))
     }
 }

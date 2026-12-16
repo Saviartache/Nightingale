@@ -5,9 +5,16 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
@@ -20,24 +27,21 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.saviartache.nightingale.Bridge
 
 @Stable
 internal class Search {
-    var query by mutableStateOf("")
+    val query = TextFieldState()
     var service by mutableStateOf("")
 
     fun reset() {
-        query = ""
+        query.clearText()
         service = ""
     }
 
     fun submit(context: Context, providers: List<String>) {
-        val target = searchTarget(query, service, providers)
+        val target = searchTarget(query.text.toString(), service, providers)
         if (target == null) {
             Toast.makeText(context, "Сервис недоступен. Выберите другой.", Toast.LENGTH_SHORT).show()
         } else {
@@ -78,7 +82,7 @@ internal fun SearchBar(
         if (open != null) Tool(Glyph.MENU, "Меню", onClick = open)
         Box(Modifier.weight(1f)) {
             EntryField(
-                search.query, { search.query = it.take(2048) },
+                search.query,
                 search.service.ifEmpty { "Поиск или ссылка" },
                 search = true, submit = submit,
             )
@@ -123,8 +127,7 @@ internal fun PickerMenu(expanded: Boolean, dismiss: () -> Unit, content: @Compos
 
 @Composable
 internal fun EntryField(
-    value: String,
-    onChange: (String) -> Unit,
+    state: TextFieldState,
     hint: String,
     search: Boolean = false,
     secret: Boolean = false,
@@ -132,32 +135,37 @@ internal fun EntryField(
 ) {
     var focused by remember { mutableStateOf(false) }
     val action = if (search) ImeAction.Search else ImeAction.Done
-    BasicTextField(
-        value = value, onValueChange = onChange, singleLine = true,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .semantics { contentDescription = hint },
-        textStyle = LocalTextStyle.current.copy(color = colors.onSurface),
-        cursorBrush = SolidColor(colors.primary),
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
-            imeAction = action,
-        ),
-        keyboardActions = KeyboardActions(onSearch = { submit() }, onDone = { submit() }),
-        decorationBox = { input ->
-            Box(
-                Modifier.padding(vertical = 4.dp)
-                    .background(colors.surface, Control)
-                    .border(
-                        if (focused) 2.dp else 1.dp,
-                        if (focused) colors.primary else colors.outline, Control,
-                    ).padding(horizontal = 10.dp, vertical = 6.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (value.isEmpty()) Label(hint, tint = muted)
-                input()
-            }
-        },
-    )
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .onFocusChanged { focused = it.isFocused }
+        .semantics { contentDescription = hint }
+    val style = LocalTextStyle.current.copy(color = colors.onSurface)
+    val cursor = SolidColor(colors.primary)
+    val decoration = TextFieldDecorator { input ->
+        Box(
+            Modifier.padding(vertical = 4.dp)
+                .background(colors.surface, Control)
+                .border(
+                    if (focused) 2.dp else 1.dp,
+                    if (focused) colors.primary else colors.outline, Control,
+                ).padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (state.text.isEmpty()) Label(hint, tint = muted)
+            input()
+        }
+    }
+    if (secret) {
+        BasicSecureTextField(
+            state, modifier, textStyle = style, cursorBrush = cursor, decorator = decoration,
+            inputTransformation = InputTransformation.maxLengthReject(4096),
+            onKeyboardAction = { submit() }, textObfuscationMode = TextObfuscationMode.Hidden,
+        )
+    } else {
+        BasicTextField(
+            state, modifier, textStyle = style, cursorBrush = cursor, decorator = decoration,
+            inputTransformation = InputTransformation.maxLengthReject(if (search) 2048 else 256),
+            lineLimits = TextFieldLineLimits.SingleLine,
+            keyboardOptions = KeyboardOptions(imeAction = action), onKeyboardAction = { submit() },
+        )
+    }
 }

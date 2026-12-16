@@ -3,6 +3,8 @@ package io.github.saviartache.nightingale.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -67,13 +69,13 @@ internal fun PanelDialog(
 
 @Composable
 internal fun InputDialog(login: Boolean, dismiss: () -> Unit) {
-    var value by remember { mutableStateOf("") }
+    val field = remember { TextFieldState() }
     val title = if (login) "Яндекс Музыка" else "Новый плейлист"
     val hint = if (login) "OAuth-токен" else "Название"
     val submit = {
-        if (value.isNotBlank()) {
-            Bridge.send(if (login) "login" else "create", value.trim())
-            value = ""
+        if (field.text.isNotBlank()) {
+            Bridge.send(if (login) "login" else "create", field.text.toString().trim())
+            field.clearText()
             dismiss()
         }
     }
@@ -86,8 +88,8 @@ internal fun InputDialog(login: Boolean, dismiss: () -> Unit) {
                 Text("Для прослушивания нужна подписка Плюс. Вход действует до завершения процесса.",
                     color = muted, fontSize = 12.sp)
             }
-            EntryField(value, { value = it }, hint, secret = login, submit = submit)
-            Action(if (login) "Войти" else "Создать", value.isNotBlank(), submit)
+            EntryField(field, hint, secret = login, submit = submit)
+            Action(if (login) "Войти" else "Создать", field.text.isNotBlank(), submit)
         }
     }
 }

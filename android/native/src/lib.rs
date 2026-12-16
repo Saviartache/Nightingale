@@ -1,3 +1,4 @@
+mod artwork;
 mod catalog;
 mod client;
 #[cfg(target_os = "android")]
@@ -70,12 +71,8 @@ impl Services {
     }
 }
 
-fn track(storage: &Storage, item: &Track) -> Value {
-    let artwork = item
-        .artwork
-        .as_ref()
-        .filter(|path| path.starts_with("artwork/"))
-        .and_then(|path| storage.resolve(path).ok());
+fn track(services: &Services, item: &Track) -> Value {
+    let artwork = artwork::reference(services, item);
     json!({
         "id": item.id, "title": item.title, "artist": item.artist, "album": item.album,
         "duration": item.duration_ms, "artwork": artwork, "favorite": item.favorite,
