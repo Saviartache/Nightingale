@@ -54,7 +54,9 @@ val rustLibrary = tasks.register<Exec>("buildRust") {
         "build", "--release", "--locked")
     inputs.files(native.resolve("Cargo.toml"), native.resolve("Cargo.lock"), repo.resolve("Cargo.toml"),
         repo.resolve("rust-toolchain.toml"), repo.resolve("build.rs"))
-    inputs.dirs(native.resolve("src"), repo.resolve("src"), repo.resolve("scripts/migrations"))
+    inputs.dir(native.resolve("src"))
+    inputs.dir(repo.resolve("src"))
+    inputs.dir(repo.resolve("scripts/migrations"))
     inputs.property("ndkVersion", ndkRevision)
     inputs.property("abi", abi)
     outputs.dir(libraries)
