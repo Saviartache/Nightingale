@@ -57,7 +57,7 @@ fn each_click_expands_and_fades_independently_for_600_ms() {
     assert!(draw(&mut state, 10));
     assert!(click(&mut state, BOUNDS.center()));
     assert!(draw(&mut state, 210));
-    let frame = grid.draw(&state, Cursor::Unavailable, BOUNDS);
+    let frame = grid.frame(&state, BOUNDS);
     assert_eq!(frame.count, 2);
     assert_eq!(frame.ripples[0][..2], [40.0, 100.0]);
     assert!((frame.ripples[0][2] - 60.0).abs() < 0.01);
@@ -100,7 +100,7 @@ fn ninth_click_replaces_only_the_oldest_ring() {
     for i in 1..=9 {
         state.drop_at(Point::new(10.0 * i as f32, 123.0));
     }
-    let frame = grid().draw(&state, Cursor::Unavailable, BOUNDS);
+    let frame = grid().frame(&state, BOUNDS);
     assert_eq!(frame.count, 8);
     for (i, row) in frame.ripples.iter().enumerate() {
         assert_eq!(row[0], 10.0 * (i + 2) as f32);
@@ -137,4 +137,66 @@ fn sound_drives_individual_curves_but_never_creates_rings() {
         state.advance(now + INTERVAL * 2, &grid, BOUNDS);
         assert_eq!(state.audio, [0.0; 4]);
     }
+}
+
+#[cfg(feature = "desktop-test")]
+#[tokio::test]
+async fn artwork_preserves_highlights_and_lets_the_line_through_its_shadows() {
+    use iced::advanced::{Renderer as _, renderer::Headless};
+    use iced_renderer::wgpu::primitive::Renderer as _;
+
+    let mut renderer = crate::app::ui::buttons::renderer().await;
+    if renderer.name() != "wgpu" {
+        return;
+    }
+    let bounds = Rectangle::with_size(iced::Size::new(448.0, 448.0));
+    let mut render = |cover| {
+        let mut frame = grid().frame(&Motion::default(), bounds);
+        frame.accent = Some(Color::from_rgb(0.13, 0.52, 1.0));
+        frame.audio = [0.9; 4];
+        frame.album = bounds;
+        frame.cover = cover;
+        renderer.reset(bounds);
+        renderer.draw_primitive(bounds, pipeline::Layer(Some(frame)));
+        let pixels =
+            Headless::screenshot(&mut renderer, iced::Size::new(448, 448), 1.0, Color::BLACK);
+        ::image::RgbaImage::from_raw(448, 448, pixels).unwrap()
+    };
+    let bare = render(None);
+    // Four opaque stripes share one accent, one set of peaks and one exposure.
+    let row = [
+        [0, 0, 0, 255],
+        [12, 12, 12, 255],
+        [255, 32, 12, 255],
+        [255; 4],
+    ];
+    let pixels = row.as_flattened().repeat(4);
+    let art = render(Some(image::Handle::from_rgba(4, 4, pixels)));
+    assert_stripe_contrast(&bare, &art);
+}
+
+#[cfg(feature = "desktop-test")]
+fn assert_stripe_contrast(bare: &::image::RgbaImage, art: &::image::RgbaImage) {
+    // Sample the centers of the 7 px cells, excluding the feathered border.
+    let centers = (59..392).step_by(7);
+    let mut samples = [0; 4];
+    let mut matched = [0; 4];
+    for y in centers.clone() {
+        for x in centers.clone() {
+            let point = (x, y);
+            let stripe = (x / 112) as usize;
+            let light = bare[point][1];
+            let [r, g, b, _] = art[point].0;
+            let readable = match stripe {
+                0 | 1 if light > 230 => g.abs_diff(light) < 16,
+                2 if light > 230 => r > 220 && r.saturating_sub(g.max(b)) > 100,
+                3 if light < 40 => r.min(g).min(b) > 170,
+                _ => continue,
+            };
+            samples[stripe] += 1;
+            matched[stripe] += usize::from(readable);
+        }
+    }
+    assert!(samples.iter().all(|n| *n >= 8), "{samples:?}");
+    assert_eq!(matched, samples, "black, charcoal, saturated red, white");
 }

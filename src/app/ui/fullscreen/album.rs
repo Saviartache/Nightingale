@@ -2,19 +2,58 @@ use super::{Msg, View, container, radius};
 use iced::advanced::image::{Handle, Image, Renderer as _};
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
-use iced::time::{Duration, Instant};
+use iced::time::Duration;
 use iced::{Animation, Element, Event, Length, Rectangle, Renderer, Size, Theme, window};
 use std::{cell::Cell, rc::Rc};
 
 // Iced updates the top of a stack first. The controls report the actual
 // artwork rectangle before the grid prepares the same frame.
 #[derive(Default, Clone)]
-pub(super) struct Slot(Rc<Cell<Option<Rectangle>>>);
+pub(super) struct Slot(Rc<Cell<Placement>>);
+
+#[derive(Default, Clone, Copy)]
+struct Placement {
+    centered: Rectangle,
+    rect: Rectangle,
+    fade: f32,
+}
 
 impl Slot {
-    pub(super) fn begin_layout(&self) {
-        // A compact layout may leave no room for a cover next to the controls.
-        self.0.set(Some(Rectangle::default()));
+    pub(super) fn begin_layout(&self, bounds: Rectangle, fade: f32) {
+        let side = bounds.width.min(bounds.height) * 0.68;
+        let centered = |side| Rectangle {
+            x: bounds.center_x() - side * 0.5,
+            y: bounds.center_y() - side * 0.5,
+            width: side,
+            height: side,
+        };
+        // A compact layout may leave no room for artwork beside the controls.
+        self.0.set(Placement {
+            centered: centered(side),
+            rect: centered(side * fade),
+            fade,
+        });
+    }
+
+    fn place(&self, active: Rectangle) {
+        let mut placement = self.0.get();
+        let mix = |a: f32, b: f32| a + (b - a) * placement.fade;
+        let centered = placement.centered;
+        placement.rect = Rectangle {
+            x: mix(active.x, centered.x),
+            y: mix(active.y, centered.y),
+            width: mix(active.width, centered.width),
+            height: mix(active.height, centered.height),
+        };
+        self.0.set(placement);
+    }
+
+    pub(super) fn rect(&self) -> Rectangle {
+        self.0.get().rect
+    }
+
+    pub(super) fn fade(&self) -> f32 {
+        self.0.get().fade
     }
 
     pub(super) fn view(&self, handle: Handle, side: f32) -> View<'static> {
@@ -25,38 +64,6 @@ impl Slot {
         .width(side)
         .height(side)
         .into()
-    }
-}
-
-#[derive(Default)]
-pub(super) struct Placement {
-    pub(super) rect: Rectangle,
-    centering: Option<(Instant, Rectangle)>,
-}
-
-impl Placement {
-    pub(super) fn update(&mut self, slot: &Slot, bounds: Rectangle, now: Instant) -> bool {
-        if let Some(rect) = slot.0.take() {
-            self.centering = None;
-            self.rect = Rectangle {
-                x: rect.x - bounds.x,
-                y: rect.y - bounds.y,
-                ..rect
-            };
-            return false;
-        }
-        let (start, from) = *self.centering.get_or_insert((now, self.rect));
-        let progress = (now.duration_since(start).as_secs_f32() / 0.24).min(1.0);
-        let ease = progress * progress * (3.0 - 2.0 * progress);
-        let mix = |a: f32, b: f32| a + (b - a) * ease;
-        let side = bounds.width.min(bounds.height) * 0.68;
-        self.rect = Rectangle {
-            x: mix(from.x, (bounds.width - side) * 0.5),
-            y: mix(from.y, (bounds.height - side) * 0.5),
-            width: mix(from.width, side),
-            height: mix(from.height, side),
-        };
-        progress < 1.0
     }
 }
 
@@ -104,7 +111,7 @@ impl Widget<Msg, Theme, Renderer> for Reveal {
         let state = tree.state.downcast_mut::<Fade>();
         let hovered = cursor.is_over(layout.bounds());
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
-            self.slot.0.set(Some(layout.bounds()));
+            self.slot.place(layout.bounds());
             state.hover.go_mut(hovered, *now);
             state.opacity = state.hover.interpolate(0.0, 1.0, *now);
             if state.hover.is_animating(*now) {
@@ -121,7 +128,7 @@ impl Widget<Msg, Theme, Renderer> for Reveal {
         renderer: &mut Renderer,
         _: &Theme,
         _: &renderer::Style,
-        layout: Layout<'_>,
+        _: Layout<'_>,
         _: mouse::Cursor,
         _: &Rectangle,
     ) {
@@ -129,7 +136,8 @@ impl Widget<Msg, Theme, Renderer> for Reveal {
         if opacity > 0.0 {
             let mut image = Image::new(self.handle.clone()).opacity(opacity).snap(true);
             image.border_radius = radius::SURFACE.into();
-            renderer.draw_image(image, layout.bounds(), layout.bounds());
+            let rect = self.slot.rect();
+            renderer.draw_image(image, rect, rect);
         }
     }
 }

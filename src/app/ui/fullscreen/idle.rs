@@ -1,20 +1,23 @@
-use super::{Msg, View, album};
+use super::{Msg, View, album, grid};
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, overlay, renderer};
 use iced::mouse::{Button, Cursor, Event as Mouse, Interaction};
 use iced::time::{Duration, Instant};
 use iced::{
-    Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector, touch, window,
+    Animation, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector, animation,
+    touch, window,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(3);
+const FADE: Duration = Duration::from_millis(240);
 
 pub(super) fn controls(content: View<'_>, pinned: bool, slot: album::Slot) -> View<'_> {
-    Element::new(Controls {
+    let panel = Element::new(Controls {
         content,
         pinned,
         slot,
-    })
+    });
+    iced::widget::stack![panel, grid::transition()].into()
 }
 
 struct Controls<'a> {
@@ -26,7 +29,8 @@ struct Controls<'a> {
 #[derive(Default)]
 struct State {
     deadline: Option<Instant>,
-    hidden: bool,
+    transition: Option<Animation<bool>>,
+    fade: f32,
     pointer: Option<Point>,
     pressed: bool,
     touches: usize,
@@ -61,33 +65,42 @@ impl State {
         true
     }
 
+    fn redraw(&mut self, now: Instant, shell: &mut Shell<'_, Msg>) -> bool {
+        let transition = self.transition.get_or_insert_with(|| {
+            Animation::new(false)
+                .duration(FADE)
+                .easing(animation::Easing::EaseInOut)
+        });
+        if !self.pressed && self.touches == 0 {
+            let deadline = *self.deadline.get_or_insert(now + TIMEOUT);
+            if now < deadline {
+                shell.request_redraw_at(deadline);
+            }
+        }
+        // A static grid may wake well after the deadline.
+        let expired = self.deadline.filter(|&deadline| now >= deadline);
+        transition.go_mut(expired.is_some(), expired.unwrap_or(now));
+        self.fade = transition.interpolate(0.0, 1.0, now);
+        if transition.is_animating(now) {
+            shell.request_redraw_at(now + grid::INTERVAL);
+        }
+        expired.is_none() || self.fade < 1.0
+    }
+
     fn update(&mut self, event: &Event, shell: &mut Shell<'_, Msg>) -> bool {
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
-            if !self.hidden && !self.pressed && self.touches == 0 {
-                let deadline = *self.deadline.get_or_insert(*now + TIMEOUT);
-                if *now >= deadline {
-                    self.hidden = true;
-                } else {
-                    shell.request_redraw_at(deadline);
-                }
-            }
-        } else if self.input(event) {
+            return self.redraw(*now, shell);
+        }
+        if self.input(event) {
             self.deadline = None;
-            if self.hidden {
-                self.hidden = false;
+            if self.fade > 0.0 {
                 shell.request_redraw();
-                // A wake-up press may reach the grid but never a hidden control.
-                return !matches!(
-                    event,
-                    Event::Mouse(Mouse::ButtonPressed(_))
-                        | Event::Touch(touch::Event::FingerPressed { .. })
-                );
-            }
-            if !self.pressed && self.touches == 0 {
+            } else if !self.pressed && self.touches == 0 {
                 shell.request_redraw_at(Instant::now());
             }
         }
-        !self.hidden
+        // A wake-up press may reach the grid but never a hidden control.
+        self.fade < 1.0
     }
 }
 
@@ -150,10 +163,11 @@ impl Widget<Msg, Theme, Renderer> for Controls<'_> {
         viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
-        if self.pinned || state.update(event, shell) {
-            if matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
-                self.slot.begin_layout();
-            }
+        let forward = self.pinned || state.update(event, shell);
+        if matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
+            self.slot.begin_layout(layout.bounds(), state.fade);
+        }
+        if forward {
             self.content.as_widget_mut().update(
                 &mut tree.children[0],
                 event,
@@ -175,7 +189,7 @@ impl Widget<Msg, Theme, Renderer> for Controls<'_> {
         viewport: &Rectangle,
         renderer: &Renderer,
     ) -> Interaction {
-        if tree.state.downcast_ref::<State>().hidden {
+        if tree.state.downcast_ref::<State>().fade >= 1.0 {
             return Interaction::None;
         }
         self.content.as_widget().mouse_interaction(
@@ -197,7 +211,7 @@ impl Widget<Msg, Theme, Renderer> for Controls<'_> {
         cursor: Cursor,
         viewport: &Rectangle,
     ) {
-        if !tree.state.downcast_ref::<State>().hidden {
+        if tree.state.downcast_ref::<State>().fade < 1.0 {
             self.content.as_widget().draw(
                 &tree.children[0],
                 renderer,
@@ -218,7 +232,7 @@ impl Widget<Msg, Theme, Renderer> for Controls<'_> {
         viewport: &Rectangle,
         translation: Vector,
     ) -> Option<overlay::Element<'a, Msg, Theme, Renderer>> {
-        if tree.state.downcast_ref::<State>().hidden {
+        if tree.state.downcast_ref::<State>().fade >= 1.0 {
             return None;
         }
         self.content.as_widget_mut().overlay(

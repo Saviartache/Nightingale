@@ -12,7 +12,7 @@ use iced::time::{Duration, Instant};
 use iced::widget::{image, shader};
 use iced::{Color, Event, Fill, Point, Rectangle, mouse, touch, window};
 
-const INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
+pub(super) const INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const MAX_RIPPLES: usize = 8;
 const RIPPLE_LIFETIME: Duration = Duration::from_millis(600);
 const MAX_RIPPLE_RADIUS: f32 = 180.0;
@@ -111,7 +111,6 @@ impl Response {
 
 #[derive(Default)]
 struct Motion {
-    album: album::Placement,
     last: Option<Instant>,
     next: Option<Instant>,
     phases: [f64; 3],
@@ -179,6 +178,7 @@ impl Motion {
 #[derive(Debug)]
 struct Frame {
     album: Rectangle,
+    fade: f32,
     cover: Option<image::Handle>,
     options: PixelGrid,
     accent: Option<Color>,
@@ -191,9 +191,24 @@ struct Frame {
     queue: bool,
 }
 
+pub(super) fn transition() -> View<'static> {
+    shader(Transition).width(Fill).height(Fill).into()
+}
+
+struct Transition;
+
+impl shader::Program<Msg> for Transition {
+    type State = ();
+    type Primitive = pipeline::Layer;
+
+    fn draw(&self, _: &(), _: Cursor, _: Rectangle) -> pipeline::Layer {
+        pipeline::Layer(None)
+    }
+}
+
 impl shader::Program<Msg> for Grid {
     type State = Motion;
-    type Primitive = Frame;
+    type Primitive = pipeline::Layer;
 
     fn update(
         &self,
@@ -204,10 +219,8 @@ impl shader::Program<Msg> for Grid {
     ) -> Option<shader::Action<Msg>> {
         match event {
             Event::Window(window::Event::RedrawRequested(now)) if bounds.area() > 0.0 => {
-                let centering =
-                    self.cover.is_some() && state.album.update(&self.slot, bounds, *now);
                 state.advance(*now, self, bounds);
-                (centering || self.options.speed > 0.0 || !state.ripples.is_empty())
+                (self.options.speed > 0.0 || !state.ripples.is_empty())
                     .then(|| shader::Action::request_redraw_at(state.deadline(*now)))
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
@@ -222,13 +235,20 @@ impl shader::Program<Msg> for Grid {
         }
     }
 
-    fn draw(&self, state: &Motion, _: Cursor, bounds: Rectangle) -> Frame {
+    fn draw(&self, state: &Motion, _: Cursor, bounds: Rectangle) -> pipeline::Layer {
+        pipeline::Layer(Some(self.frame(state, bounds)))
+    }
+}
+
+impl Grid {
+    fn frame(&self, state: &Motion, bounds: Rectangle) -> Frame {
         let mut ripples = [[0.0; 4]; MAX_RIPPLES];
         for (row, ring) in ripples.iter_mut().zip(&state.ripples) {
             *row = ring.uniform();
         }
         Frame {
-            album: state.album.rect,
+            album: self.slot.rect() - iced::Vector::new(bounds.x, bounds.y),
+            fade: self.slot.fade(),
             cover: self.cover.clone(),
             options: self.options,
             accent: self.accent,

@@ -5,9 +5,14 @@ use iced::{Rectangle, wgpu};
 
 const SOURCE: &str = include_str!("pixel_grid.wgsl");
 
-const HEADER: usize = 7;
+const HEADER: usize = 8;
 const TEXTURE_SIDE: u32 = 128;
 type Uniforms = [[f32; 4]; HEADER + MAX_RIPPLES];
+
+// Iced shares one pipeline per primitive type. During a transition the top
+// layer reuses the already prepared grid to fade all controls as a group.
+#[derive(Debug)]
+pub(super) struct Layer(pub(super) Option<Frame>);
 
 // Only the expanded player's background uses this pipeline. Its GPU resources
 // survive track changes and window resizes.
@@ -19,6 +24,7 @@ pub(super) struct Pipeline {
     uploaded: Option<image::Id>,
     linear: bool,
     cells: u32,
+    fading: bool,
 }
 
 impl shader::Pipeline for Pipeline {
@@ -86,6 +92,7 @@ impl shader::Pipeline for Pipeline {
             uploaded: None,
             linear: format.is_srgb(),
             cells: 0,
+            fading: false,
         }
     }
 }
@@ -147,13 +154,41 @@ impl Pipeline {
     }
 }
 
-impl shader::Primitive for Frame {
+impl shader::Primitive for Layer {
     type Pipeline = Pipeline;
 
     fn prepare(
         &self,
         pipeline: &mut Pipeline,
         _: &wgpu::Device,
+        queue: &wgpu::Queue,
+        bounds: &Rectangle,
+        viewport: &shader::Viewport,
+    ) {
+        if let Some(frame) = &self.0 {
+            frame.prepare(pipeline, queue, bounds, viewport);
+        }
+    }
+
+    fn draw(&self, pipeline: &Pipeline, pass: &mut wgpu::RenderPass<'_>) -> bool {
+        let vertices = if self.0.is_some() {
+            0..4
+        } else if pipeline.fading {
+            4..8
+        } else {
+            return true;
+        };
+        pass.set_pipeline(&pipeline.render);
+        pass.set_bind_group(0, &pipeline.group, &[]);
+        pass.draw(vertices, 0..pipeline.cells);
+        true
+    }
+}
+
+impl Frame {
+    fn prepare(
+        &self,
+        pipeline: &mut Pipeline,
         queue: &wgpu::Queue,
         bounds: &Rectangle,
         viewport: &shader::Viewport,
@@ -189,18 +224,13 @@ impl shader::Primitive for Frame {
             0.0
         };
         data[6] = [self.album.x, self.album.y, self.album.width, side];
+        data[7][0] = self.fade;
+        pipeline.fading = self.fade > 0.0 && self.fade < 1.0;
         data[HEADER..].copy_from_slice(&self.ripples);
         let columns = (bounds.width / pitch).ceil() as u32;
         let rows = (bounds.height / pitch).ceil() as u32;
         pipeline.cells = columns * rows;
         let bytes = data.map(|row| row.map(f32::to_le_bytes));
         queue.write_buffer(&pipeline.buffer, 0, bytes.as_flattened().as_flattened());
-    }
-
-    fn draw(&self, pipeline: &Pipeline, pass: &mut wgpu::RenderPass<'_>) -> bool {
-        pass.set_pipeline(&pipeline.render);
-        pass.set_bind_group(0, &pipeline.group, &[]);
-        pass.draw(0..4, 0..pipeline.cells);
-        true
     }
 }

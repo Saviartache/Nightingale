@@ -13,6 +13,7 @@ struct Grid {
     audio: vec4f, // bass, midrange, treble, attack
     accent: vec4f,
     album: vec4f, // top left, logical side, texture side
+    fade: f32,
     ripples: array<vec4f, 8>, // center, radius, amplitude
 }
 
@@ -26,6 +27,7 @@ struct Vertex {
     @location(2) @interpolate(flat) light: f32,
     @location(3) aura: f32,
     @location(4) @interpolate(flat) cover: vec4f,
+    @location(5) @interpolate(flat) opacity: f32,
 }
 
 fn hash(cell: vec2f) -> f32 {
@@ -93,12 +95,19 @@ fn artwork(center: vec2f, energy: vec2f) -> vec4f {
     if side < 1.0 || min(edge.x, edge.y) < 0.0 { return vec4f(0.0); }
     let texel = min(floor(offset * (side / grid.album.z)), vec2f(side - 1.0));
     let color = textureLoad(art, vec2i(texel), 0);
-    let feather = clamp(grid.album.z * 0.10, grid.pitch * 1.7, grid.pitch * 8.0);
+    let feather = clamp(grid.album.z * 0.06, grid.pitch * 1.5, grid.pitch * 5.0);
     let opacity = smoothstep(0.0, feather, min(edge.x, edge.y));
-    // Leave headroom for light on neutral highlights without dulling saturated colors.
-    let white = min(color.r, min(color.g, color.b));
-    let exposure = 0.76 - 0.28 * white + 0.12 * energy.x + 0.08 * energy.y;
-    return vec4f(color.rgb * exposure, color.a * opacity);
+    // Luma alone would mistake saturated blues and reds for shadows.
+    let peak = max(color.r, max(color.g, color.b));
+    let luma = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
+    let value = mix(luma, peak, 0.75);
+    let light = dot(energy, vec2f(0.8, 0.2));
+    let priority = smoothstep(0.05, 0.38 + 0.26 * light, value);
+
+    // Light the original hue, lifting midtones while reserving headroom for white.
+    let neutral = min(color.r, min(color.g, color.b));
+    let exposure = mix(0.88 - 0.19 * neutral, 1.0, light) + 0.46 * (1.0 - peak);
+    return vec4f(color.rgb * exposure, color.a * opacity * priority);
 }
 
 @vertex
@@ -106,7 +115,7 @@ fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index: u
     let count = ceil(grid.size / grid.pitch);
     let columns = u32(count.x);
     let cell = vec2f(f32(index % columns), f32(index / columns));
-    let corner = vec2f(f32(vertex & 1u), f32(vertex >> 1u));
+    let corner = vec2f(f32(vertex & 1u), f32((vertex >> 1u) & 1u));
     let origin = 0.5 * (grid.size - count * grid.pitch);
     let center = origin + (cell + 0.5) * grid.pitch;
     let point = origin + (cell + corner) * grid.pitch;
@@ -118,6 +127,7 @@ fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index: u
     out.light = energy.x;
     out.aura = energy.y;
     out.cover = artwork(center, energy);
+    out.opacity = select(0.975, grid.fade, vertex >= 4u);
     return out;
 }
 
@@ -138,16 +148,16 @@ fn fs_main(in: Vertex) -> @location(0) vec4f {
     let highlight = mix(vec3f(0.98, 1.0, 1.0), 0.79 + 0.21 * hue, weight);
     let tint = mix(shadow, highlight, light);
     let background = ambient * grid.glow * in.aura + tint * (square * light + 0.36 * glow);
-    let bloom = grid.glow * (0.04 + (0.10 + 0.20 * light) * halo * halo);
-    let dots = in.cover.rgb * (square + bloom);
-    // Let the same light through dark details and the gaps between dots.
-    let lit = mix(dots, vec3f(1.0), 0.65 * saturate(background));
+    let bloom = grid.glow * (0.055 + (0.16 + 0.38 * light) * halo * halo);
+    let halo_color = in.cover.rgb * bloom + 0.38 * background;
+    let surface = mix(in.cover.rgb, vec3f(1.0), 0.09 * saturate(background));
+    let lit = mix(halo_color, surface, square);
     let rgb = base + mix(background, lit, in.cover.a);
     let corner = vec2f(abs(in.point.x - grid.size.x * 0.5) - grid.size.x * 0.5, in.point.y - grid.size.y);
     let arc = length(max(corner + grid.radius, vec2f(0.0)));
     let alpha = saturate((grid.radius - arc) * grid.scale + 0.5);
     // Iced's sRGB render target expects linear light.
     let linear = rgb * (rgb * (rgb * 0.305306 + 0.682171) + 0.012523);
-    let coverage = select(1.0, alpha, grid.radius > 0.0) * 0.975;
+    let coverage = select(1.0, alpha, grid.radius > 0.0) * in.opacity;
     return vec4f(mix(rgb, linear, grid.linear), coverage);
 }

@@ -137,7 +137,14 @@ async fn inactivity_hides_the_controls_until_movement_unless_the_queue_is_open()
         if pinned {
             let _ = model.update(Msg::Screen(Action::ToggleQueue));
         }
-        let [(first, _), (idle, request), (awake, _)] = render::snapshots_with_mouse(
+        let [
+            (first, _),
+            (out, _),
+            (idle, request),
+            (wake, _),
+            (back, _),
+            (awake, _),
+        ] = render::snapshots_with_mouse(
             &mut renderer,
             fullscreen::view(&model, 0.0),
             AREA,
@@ -145,12 +152,74 @@ async fn inactivity_hides_the_controls_until_movement_unless_the_queue_is_open()
             1,
             [
                 (0, cursor, None),
+                (3120, cursor, None),
                 (4000, cursor, None),
                 (4100, cursor, movement),
+                (4220, cursor, None),
+                (4400, cursor, None),
             ],
         );
         assert_eq!(request, RedrawRequest::Wait);
         assert_eq!(idle == first, pinned);
         assert!(awake == first);
+        assert!(wake == idle);
+        if pinned {
+            assert!(out == first && back == first);
+        } else if renderer.name() == "wgpu" {
+            assert_partial_controls(&out, &first, &idle);
+            assert_partial_controls(&back, &first, &idle);
+        }
+    }
+}
+
+fn assert_partial_controls(
+    frame: &image::RgbaImage,
+    visible: &image::RgbaImage,
+    hidden: &image::RgbaImage,
+) {
+    for rows in [0..90, frame.height() - 172..frame.height()] {
+        let mut partial = 0;
+        for y in rows {
+            for x in 0..frame.width() {
+                let p = (x, y);
+                let value = frame[p][1];
+                if value > hidden[p][1].saturating_add(12)
+                    && value < visible[p][1].saturating_sub(12)
+                {
+                    partial += 1;
+                }
+            }
+        }
+        assert!(partial > 100, "expected partially visible controls");
+    }
+}
+
+#[tokio::test]
+async fn moving_during_fade_reverses_the_controls_and_artwork_without_a_jump() {
+    let mut renderer = renderer().await;
+    let (_temp, mut model) = expanded();
+    model.config.pixel_grid.speed = 0.0;
+    model
+        .artwork
+        .set_test_preview(model.player.queue.current().unwrap());
+    let position = Point::new(222.0, 150.0);
+    let cursor = Cursor::Available(position);
+    let [(first, _), (dim, _), (reverse, _), (awake, _)] = render::snapshots_with_mouse(
+        &mut renderer,
+        fullscreen::view(&model, 0.0),
+        AREA,
+        &fullscreen::THEME,
+        1,
+        [
+            (0, cursor, None),
+            (3120, cursor, None),
+            (3120, cursor, Some(Mouse::CursorMoved { position })),
+            (3400, cursor, None),
+        ],
+    );
+    assert!(dim == reverse);
+    assert!(first == awake);
+    if renderer.name() == "wgpu" {
+        assert!(first != dim);
     }
 }
