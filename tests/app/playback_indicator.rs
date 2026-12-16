@@ -6,6 +6,49 @@ use crate::platform::desktop::MINI_SIZE;
 use iced::window::RedrawRequest;
 use uikit::control::CONTROL_HEIGHT;
 
+#[cfg(feature = "youtube")]
+#[tokio::test]
+async fn clicking_a_youtube_music_result_then_next_follows_the_search_in_the_player_bar() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let mut query = crate::app::SearchQuery::from("Три дня дождя");
+    query.scope.provider = Some("youtube");
+    model.catalog.page = Page::Search(query);
+    for (id, title) in [
+        ("abcdefghijk", "Хорошо"),
+        ("abcdefghijl", "Сорвёшься — пиши"),
+        ("abcdefghijm", "В кого ты влюблена"),
+    ] {
+        let url = format!("https://music.youtube.com/watch?v={id}");
+        let mut track = model.providers.track_link(&url).unwrap();
+        track.title = title.into();
+        model.catalog.tracks.push(track);
+    }
+    model.player.queue.push(model.catalog.tracks[1].clone());
+    model.player.queue.push(remote_track());
+    model.player.active = true;
+    model.player.playing = false;
+    model.player.position = 12_345;
+    let select = |model: &Model| {
+        let title = &model.catalog.tracks[1].title;
+        click(&renderer, catalog::view(model), title, Button::Left).1
+    };
+    let [action]: [_; 1] = select(&model).try_into().unwrap();
+    let _ = model.update(action);
+    assert!(model.player.playing);
+    assert_eq!(model.player.position, 12_345);
+    assert!(matches!(
+        select(&model).as_slice(),
+        [Msg::Player(Player::Key(MediaKey::Toggle))]
+    ));
+    let label = icons::SKIP_NEXT.to_string();
+    let (_, messages) = click(&renderer, player::bar(&model), &label, Button::Left);
+    let [action]: [_; 1] = messages.try_into().unwrap();
+    let _ = model.update(action);
+    assert_eq!(model.player.queue.current(), Some(&model.catalog.tracks[2]));
+    assert_eq!(model.player.queue.tracks.last(), Some(&remote_track()));
+}
+
 #[tokio::test]
 async fn pending_track_can_be_cancelled_from_the_bar_and_the_catalog() {
     let renderer = renderer().await;

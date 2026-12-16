@@ -141,6 +141,17 @@ async fn searches_enabled_services_and_rejects_repeats_wrong_owners_and_unrelate
 }
 
 #[tokio::test]
+async fn search_suggestions_use_the_search_artists_and_exclude_the_existing_queue() {
+    let (_temp, db) = database();
+    let mut queue = Queue::restore(vec![song(1, "Зима"), song(2, "Лето")], 0);
+    queue.play_search(Queue::restore(vec![song(3, "Лето")], 0), None, false);
+    let (providers, calls) = registry(Ok(vec![song(2, "Лето"), song(4, "Лето")]));
+    let found = find(db, providers, Seed::new(&queue), true).await.unwrap();
+    assert_eq!(found, [song(4, "Лето")]);
+    assert_eq!(*calls.lock().unwrap(), ["Лето"]);
+}
+
+#[tokio::test]
 async fn scoped_recommendations_only_use_the_original_service_and_exclude_both_queues() {
     let (_temp, db) = database();
     let foreign = |id| Track {

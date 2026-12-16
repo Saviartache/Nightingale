@@ -59,7 +59,7 @@ async fn search_play_preserves_the_queue_and_reuses_tracks_already_in_it() {
     let _ = model.update(Message::Player(Player::Play(0)));
     let queue = &model.player.queue;
     assert_eq!(queue.current(), Some(&found));
-    assert_eq!(queue.upcoming(true), Some(&next));
+    assert_eq!(queue.upcoming(true), Some(&service.track("other")));
     assert_eq!(queue.tracks, [current, next, found]);
     assert_eq!(queue.shuffle_order(), Some([0, 2, 1].as_slice()));
     assert_eq!(queue.repeat, Repeat::All);
@@ -79,8 +79,14 @@ async fn search_play_keeps_manual_entries_before_and_after_the_selection() {
 
     let _ = model.update(Message::Player(Player::Play(1)));
     assert_eq!(model.player.queue.current(), Some(&found));
-    assert_eq!(model.player.queue.upcoming(true), Some(&next));
+    assert!(model.player.queue.upcoming(true).is_none());
+    assert_eq!(
+        model.player.queue.tracks,
+        [current.clone(), found.clone(), next.clone()]
+    );
+    model.player.queue.mark_played();
     let _ = model.update(Message::Player(Player::Play(0)));
+    assert_eq!(model.player.queue.upcoming(true), Some(&found));
     assert_eq!(model.player.queue.current(), Some(&next));
     assert_eq!(model.player.queue.tracks, [current, found, next]);
 }

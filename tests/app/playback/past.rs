@@ -75,7 +75,12 @@ async fn replay_moves_a_past_track_behind_the_current_one_before_pending_request
         let _ = model.player_action(Player::Play(1));
         assert_eq!(rows(&model), ["3", "1", "4"]);
         assert_eq!(model.player.queue.current().unwrap().title, "Updated");
-        assert_eq!(model.player.queue.upcoming(true), Some(&track(4)));
+        let context = model.player.queue.context.as_ref().unwrap();
+        let next = context.list.slot(context.list.rank() + 1).unwrap();
+        assert_eq!(
+            model.player.queue.upcoming(true),
+            Some(&context.list.tracks[next])
+        );
         let _ = model.player_action(Player::Key(MediaKey::Previous));
         assert_eq!(model.player.queue.current(), Some(&track(3)));
     }

@@ -36,6 +36,15 @@ pub(super) fn save(tx: &Transaction<'_>, queue: &Queue) -> DbResult<()> {
     };
     let list = &context.list;
     let current = list.current().ok_or(INVALID)?;
+    if let Some(end) = context.search_end
+        && (end >= queue.tracks.len()
+            || queue.rank() > end
+            || context.slot.is_some_and(|slot| {
+                slot != queue.index && !(0..=end).any(|rank| queue.slot(rank) == Some(slot))
+            }))
+    {
+        return Err(INVALID.into());
+    }
     if list.context.is_some()
         || list.shuffle != queue.shuffle
         || context
@@ -67,13 +76,14 @@ pub(super) fn save(tx: &Transaction<'_>, queue: &Queue) -> DbResult<()> {
         ])?;
     }
     tx.execute(
-        "INSERT INTO playback_context(id, provider, queue_slot, current_slot, boundary)
-         VALUES (1, ?1, ?2, ?3, ?4)",
+        "INSERT INTO playback_context(id, provider, queue_slot, current_slot, boundary, search_end)
+         VALUES (1, ?1, ?2, ?3, ?4, ?5)",
         params![
             context.provider,
             context.slot.map(i64::try_from).transpose()?,
             i64::try_from(list.index)?,
-            context.boundary.map(i64::try_from).transpose()?
+            context.boundary.map(i64::try_from).transpose()?,
+            context.search_end.map(i64::try_from).transpose()?
         ],
     )?;
     Ok(())
@@ -107,13 +117,27 @@ fn load_list(db: &Connection, index: usize, provider: Option<&str>) -> DbResult<
     Ok(list)
 }
 
+fn search_end(db: &Connection, end: i64, slot: Option<i64>) -> DbResult<usize> {
+    // Cascades can remove slots on either side of the saved playback rank.
+    let mut statement = db.prepare_cached(
+        "SELECT count(*) FILTER (WHERE rank <= ?1) - 1
+         FROM (SELECT iif(shuffle_rank > 0, shuffle_rank - 1, slot) AS rank, slot, position_ms
+               FROM playback_queue)
+         HAVING max(rank) >= ?1 AND count(*) FILTER (
+             WHERE rank > ?1 AND (slot = ?2 OR position_ms IS NOT NULL)
+         ) = 0",
+    )?;
+    let rank: i64 = statement.query_row(params![end, slot], |r| r.get(0))?;
+    Ok(usize::try_from(rank)?)
+}
+
 pub(super) fn load(db: &Connection) -> DbResult<Option<Box<Context>>> {
     // A cascade can leave gaps in the saved slots. Playback uses dense indices.
     let mut statement = db.prepare_cached(
         "SELECT provider, current_slot, boundary, q.track_id,
                 CASE WHEN queue_slot IS NOT NULL THEN
                     (SELECT count(*) FROM playback_queue WHERE slot < queue_slot)
-                END, (SELECT shuffle_rank > 0 FROM playback_queue LIMIT 1)
+                END, (SELECT shuffle_rank > 0 FROM playback_queue LIMIT 1), search_end, queue_slot
          FROM playback_context LEFT JOIN playback_queue q ON q.slot = queue_slot WHERE id=1",
     )?;
     let mut rows = statement.query([])?;
@@ -138,6 +162,10 @@ pub(super) fn load(db: &Connection) -> DbResult<Option<Box<Context>>> {
     let boundary = position(2)?;
     let slot = position(4)?;
     let shuffle = row.get::<_, Option<bool>>(5)?;
+    let search_end = row
+        .get::<_, Option<i64>>(6)?
+        .map(|end| search_end(db, end, row.get(7)?))
+        .transpose()?;
     if boundary.is_some_and(|rank| rank >= list.tracks.len())
         || shuffle.is_some_and(|enabled| enabled != list.shuffle)
         || slot.is_some() && row.get_ref(3)?.as_str()? != list.current().ok_or(INVALID)?.id
@@ -149,6 +177,7 @@ pub(super) fn load(db: &Connection) -> DbResult<Option<Box<Context>>> {
         provider,
         slot,
         boundary,
+        search_end,
     })))
 }
 
@@ -184,13 +213,14 @@ pub(super) fn append_cursor(
     verify_bookmark(tx, index, track)?;
     let updated = tx
         .prepare_cached(
-            "UPDATE playback_context SET queue_slot=?1, current_slot=?2, boundary=?3
-             WHERE id=1 AND (provider IS NULL OR provider=?4)",
+            "UPDATE playback_context SET queue_slot=?1, current_slot=?2, boundary=?3, search_end=?4
+             WHERE id=1 AND (provider IS NULL OR provider=?5)",
         )?
         .execute(params![
             i64::try_from(cursor.slot)?,
             index,
             cursor.boundary.map(i64::try_from).transpose()?,
+            cursor.search_end.map(i64::try_from).transpose()?,
             track.provider
         ])?;
     if updated != 1 {

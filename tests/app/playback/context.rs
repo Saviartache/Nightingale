@@ -25,8 +25,10 @@ async fn search_plays_from_the_selected_row_without_exposing_other_results() {
 }
 
 #[tokio::test]
-async fn manual_picks_interrupt_then_resume_the_source_even_after_navigation() {
+async fn manual_picks_interrupt_then_resume_a_playlist_even_after_navigation() {
     let (_temp, mut model) = search();
+    model.catalog.page = Page::Playlist(1, "list".into());
+    let _ = model.player_action(Player::Play(1));
     model.catalog.page = Page::Favorites;
     model.catalog.tracks = vec![track(8), track(9)];
     let _ = model.player_action(Player::Append(0));
@@ -109,15 +111,16 @@ async fn provider_search_is_scoped_but_global_playback_can_cross_services() {
 }
 
 #[tokio::test]
-async fn a_request_queued_before_play_has_priority_and_clear_resets_both_lists() {
+async fn search_defers_a_request_queued_before_play_and_clear_resets_both_lists() {
     let (_temp, mut model) = search();
     let _ = model.player_action(Player::Clear);
     let _ = model.player_action(Player::Append(4));
     let _ = model.player_action(Player::Play(0));
-    assert_eq!(model.player.queue.upcoming(true), Some(&track(4)));
-    let _ = model.player_action(Player::Key(MediaKey::Next));
-    assert_eq!(model.player.queue.current(), Some(&track(4)));
     assert_eq!(model.player.queue.upcoming(true), Some(&track(1)));
+    let _ = model.player_action(Player::Key(MediaKey::Next));
+    assert_eq!(model.player.queue.current(), Some(&track(1)));
+    assert_eq!(model.player.queue.upcoming(true).unwrap().id, "test:2");
+    assert_eq!(model.player.queue.tracks, [track(1), track(4)]);
     let _ = model.player_action(Player::Clear);
     assert!(!model.can_skip(true));
     assert!(!model.can_skip(false));
@@ -127,7 +130,7 @@ async fn a_request_queued_before_play_has_priority_and_clear_resets_both_lists()
 #[tokio::test]
 async fn removing_the_last_manual_track_resumes_the_catalog_without_restarting_it() {
     let (_temp, mut model) = search();
-    let _ = model.player_action(Player::Append(4));
+    let _ = model.player_action(Player::Next(4));
     let _ = model.player_action(Player::Key(MediaKey::Next));
     let _ = model.player_action(Player::Remove(model.player.queue.index));
     assert_eq!(model.player.queue.current().unwrap().source_id, "2");
@@ -172,5 +175,7 @@ async fn pending_suggestions_yield_to_late_results_and_manual_additions() {
     assert_eq!(model.player.queue.upcoming(true), Some(&track(6)));
     assert!(!model.player.searching());
     let _ = model.player_action(Player::Append(0));
+    assert_eq!(model.player.queue.upcoming(true), Some(&track(6)));
+    let _ = model.player_action(Player::Next(0));
     assert_eq!(model.player.queue.upcoming(true), Some(&track(0)));
 }

@@ -25,8 +25,12 @@ impl Seed {
         let provider = queue.context.as_ref().and_then(|c| c.provider.as_deref());
         let context = queue.context.as_ref().map(|c| &c.list);
         let lists = std::iter::once(queue).chain(context);
-        let recent = lists
-            .clone()
+        let recent = queue
+            .search_end()
+            .is_none()
+            .then_some(queue)
+            .into_iter()
+            .chain(context)
             .flat_map(|list| {
                 (0..=list.rank())
                     .rev()

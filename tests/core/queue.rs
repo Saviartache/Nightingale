@@ -273,6 +273,48 @@ fn repeated_requests_move_to_the_tail_or_next_slot_without_changing_the_playing_
 }
 
 #[test]
+fn selecting_a_deferred_request_releases_the_search_before_removing_history() {
+    let mut list = Queue::default();
+    list.play_search(queue(2, 0), None, false);
+    list.push(Track {
+        id: "request".into(),
+        ..Track::default()
+    });
+    assert!(!list.select(2));
+    assert_eq!(list.upcoming(false).unwrap().id, "1");
+    assert!(list.select(1));
+    list.remove(0);
+    assert_eq!(list.current().unwrap().id, "request");
+    assert!(list.context.is_none());
+    assert!(list.upcoming(false).is_none());
+}
+
+#[test]
+fn search_keeps_multiple_play_next_requests_across_shuffle_and_removals() {
+    let mut list = Queue::default();
+    list.play_search(queue(3, 0), None, false);
+    let song = |id: &str| Track {
+        id: id.into(),
+        ..Track::default()
+    };
+    list.push(song("later"));
+    list.insert_next(song("a"));
+    list.toggle_shuffle();
+    list.insert_next(song("b"));
+    list.insert_next(song("c"));
+    list.remove(list.slot(2).unwrap());
+    assert_eq!(list.upcoming(false), Some(&song("c")));
+    list.toggle_shuffle();
+    for id in ["c", "a", "1", "2"] {
+        assert_eq!(list.upcoming(true), Some(&song(id)));
+        assert!(list.advance(true));
+        assert_eq!(list.current(), Some(&song(id)));
+    }
+    assert!(list.upcoming(true).is_none());
+    assert_eq!(list.tracks.last(), Some(&song("later")));
+}
+
+#[test]
 fn changing_shuffle_keeps_played_rows_in_the_past() {
     let mut visible = Queue::default();
     visible.play_from(queue(5, 0), None, false);

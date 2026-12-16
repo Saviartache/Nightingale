@@ -16,6 +16,7 @@ pub(crate) struct ContextCursor {
     pub slot: usize,
     pub index: usize,
     pub boundary: Option<usize>,
+    pub search_end: Option<usize>,
 }
 
 #[cfg(any(feature = "desktop", test))]
@@ -155,7 +156,14 @@ impl Database {
             let len = offset
                 .checked_add(tracks.len())
                 .ok_or("Очередь переполнена")?;
-            if tracks.is_empty() || index >= len {
+            if tracks.is_empty()
+                || index >= len
+                || context.is_some_and(|cursor| {
+                    cursor
+                        .search_end
+                        .is_some_and(|end| end >= len || end < index.max(cursor.slot))
+                })
+            {
                 return Err("Позиция вне очереди".into());
             }
             let position_ms = i64::try_from(position_ms)?;
@@ -219,10 +227,13 @@ impl Database {
             if session.queue.deduplicate(true) {
                 // Replacing slots clears the one-shot resume flag and detaches the catalog cursor.
                 replace_slots(&tx, &session.queue, session.position_ms)?;
-                if let Some(slot) = session.queue.context.as_ref().and_then(|c| c.slot) {
+                if let Some(context) = session.queue.context.as_ref() {
                     tx.execute(
-                        "UPDATE playback_context SET queue_slot=?1 WHERE id=1",
-                        [i64::try_from(slot)?],
+                        "UPDATE playback_context SET queue_slot=?1, search_end=?2 WHERE id=1",
+                        params![
+                            context.slot.map(i64::try_from).transpose()?,
+                            context.search_end.map(i64::try_from).transpose()?
+                        ],
                     )?;
                 }
             } else if session.resume {

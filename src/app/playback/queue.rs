@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::queue::Destination;
+use crate::core::queue::{Destination, Repeat};
 
 const RESTART_MS: u64 = 5_000;
 
@@ -42,11 +42,17 @@ impl Model {
             .neighbor(forward, available(&self.providers))
     }
 
+    fn can_finish_search(&self) -> bool {
+        self.player.is_playing()
+            && self.player.queue.search_end().is_some()
+            && self.player.queue.repeat == Repeat::Off
+    }
+
     pub(in crate::app) fn can_skip(&self, forward: bool) -> bool {
         if !forward && self.player.position > 0 {
             return self.player.active || self.player.queue.current().is_some();
         }
-        self.neighbor(forward).is_some()
+        forward && self.can_finish_search() || self.neighbor(forward).is_some()
     }
 
     pub(super) fn skip_track(&mut self, forward: bool) -> Task<Message> {
@@ -68,6 +74,9 @@ impl Model {
             self.player.recorded = false;
             return Task::batch([self.persist(write), self.follow_queue()]);
         }
+        if forward && self.can_finish_search() {
+            return self.finish_track();
+        }
         if !forward && self.player.position > 0 {
             return self.handle_key(MediaKey::Seek(0));
         }
@@ -81,6 +90,7 @@ impl Model {
     }
 
     pub(super) fn play_queued(&mut self, index: usize) -> Task<Message> {
+        let from_search = self.player.queue.search_end().is_some();
         if self
             .player
             .queue
@@ -91,7 +101,11 @@ impl Model {
         {
             return Task::none();
         }
-        let write = if self.player.queue.shuffle {
+        if from_search {
+            self.player.catalog_list = None;
+            self.player.continuation.added = 0;
+        }
+        let write = if from_search || self.player.queue.shuffle {
             Write::Full
         } else {
             Write::Position

@@ -22,6 +22,7 @@ fn selection() -> Queue {
         provider: Some("test".into()),
         slot: Some(1),
         boundary: Some(0),
+        search_end: None,
     }));
     queue
 }
@@ -38,7 +39,57 @@ fn resumed_context() -> PlaybackAppend {
             slot: 2,
             index: 3,
             boundary: Some(1),
+            search_end: None,
         }),
+    }
+}
+
+#[tokio::test]
+async fn startup_compacts_the_search_boundary_with_the_played_rows() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let mut queue = Queue::restore(vec![song(4), song(4)], 1);
+    queue.play_search(Queue::restore(vec![song(1), song(2)], 0), None, false);
+    queue.push(song(8));
+    db.save_playback(queue, 123).await.unwrap();
+    let saved = db.take_session(false).await.unwrap();
+    assert_eq!(saved.queue.tracks, [song(4), song(1), song(8)]);
+    let (queue, _) = db.playback(false).await.unwrap();
+    assert_eq!(queue.context.as_ref().unwrap().search_end, Some(1));
+    assert_eq!(queue.upcoming(true), Some(&song(2)));
+}
+
+#[tokio::test]
+async fn search_keeps_play_next_but_skips_the_manual_tail_after_restore_and_cascade() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    for shuffled in [false, true] {
+        let mut queue = Queue::restore(vec![track(), song(8)], 0);
+        if shuffled {
+            assert!(queue.restore_order(vec![0, 1]));
+        }
+        queue.play_search(Queue::restore(vec![song(1), song(2)], 0), None, false);
+        queue.insert_next(song(7));
+        db.save_playback(queue, 123).await.unwrap();
+        let (mut saved, _) = db.playback(false).await.unwrap();
+        assert_eq!(saved.upcoming(true), Some(&song(7)));
+        assert!(saved.advance(true));
+        assert_eq!(saved.upcoming(true), Some(&song(2)));
+        db.run(|db, _| {
+            db.execute("DELETE FROM playback_queue WHERE slot=0", [])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let (mut queue, ms) = db.playback(false).await.unwrap();
+        assert_eq!((queue.rank(), ms), (0, 123));
+        assert_eq!(queue.context.as_ref().unwrap().search_end, Some(1));
+        assert_eq!(queue.upcoming(true), Some(&song(7)));
+        assert!(queue.advance(true));
+        assert_eq!(queue.upcoming(true), Some(&song(2)));
+        assert!(queue.advance(true));
+        assert!(queue.upcoming(true).is_none());
+        assert!(queue.tracks.contains(&song(8)));
     }
 }
 
@@ -76,7 +127,13 @@ async fn invalid_context_appends_roll_back_both_queues_and_the_catalog() {
             slot,
             index,
             boundary: Some(boundary),
+            search_end: None,
         });
+        assert!(db.append_playback(append).await.is_err());
+    }
+    for end in [1, 4] {
+        let mut append = resumed_context();
+        append.context.as_mut().unwrap().search_end = Some(end);
         assert!(db.append_playback(append).await.is_err());
     }
     for (id, provider, source_id) in [
@@ -165,6 +222,9 @@ async fn invalid_context_writes_leave_both_queues_and_the_catalog_intact() {
     let mut invalid = selection();
     invalid.context.as_mut().unwrap().boundary = Some(4);
     assert!(db.save_playback(invalid, 45).await.is_err());
+    let mut invalid = selection();
+    invalid.context.as_mut().unwrap().search_end = Some(2);
+    assert!(db.save_playback(invalid, 45).await.is_err());
     assert!(db.get(song(3).id).await.unwrap().is_none());
     let (queue, ms) = db.playback(false).await.unwrap();
     assert_eq!((queue.index, ms), (1, 123));
@@ -204,6 +264,7 @@ async fn broken_context_is_ignored_at_startup_and_rejected_during_restore() {
         "UPDATE playback_context_tracks SET bookmark='{}' WHERE slot=0",
         "UPDATE playback_context SET current_slot=0",
         "UPDATE playback_context SET provider='unrelated'",
+        "UPDATE playback_context SET search_end=99",
         "UPDATE playback_context_tracks SET shuffled_slot=NULL",
     ] {
         db.save_playback(selection(), 123).await.unwrap();

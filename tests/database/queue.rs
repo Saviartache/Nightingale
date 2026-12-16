@@ -57,6 +57,7 @@ async fn startup_compacts_old_duplicates_in_play_order_and_keeps_the_active_slot
         provider: None,
         slot: Some(0),
         boundary: Some(0),
+        search_end: None,
     }));
     db.save_session(SavedPlayback {
         queue,
@@ -164,6 +165,30 @@ async fn saved_shuffle_keeps_duplicate_slots_and_history_after_checkpoint_and_ba
     restored.toggle_shuffle();
     db.save_playback(restored, 345).await.unwrap();
     assert!(!db.playback(true).await.unwrap().0.shuffle);
+}
+
+#[tokio::test]
+async fn upgrading_a_legacy_context_keeps_its_manual_queue_and_cursor() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    let mut queue = saved_queue(&[1, 2], 0);
+    queue.play_from(saved_queue(&[3, 4], 0), None, false);
+    db.save_playback(queue, 123).await.unwrap();
+    db.run(|db, _| {
+        db.execute_batch(
+            "ALTER TABLE playback_context DROP COLUMN search_end;
+             PRAGMA user_version=6;",
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let db = Database::open(&storage).unwrap();
+    let (queue, ms) = db.playback(false).await.unwrap();
+    assert_eq!(ms, 123);
+    assert_eq!(queue.current().unwrap().id, "local:3");
+    assert_eq!(queue.upcoming(true).unwrap().id, "local:2");
+    assert_eq!(queue.context.unwrap().search_end, None);
 }
 
 #[tokio::test]

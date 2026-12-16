@@ -119,6 +119,7 @@ impl Queue {
         if index >= self.tracks.len() {
             return false;
         }
+        self.leave_search();
         if self.shuffle && self.index != index {
             let Some(rank) = self.order.iter().position(|&slot| slot == index) else {
                 return false;
@@ -142,15 +143,28 @@ impl Queue {
         if index >= self.tracks.len() {
             return None;
         }
+        let rank = if self.shuffle {
+            self.order.iter().position(|&slot| slot == index)?
+        } else {
+            index
+        };
         let track = self.tracks.remove(index);
         self.slot_revision = self.slot_revision.wrapping_add(1);
+        if index == self.index && self.search_end() == Some(rank) {
+            self.context = None;
+        }
         if let Some(context) = &mut self.context {
             context.slot = context
                 .slot
                 .and_then(|slot| (slot != index).then(|| slot - usize::from(slot > index)));
+            if let Some(end) = &mut context.search_end
+                && rank <= *end
+            {
+                *end = end.saturating_sub(1);
+            }
         }
         if self.shuffle {
-            if self.order[..self.cursor].contains(&index) {
+            if rank < self.cursor {
                 self.cursor -= 1;
             }
             self.order.retain_mut(|i| {
@@ -204,8 +218,9 @@ impl Queue {
         if !self.order.is_empty() {
             self.order.swap(start, self.index);
         }
-        for i in (start + 2..self.order.len()).rev() {
-            let j = start + 1 + rng.hash_one(i) as usize % (i - start);
+        let fixed = self.search_end().unwrap_or(start);
+        for i in (fixed + 2..self.order.len()).rev() {
+            let j = fixed + 1 + rng.hash_one(i) as usize % (i - fixed);
             self.order.swap(i, j);
         }
     }
@@ -237,9 +252,11 @@ impl Queue {
         wrap: bool,
         available: impl Fn(&Track) -> bool,
     ) -> Option<usize> {
-        let last = self.tracks.len().checked_sub(1)?;
+        let last = self
+            .search_end()
+            .unwrap_or(self.tracks.len().checked_sub(1)?);
         let mut rank = self.rank();
-        for _ in 0..self.tracks.len() {
+        for _ in 0..=last {
             rank = match forward {
                 true if rank < last => rank + 1,
                 false if rank > 0 => rank - 1,

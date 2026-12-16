@@ -8,6 +8,8 @@ pub struct Context {
     pub slot: Option<usize>,
     // At this rank, Previous crosses back into the visible queue.
     pub boundary: Option<usize>,
+    // Search follows visible history and explicit Play Next requests only up to this rank.
+    pub search_end: Option<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -27,10 +29,11 @@ impl Queue {
         let Some(context) = &mut self.context else {
             return;
         };
+        let keep = context.search_end.unwrap_or(self.cursor) + 1;
         if self
             .order
             .iter()
-            .take(self.cursor + 1)
+            .take(keep)
             .enumerate()
             .all(|(rank, &slot)| rank == slot)
         {
@@ -38,7 +41,7 @@ impl Queue {
         }
         // Restore only the pending requests to insertion order. Apply the permutation
         // in place, keeping the rows before the cursor in their playback order.
-        self.order[self.cursor + 1..].sort_unstable();
+        self.order[keep..].sort_unstable();
         context.slot = context
             .slot
             .and_then(|slot| self.order.iter().position(|&i| i == slot));
@@ -54,18 +57,53 @@ impl Queue {
         }
     }
 
-    pub fn play_from(&mut self, mut list: Queue, provider: Option<String>, before_first: bool) {
+    pub fn play_from(&mut self, list: Queue, provider: Option<String>, before_first: bool) {
+        self.start_list(list, provider, before_first, false);
+    }
+
+    pub fn play_search(&mut self, list: Queue, provider: Option<String>, before_first: bool) {
+        self.start_list(list, provider, before_first, true);
+    }
+
+    pub(crate) fn search_end(&self) -> Option<usize> {
+        self.context.as_ref()?.search_end
+    }
+
+    pub(super) fn leave_search(&mut self) {
+        if self.search_end().is_some() {
+            self.context = None;
+            self.projected_played = false;
+        }
+    }
+
+    fn start_list(
+        &mut self,
+        mut list: Queue,
+        provider: Option<String>,
+        before_first: bool,
+        search: bool,
+    ) {
         let Some(track) = list.current() else {
             return;
         };
         // A past occurrence must never turn the rest of the history into requests.
         let existing = self.tracks.iter().position(|t| t.id == track.id);
         let replay = existing.and_then(|slot| self.take_past(slot)).is_some();
-        let existing = existing.filter(|_| !replay);
+        let mut existing = existing.filter(|_| !replay);
+        // Move a matching request to the selection, without skipping requests ahead of it.
+        if search
+            && let Some(slot) = existing
+            && slot != self.index
+        {
+            self.remove(slot);
+            existing = None;
+        }
         let auto = self.context.as_ref().and_then(|c| c.slot);
         if let Some(slot) = existing {
             self.tracks[slot].clone_from(track);
-            self.select(slot);
+            if slot != self.index {
+                self.select(slot);
+            }
         } else if auto == Some(self.index) && !self.projected_played {
             self.tracks[self.index].clone_from(track);
         } else if before_first && !self.tracks.is_empty() {
@@ -86,9 +124,10 @@ impl Queue {
             replay || self.projected_played && existing.is_some() && existing == auto;
         self.context = Some(Box::new(Context {
             boundary: (self.rank() > 0).then(|| list.rank()),
+            search_end: search.then(|| self.rank()),
             list,
             provider,
-            slot: (existing.is_none() || existing == auto).then_some(self.index),
+            slot: (search || existing.is_none() || existing == auto).then_some(self.index),
         }));
     }
 
@@ -96,6 +135,7 @@ impl Queue {
         let Some(track) = self.take_past(slot) else {
             return self.select(slot);
         };
+        self.leave_search();
         self.insert_current(track);
         true
     }
@@ -144,19 +184,22 @@ impl Queue {
         };
         let projected = context.slot == Some(self.index);
         let list = &context.list;
-        let manual_first =
+        let visible_first =
             forward || self.projected_played || context.boundary.is_none_or(|r| r == list.rank());
         if !forward && !projected {
             return self
                 .destination_rank(false, wrap, available)
                 .map(Destination::Visible);
         }
-        if manual_first && let Some(rank) = self.destination_rank(forward, false, &available) {
+        if visible_first && let Some(rank) = self.destination_rank(forward, false, &available) {
             return Some(Destination::Visible(rank));
         }
         let eligible = |track: &Track| (projected || track.id != current.id) && available(track);
         if let Some(rank) = list.destination_rank(forward, wrap, eligible) {
             return Some(Destination::Catalog(rank));
+        }
+        if forward && context.search_end.is_some() {
+            return None;
         }
         self.destination_rank(forward, wrap, available)
             .map(Destination::Visible)
@@ -202,7 +245,7 @@ impl Queue {
             Destination::Visible(rank) => return self.move_to_rank(rank),
             Destination::Catalog(rank) => rank,
         };
-        let Some(mut context) = self.context.take() else {
+        let Some(context) = self.context.as_ref() else {
             return false;
         };
         if forward
@@ -210,26 +253,31 @@ impl Queue {
             && context.slot == Some(self.index)
             && let Some(start) = self.completed_cycle(&context.list, rank, available)
         {
-            self.context = Some(context);
             return self.move_to_rank(start);
         }
-        let moved = context.list.move_to_rank(rank);
-        if moved && let Some(track) = context.list.current() {
-            let replace = context.slot == Some(self.index) && !(forward && self.projected_played);
-            let request = self.prepare_request(&track.id);
-            if request == Request::Current || replace {
-                self.tracks[self.index].clone_from(track);
-            } else {
-                self.insert_current(track.clone());
-            }
-            context.slot = Some(self.index);
-            if !replace {
-                context.boundary = Some(rank);
-            }
-            self.projected_played =
-                request == Request::Moved || request == Request::Current && self.projected_played;
+        let Some(track) = self.preview(destination).cloned() else {
+            return false;
+        };
+        let replace = context.slot == Some(self.index) && !(forward && self.projected_played);
+        // Keep the context attached while removing duplicates so its ranks move too.
+        let request = self.prepare_request(&track.id);
+        if request == Request::Current || replace {
+            self.tracks[self.index] = track;
+        } else {
+            self.insert_current(track);
         }
-        self.context = Some(context);
-        moved
+        let current = self.rank();
+        let context = self.context.as_mut().unwrap();
+        context.list.move_to_rank(rank);
+        context.slot = Some(self.index);
+        if forward && context.search_end.is_some() {
+            context.search_end = Some(current);
+        }
+        if !replace {
+            context.boundary = Some(rank);
+        }
+        self.projected_played =
+            request == Request::Moved || request == Request::Current && self.projected_played;
+        true
     }
 }

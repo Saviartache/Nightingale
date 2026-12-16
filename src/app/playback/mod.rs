@@ -245,6 +245,10 @@ impl Model {
 
     fn interrupt(&mut self) {
         self.player.continuation.cancel();
+        self.interrupt_audio();
+    }
+
+    fn interrupt_audio(&mut self) {
         self.player.revision = self.player.revision.wrapping_add(1);
         if self.player.active
             && let Err(error) = self.native.control(Control::Stop)

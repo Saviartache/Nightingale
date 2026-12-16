@@ -110,6 +110,24 @@ async fn replaying_a_catalog_track_rewrites_slots_even_when_the_length_stays_the
 }
 
 #[tokio::test]
+async fn search_appends_preserve_the_boundary_even_after_going_back() {
+    let (_temp, mut model) = ready();
+    let list = std::mem::take(&mut model.player.queue);
+    model.player.queue.play_search(list, None, false);
+    run_save(&mut model, Write::Full).await;
+    assert!(model.player.queue.advance(true));
+    assert!(model.player.queue.previous());
+    model.player.queue.push(song(9));
+    run_save(&mut model, Write::Append(2)).await;
+    let (mut queue, _) = model.db.playback(false).await.unwrap();
+    assert_eq!(queue.current(), Some(&song(0)));
+    assert_eq!(queue.context.as_ref().unwrap().search_end, Some(1));
+    assert!(queue.advance(false));
+    assert_eq!(queue.current(), Some(&song(1)));
+    assert_eq!(queue.upcoming(true), Some(&song(2)));
+}
+
+#[tokio::test]
 async fn completed_tracks_coalesce_as_appends_even_if_the_user_goes_back_during_save() {
     let (_temp, mut model) = ready();
     let list = std::mem::take(&mut model.player.queue);

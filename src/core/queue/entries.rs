@@ -17,6 +17,9 @@ impl Queue {
     pub fn insert_next(&mut self, track: Track) {
         if self.prepare_request(&track.id) != Request::Current {
             self.insert_after_current(track);
+            if let Some(end) = self.context.as_mut().and_then(|c| c.search_end.as_mut()) {
+                *end += 1;
+            }
         }
     }
 
@@ -86,7 +89,10 @@ impl Queue {
         if keep_current {
             keep.insert(self.tracks[self.index].id.as_str(), self.index);
         }
-        if let Some(slot) = self.context.as_mut().and_then(|c| c.slot.as_mut()) {
+        if let Some(context) = &mut self.context
+            && context.search_end.is_none()
+            && let Some(slot) = context.slot.as_mut()
+        {
             *slot = keep[self.tracks[*slot].id.as_str()];
         }
 
@@ -94,14 +100,34 @@ impl Queue {
         for slot in keep.into_values() {
             remap[slot] = Some(0);
         }
-        for (next, slot) in remap.iter_mut().flatten().enumerate() {
-            *slot = next;
-        }
-        self.retain_slots(&remap, keep_current);
+        self.retain_slots(remap, keep_current);
         true
     }
 
-    fn retain_slots(&mut self, remap: &[Option<usize>], keep_current: bool) {
+    #[cfg(feature = "desktop")]
+    pub(crate) fn retain_upcoming(&mut self, keep: impl Fn(&Track) -> bool) {
+        let mut remap = vec![Some(0); self.tracks.len()];
+        for rank in self.rank() + 1..self.tracks.len() {
+            let slot = self.slot(rank).unwrap();
+            if !keep(&self.tracks[slot]) {
+                remap[slot] = None;
+            }
+        }
+        if remap.contains(&None) {
+            self.retain_slots(remap, true);
+        }
+    }
+
+    fn retain_slots(&mut self, mut remap: Vec<Option<usize>>, keep_current: bool) {
+        for (next, slot) in remap.iter_mut().flatten().enumerate() {
+            *slot = next;
+        }
+        if let Some(end) = self.context.as_mut().and_then(|c| c.search_end.as_mut()) {
+            let removed = (0..=*end)
+                .filter(|&rank| remap[if self.shuffle { self.order[rank] } else { rank }].is_none())
+                .count();
+            *end = end.saturating_sub(removed);
+        }
         let mut slots = remap.iter();
         self.tracks.retain(|_| slots.next().unwrap().is_some());
         if let Some(context) = &mut self.context {

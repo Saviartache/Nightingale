@@ -81,10 +81,9 @@ impl Model {
         let search = self.plan_continuation(true);
         self.player.position = 0;
         if self.player.searching() {
-            // The decoder has drained. Keep the pending lookup cancellable via Pause.
-            self.player.active = false;
-            self.player.playing = false;
-            self.player.streaming = false;
+            // Next can arrive before the decoder drains. Keep the same lookup alive.
+            self.cancel_prefetch();
+            self.interrupt_audio();
             self.player.continuation.waiting = true;
             self.publish();
         } else {
@@ -113,9 +112,13 @@ impl Model {
             Err(error) => return self.error(error),
         };
         let queue = &mut self.player.queue;
-        let (queue, provider, hidden) = match &mut queue.context {
-            Some(context) => (&mut context.list, context.provider.as_deref(), true),
-            None => (queue, None, false),
+        let (queue, provider, visible) = match &mut queue.context {
+            Some(context) => (
+                &mut context.list,
+                context.provider.as_deref(),
+                Some(queue.tracks.as_slice()),
+            ),
+            None => (queue, None, None),
         };
         let before = queue.tracks.len();
         for track in tracks
@@ -123,7 +126,13 @@ impl Model {
             .filter(|t| provider.is_none_or(|id| id == t.provider))
             .filter(queue::available(&self.providers))
         {
-            if queue.tracks.iter().any(|entry| entry.id == track.id) {
+            // A request may have been added after the recommendation snapshot.
+            if queue
+                .tracks
+                .iter()
+                .chain(visible.unwrap_or_default())
+                .any(|entry| entry.id == track.id)
+            {
                 continue;
             }
             queue.push_row(track);
@@ -136,13 +145,12 @@ impl Model {
             return Task::none();
         }
         state.added += count;
-        let advance = waiting && self.step_queue(true, true);
-        let write = if hidden {
+        let write = if visible.is_some() {
             Write::Full
         } else {
             Write::Append(count)
         };
-        if advance {
+        if waiting && self.step_queue(true, true) {
             return self.start(0, false, write);
         }
         Task::batch([self.persist(write), self.prefetch(), self.load_art()])

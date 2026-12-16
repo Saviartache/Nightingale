@@ -120,6 +120,7 @@ async fn profile_large_catalog_context() {
                 slot: i + 1,
                 index: i + 1,
                 boundary: None,
+                search_end: None,
             }),
         };
         let start = Instant::now();

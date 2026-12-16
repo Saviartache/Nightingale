@@ -94,12 +94,15 @@ impl Model {
                 slot: c.slot?,
                 index: c.list.index,
                 boundary: c.boundary,
+                search_end: c.search_end,
             })
         });
         let moved = context != self.saving.context;
+        let search_changed =
+            context.and_then(|c| c.search_end) != self.saving.context.and_then(|c| c.search_end);
         let write = match write {
             _ if self.saving.slot_revision != queue.slot_revision => Full,
-            Position if moved && context.is_none_or(|c| c.slot != index) => Full,
+            Position if search_changed || moved && context.is_none_or(|c| c.slot != index) => Full,
             _ => write,
         };
         let position = self.player.position;
