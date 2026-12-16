@@ -31,11 +31,10 @@ pub(super) fn view(model: &Model, track: &Track) -> Option<View<'static>> {
     }
     Some(
         Button::new(content)
+            .ghost(false)
             .padding(0)
             .height(16)
             .on_press(Msg::MiniAction(Action::CycleBadge))
-            .build()
-            .style(uikit::button::tab(false))
             .into(),
     )
 }

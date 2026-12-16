@@ -27,7 +27,7 @@ pub(super) fn bar(model: &Model) -> View<'_> {
         label(
             rule.artist.as_deref().unwrap_or(lang.all_artists()),
             size::LEAD,
-            LabelTone::Normal
+            LabelTone::Inherit
         ),
     ]
     .align_y(Center)

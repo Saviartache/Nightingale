@@ -119,12 +119,11 @@ fn now(model: &Model) -> View<'_> {
     .spacing(gap::XS);
     row![
         Button::new(cover(model, current, 44.0))
+            .ghost(false)
             .padding(0)
             .width(44.into())
             .height(44)
-            .on_press_maybe(current.map(|_| Msg::Fullscreen))
-            .build()
-            .style(uikit::button::tab(false)),
+            .on_press_maybe(current.map(|_| Msg::Fullscreen)),
         container(labels).clip(true).width(Fill)
     ]
     .spacing(gap::MD)

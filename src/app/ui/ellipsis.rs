@@ -20,6 +20,7 @@ struct State {
 
 pub(super) enum Tone {
     Normal,
+    Inherit,
     Muted,
     Accent,
 }
@@ -110,7 +111,7 @@ impl Widget<Msg, Theme, Renderer> for Label<'_> {
         tree: &Tree,
         renderer: &mut Renderer,
         theme: &Theme,
-        _style: &renderer::Style,
+        style: &renderer::Style,
         layout: Layout<'_>,
         _cursor: mouse::Cursor,
         viewport: &Rectangle,
@@ -121,6 +122,7 @@ impl Widget<Msg, Theme, Renderer> for Label<'_> {
         let palette = theme.palette();
         let color = match self.tone {
             Tone::Normal => palette.text,
+            Tone::Inherit => style.text_color,
             Tone::Muted => ink::level(&palette, ink::SECONDARY),
             Tone::Accent => uikit::color::mix(palette.text, palette.primary, ink::SECONDARY),
         };

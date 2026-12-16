@@ -19,6 +19,8 @@ mod dialog_frame;
 mod fullscreen_controls;
 #[path = "icon_geometry.rs"]
 mod icon_geometry;
+#[path = "keycaps.rs"]
+mod keycaps;
 #[path = "language.rs"]
 mod language;
 #[path = "list_spacing.rs"]

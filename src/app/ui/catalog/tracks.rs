@@ -80,12 +80,11 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         (Some(Msg::Player(play)), None)
     };
     let content = Button::new(track_content(model, track, current))
+        .ghost(false)
         .height(TRACK_CONTENT_HEIGHT)
         .width(Fill)
         .padding([0.0, gap::SM])
-        .on_press_maybe(play)
-        .build()
-        .style(uikit::button::tab(false));
+        .on_press_maybe(play);
     let lang = model.config.language;
     let actions = row![
         action(glyph::INFO_CIRCLE, lang.track_info(), Msg::Details(index)),

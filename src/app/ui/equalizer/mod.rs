@@ -85,8 +85,7 @@ fn toolbar(lang: Language, eq: Equalizer) -> View<'static> {
 
 fn button(symbol: char, action: Action) -> View<'static> {
     icons::square(symbol, CONTROL, icons::COMPACT)
+        .ghost(false)
         .on_press(Msg::Equalizer(action))
-        .build()
-        .style(uikit::button::tab(false))
         .into()
 }

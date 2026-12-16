@@ -82,9 +82,11 @@ pub(super) fn snapshots_with_mouse<const N: usize>(
     frames.map(|(ms, cursor, mouse)| {
         let now = start + Duration::from_millis(ms);
         let mut messages = Vec::new();
-        let mut shell = Shell::new(&mut messages);
+        let mut request = window::RedrawRequest::Wait;
         let redraw = Event::Window(window::Event::RedrawRequested(now));
         for event in mouse.map(Event::Mouse).into_iter().chain([redraw]) {
+            // Mouse capture must not carry over to the redraw event.
+            let mut shell = Shell::new(&mut messages);
             widget.update(
                 &mut tree,
                 &event,
@@ -95,6 +97,7 @@ pub(super) fn snapshots_with_mouse<const N: usize>(
                 &mut shell,
                 &node.bounds(),
             );
+            request = request.min(shell.redraw_request());
         }
         renderer.reset(node.bounds());
         widget.draw(
@@ -108,6 +111,6 @@ pub(super) fn snapshots_with_mouse<const N: usize>(
         );
         let rgba = Headless::screenshot(renderer, pixels, scale as f32, Color::TRANSPARENT);
         let frame = image::RgbaImage::from_raw(pixels.width, pixels.height, rgba).unwrap();
-        (frame, shell.redraw_request())
+        (frame, request)
     })
 }

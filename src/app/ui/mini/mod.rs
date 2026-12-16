@@ -113,15 +113,8 @@ fn button(
     active: bool,
 ) -> View<'static> {
     icons::square(symbol, CONTROL, icons::COMPACT)
+        .ghost(active)
         .on_press_maybe(action.into())
-        .build()
-        .style(move |theme, status| {
-            if active {
-                uikit::button::ghost(theme, status)
-            } else {
-                uikit::button::tab(false)(theme, status)
-            }
-        })
         .into()
 }
 

@@ -223,9 +223,8 @@ fn muted<'a>(label: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
 
 fn tool<'a>(symbol: char, message: impl Into<Option<Msg>>) -> View<'a> {
     icons::button(symbol)
+        .ghost(false)
         .on_press_maybe(message.into())
-        .build()
-        .style(uikit::button::tab(false))
         .into()
 }
 
