@@ -7,8 +7,7 @@ val native = rootProject.file("native")
 val repo = rootDir.parentFile
 val ndkRevision = "30.0.16248370"
 val minimumApi = 26
-val abi = providers.gradleProperty("nightingaleAbi").orElse("arm64-v8a").get()
-require(abi == "arm64-v8a" || abi == "x86_64")
+val abi = "arm64-v8a"
 val appVersion = repo.resolve("Cargo.toml").useLines { lines ->
     lines.first { it.startsWith("version = ") }.substringAfter('"').substringBefore('"')
 }
@@ -25,6 +24,7 @@ android {
         versionCode = 1
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk.abiFilters.add(abi)
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21

@@ -14,13 +14,7 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    name: ${{ matrix.abi }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { abi: arm64-v8a, target: aarch64-linux-android }
-          - { abi: x86_64, target: x86_64-linux-android }
+    name: arm64-v8a
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -47,20 +41,19 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" "ndk;30.0.16248370"
           fi
           rustup toolchain install
-          rustup target add ${{ matrix.target }}
+          rustup target add aarch64-linux-android
       - name: Compile Android interface
         working-directory: android
-        run: gradle -PnightingaleAbi=${{ matrix.abi }} :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin
+        run: gradle :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: android/native -> target
-          key: ${{ matrix.abi }}
+          key: arm64-v8a
           cache-on-failure: true
       - name: Install Rust Android builder
         run: |
           cargo install cargo-ndk --version 4.1.2 --locked
       - name: Verify native library
-        if: matrix.abi == 'arm64-v8a'
         working-directory: android/native
         run: |
           sudo apt-get update
@@ -70,56 +63,23 @@ jobs:
           cargo test --locked --lib
       - name: Assemble and test
         working-directory: android
-        run: gradle -PnightingaleAbi=${{ matrix.abi }} :app:assembleDebug :app:testDebugUnitTest
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
       - name: Check Android lint
-        if: matrix.abi == 'arm64-v8a'
         working-directory: android
         run: |
           trap 'find app/build/intermediates -name lint-results-debug.txt -exec cat {} +' EXIT
-          gradle -PnightingaleAbi=${{ matrix.abi }} :app:lintDebug
-      - name: Check APK signature and native library
+          gradle :app:lintDebug
+      - name: Verify signature and ARM64-only packaging
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
-          unzip -t "$apk" "lib/${{ matrix.abi }}/libnightingale_android.so"
+          unzip -t "$apk" lib/arm64-v8a/libnightingale_android.so
+          abis=$(unzip -Z1 "$apk" | awk -F/ '$1 == "lib" { print $2 }' | sort -u)
+          echo "Packaged ABIs: $abis"
+          test "$abis" = arm64-v8a
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: matrix.abi == 'arm64-v8a'
         with:
           name: Nightingale-Android-arm64-v8a
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           compression-level: 0
-      - name: Enable the Android emulator
-        if: matrix.abi == 'x86_64'
-        working-directory: android
-        run: |
-          gradle -PnightingaleAbi=x86_64 :app:assembleDebugAndroidTest
-          gradle --stop
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends acl
-          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-      - name: Launch app and verify JNI on Android
-        if: matrix.abi == 'x86_64'
-        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
-        with:
-          api-level: 35
-          arch: x86_64
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -no-boot-anim -no-audio -camera-back none
-          working-directory: android
-          script: |
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am start -W io.github.saviartache.nightingale/.MainActivity
-            adb shell uiautomator dump /dev/null
-            adb shell pidof io.github.saviartache.nightingale
-            adb shell screencap -p /sdcard/Nightingale.png
-            adb pull /sdcard/Nightingale.png Nightingale.png
-            adb shell am force-stop io.github.saviartache.nightingale
-            adb shell am instrument -w io.github.saviartache.nightingale.test/androidx.test.runner.AndroidJUnitRunner | awk '{ print } /^OK \([1-9][0-9]* tests\)/ { passed=1 } END { exit !passed }' || { adb logcat -d -b crash -t 80; exit 1; }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && matrix.abi == 'x86_64' && hashFiles('android/Nightingale.png') != ''
-        with:
-          name: Nightingale-Android-preview
-          path: android/Nightingale.png
-          if-no-files-found: error
