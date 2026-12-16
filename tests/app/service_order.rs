@@ -1,8 +1,8 @@
 use crate::app::{Bootstrap, Message, Model, Page};
 use crate::plugins::providers::{MusicProvider, ProviderCapabilities, ProviderRegistry};
 use crate::storage::Storage;
-use iced::Task;
 use std::sync::Arc;
+use uikit::Task;
 
 pub(crate) struct Service(pub(crate) &'static str, pub(crate) &'static str);
 pub(crate) const EXTERNAL: Service = Service("links", "Links");

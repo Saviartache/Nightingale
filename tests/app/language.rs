@@ -2,7 +2,7 @@ use super::super::{settings, startup};
 use super::*;
 use crate::app::preferences::Action;
 use crate::i18n::Language::{self, En, Ru};
-use iced::Vector;
+use uikit::Vector;
 use uikit::layout::gap;
 
 fn select_language(renderer: &Renderer, model: &Model, language: Language) -> Msg {

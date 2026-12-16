@@ -1,8 +1,8 @@
 use super::super::{provider_badge, settings};
 use super::*;
-use iced::widget::Toggler;
 use render::Labels;
 use uikit::layout::gap;
+use uikit::widgets::Toggle;
 
 #[tokio::test]
 async fn provider_badges_align_captions_and_fit_full_names() {
@@ -109,7 +109,7 @@ async fn provider_tiles_separate_rows_and_keep_switches_beside_titles() {
             assert!(hint.y >= title.y + title.height + gap::XS);
             bottom = bottom.max(hint.y + hint.height);
 
-            let x = hint.x + hint.width - Toggler::<Msg>::DEFAULT_SIZE;
+            let x = hint.x + hint.width - Toggle::<Msg>::DEFAULT_SIZE;
             let switch = Point::new(x, title.center_y());
             let (_, _, messages) = interact(
                 &renderer,

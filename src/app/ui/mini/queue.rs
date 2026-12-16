@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::mini::{ROW, SEARCH};
-use iced::widget::column;
+use uikit::widget::column;
 use uikit::widgets::DropZone;
 
 pub(super) fn view(model: &Model) -> View<'_> {
@@ -132,7 +132,11 @@ fn tracks(model: &Model, len: usize) -> View<'_> {
         |first, visible| Msg::MiniAction(Action::Scroll(first, visible)),
         entries,
     );
-    List::MiniQueue.view(list)
+    ScrollList::new(list)
+        .id(crate::app::mini::LIST)
+        .compact()
+        .outside(0.0)
+        .into()
 }
 
 fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
@@ -170,11 +174,9 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
         .list_row(current)
         .width(Fill)
         .height(ROW)
-        .padding(iced::padding::right(gap::SM))
+        .padding(uikit::padding::right(gap::SM))
         .on_press(Msg::Player(play));
-    mouse_area(play)
-        .on_right_press(Msg::Player(Player::Remove(slot)))
-        .into()
+    uikit::widgets::controls::context_action(play, Some(Msg::Player(Player::Remove(slot))))
 }
 
 fn footer(model: &Model) -> View<'_> {
@@ -194,13 +196,11 @@ fn footer(model: &Model) -> View<'_> {
         tool(glyph::TRASH, Msg::Player(Player::Clear)),
         tool(icons::PLAYLIST_PLAY, Msg::MiniAction(Action::Current)),
         Space::new().width(Fill),
-        text(count)
-            .size(size::MICRO)
-            .style(iced::widget::text::secondary),
+        text(count).size(size::MICRO).style(text::secondary),
     ]
     .spacing(gap::XS)
     .align_y(Center)
-    .padding(iced::Padding {
+    .padding(uikit::Padding {
         left: gap::XS,
         right: gap::XL,
         ..Default::default()

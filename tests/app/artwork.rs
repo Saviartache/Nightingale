@@ -69,7 +69,7 @@ fn accent_selects_a_vibrant_hue_and_follows_cover_replacement() {
     preview.extend([20, 160, 40, 255].repeat(12));
     preview.extend([255, 0, 0, 0].repeat(12));
     art.previews(vec![(name.clone(), Some(preview))]);
-    let green = Some(iced::Color::from_rgb(0.125, 1.0, 0.25));
+    let green = Some(uikit::Color::from_rgb(0.125, 1.0, 0.25));
     assert_eq!(art.accent(&track), green);
     art.loaded(name.clone(), None);
     assert_eq!(art.accent(&track), green);
@@ -90,7 +90,7 @@ fn neutral_covers_remain_monochrome_and_transparent_previews_have_no_accent() {
     for grey in [0, 96, 255] {
         let pixels = [grey, grey, grey, 255].repeat(64);
         art.previews(vec![(key(&track).to_owned(), Some(pixels))]);
-        assert_eq!(art.accent(&track), Some(iced::Color::WHITE));
+        assert_eq!(art.accent(&track), Some(uikit::Color::WHITE));
     }
     let transparent = [255, 0, 0, 0].repeat(64);
     art.previews(vec![(key(&track).to_owned(), Some(transparent))]);

@@ -1,7 +1,7 @@
 use super::super::dialog::show;
 use super::*;
-use iced::{Theme, mouse::Interaction};
 use uikit::tokens::type_scale;
+use uikit::{Theme, mouse::Interaction};
 
 pub(in crate::app::ui) fn frame_actions(renderer: &Renderer, view: View<'_>) -> Vec<Msg> {
     frame_buttons(renderer, view)

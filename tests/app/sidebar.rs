@@ -1,7 +1,7 @@
 use super::super::sidebar::view as sidebar;
 use super::*;
 use crate::app::service_order::tests::Service;
-use iced::Vector;
+use uikit::Vector;
 
 #[tokio::test]
 async fn expanded_services_scroll_to_the_last_provider_and_collapse_to_the_active_one() {
@@ -27,7 +27,7 @@ async fn expanded_services_scroll_to_the_last_provider_and_collapse_to_the_activ
     assert!(selected.y < history.y && history.y < AREA.height);
 }
 
-fn services() -> (tempfile::TempDir, Model, iced::Task<Msg>) {
+fn services() -> (tempfile::TempDir, Model, uikit::Task<Msg>) {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();
     let boot = Bootstrap::isolated(storage).unwrap();

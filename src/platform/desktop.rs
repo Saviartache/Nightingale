@@ -1,5 +1,7 @@
-use iced::{Size, window};
-use uikit::window::{HEADER_HEIGHT, frame};
+use uikit::window::HEADER_HEIGHT;
+#[cfg(windows)]
+use uikit::window::frame;
+use uikit::{Error, Size, window};
 #[cfg(windows)]
 use windows::Win32::Graphics::Dwm::{DWM_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND};
 
@@ -18,7 +20,7 @@ mod tests;
 const APP_ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon.png"));
 const TRAY_ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tray.png"));
 
-pub(crate) fn tray_icon(light: bool) -> Result<window::Icon, iced::Error> {
+pub(crate) fn tray_icon(light: bool) -> Result<window::Icon, Error> {
     let mut pixels = decode(TRAY_ICON)?;
     if !light {
         image::imageops::invert(&mut pixels);
@@ -26,41 +28,28 @@ pub(crate) fn tray_icon(light: bool) -> Result<window::Icon, iced::Error> {
     icon(pixels)
 }
 
-fn decode(png: &[u8]) -> Result<image::RgbaImage, iced::Error> {
+fn decode(png: &[u8]) -> Result<image::RgbaImage, Error> {
     image::load_from_memory_with_format(png, image::ImageFormat::Png)
         .map(image::DynamicImage::into_rgba8)
-        .map_err(|e| iced::Error::WindowCreationFailed(e.into()))
+        .map_err(|e| Error::WindowCreationFailed(e.into()))
 }
 
-fn icon(pixels: image::RgbaImage) -> Result<window::Icon, iced::Error> {
+fn icon(pixels: image::RgbaImage) -> Result<window::Icon, Error> {
     let (width, height) = pixels.dimensions();
     window::icon::from_rgba(pixels.into_raw(), width, height)
-        .map_err(|e| iced::Error::WindowCreationFailed(e.into()))
+        .map_err(|e| Error::WindowCreationFailed(e.into()))
 }
 
-pub(crate) fn window_settings() -> Result<window::Settings, iced::Error> {
+pub(crate) fn window_settings() -> Result<window::Settings, Error> {
     // macOS берёт значок из .app для всего процесса.
     let icon = if cfg!(target_os = "macos") {
         None
     } else {
         Some(icon(decode(APP_ICON)?)?)
     };
-    Ok(window::Settings {
-        icon,
-        size: frame::outer(DEFAULT_SIZE),
-        min_size: Some(frame::outer(MIN_SIZE)),
-        decorations: false,
-        transparent: true,
-        exit_on_close_request: false,
-        #[cfg(target_os = "linux")]
-        platform_specific: window::settings::PlatformSpecific {
-            application_id: env!("CARGO_PKG_NAME").to_owned(),
-            ..frame::platform()
-        },
-        #[cfg(not(target_os = "linux"))]
-        platform_specific: frame::platform(),
-        ..Default::default()
-    })
+    Ok(window::Settings::framed(DEFAULT_SIZE, MIN_SIZE)
+        .icon(icon)
+        .application_id(env!("CARGO_PKG_NAME")))
 }
 
 #[cfg(windows)]
@@ -73,7 +62,7 @@ fn corner_preference(fullscreen: bool) -> DWM_WINDOW_CORNER_PREFERENCE {
 }
 
 #[cfg(windows)]
-pub(crate) fn set_corners(id: window::Id, fullscreen: bool) -> iced::Task<()> {
+pub(crate) fn set_corners(id: window::Id, fullscreen: bool) -> uikit::Task<()> {
     use window::raw_window_handle::RawWindowHandle;
     use windows::Win32::Foundation::{E_INVALIDARG, HWND};
     use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DwmSetWindowAttribute};

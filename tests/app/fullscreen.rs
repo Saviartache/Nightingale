@@ -18,7 +18,7 @@ fn player() -> (tempfile::TempDir, App) {
     let mut window = chrome::Window::default();
     let _ = window.update(chrome::Action::Open(
         window::Id::unique(),
-        iced::Size::new(1024.0, 720.0),
+        uikit::Size::new(1024.0, 720.0),
     ));
     let app = App {
         appearance: Appearance::load(Some(temp.path().to_owned())),
@@ -35,7 +35,7 @@ async fn expanding_the_player_leaves_window_management_to_the_user() {
     let (_temp, mut app) = player();
     assert_eq!(app.update(Message::Fullscreen).units(), 0);
     assert!(app.model.as_ref().unwrap().fullscreen.open());
-    let size = iced::Size::new(1150.0, 770.0);
+    let size = uikit::Size::new(1150.0, 770.0);
     let _ = app.update(Message::Window(chrome::Action::Resized(size)));
     let _ = app.update(Message::Window(chrome::Action::Maximized(size, true)));
     assert!(app.window.maximized());

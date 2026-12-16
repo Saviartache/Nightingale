@@ -10,8 +10,8 @@ use super::*;
 use crate::plugins::providers::CatalogKind;
 pub(super) use discovery::{related, search_kind};
 pub(super) use filters::artists;
-use iced::widget::column;
 use uikit::control::CONTROL_HEIGHT;
+use uikit::widget::column;
 
 const COVER: f32 = 40.0;
 const DURATION_WIDTH: f32 = 48.0;
@@ -234,7 +234,7 @@ fn playlists(model: &Model) -> View<'_> {
         container(open).height(TRACK_ROW)
     });
     let list = viewport::rows(model, &range, entries.len(), TRACK_ROW, rows);
-    List::Catalog.view(list)
+    ScrollList::panel(list).id("songs").into()
 }
 
 fn empty(model: &Model) -> View<'_> {

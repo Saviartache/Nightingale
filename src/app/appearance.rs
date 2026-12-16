@@ -1,8 +1,8 @@
 use super::{App, Message};
 use crate::storage::theme;
-use iced::{Task, Theme};
 use std::path::PathBuf;
 use uikit::ThemeType;
+use uikit::{Task, Theme};
 
 pub(super) struct Appearance {
     projects: Option<PathBuf>,
@@ -63,7 +63,7 @@ impl Appearance {
         if self.writing {
             Task::none()
         } else {
-            iced::exit()
+            uikit::exit()
         }
     }
 }
@@ -83,7 +83,7 @@ impl App {
         }
         state.writing = false;
         if state.exiting {
-            iced::exit()
+            uikit::exit()
         } else {
             Task::none()
         }

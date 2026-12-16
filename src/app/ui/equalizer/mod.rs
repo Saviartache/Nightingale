@@ -1,4 +1,3 @@
-mod bands;
 mod presets;
 
 #[cfg(all(test, feature = "desktop-test"))]
@@ -7,54 +6,61 @@ mod tests;
 
 use super::*;
 use crate::app::equalizer::Action;
-use crate::core::equalizer::{Equalizer, Preset};
-pub(super) use bands::fader;
-use iced::widget::{Stack, column, mouse_area, opaque};
+use crate::core::equalizer::{Equalizer, FREQUENCIES, LIMIT, Preset};
 pub(super) use presets::selector;
-use uikit::Sizable;
+use uikit::widget::column;
 use uikit::widgets::Toggle;
+use uikit::widgets::icons::compact_tool;
+use uikit::widgets::media::Bands;
 
 const WIDTH: f32 = 528.0;
 const HEIGHT: f32 = 212.0;
 const CONTROL: f32 = 28.0;
 
 pub(super) fn overlay<'a>(model: &Model, content: impl Into<View<'a>>) -> View<'a> {
-    // Keep the scrollable in the same widget tree when the panel opens or closes.
-    let layers = Stack::with_capacity(2).push(content);
-    let Some(focus) = model.equalizer_focus else {
-        return layers.into();
-    };
-    let panel = Card::new(controls(model, focus))
-        .floating()
-        .wh(WIDTH, HEIGHT)
-        .padding(gap::MD);
-    let layer = container(opaque(panel))
-        .align_right(Fill)
-        .align_bottom(Fill);
-    layers.push(dismiss_on_press(layer)).into()
-}
-
-fn dismiss_on_press(content: impl Into<View<'static>>) -> View<'static> {
-    mouse_area(content)
-        .on_press(Msg::Equalizer(Action::Toggle))
-        .on_right_press(Msg::Equalizer(Action::Toggle))
-        .into()
+    uikit::widgets::overlay::floating(
+        content,
+        model.equalizer_focus.map(|_| controls(model)),
+        uikit::Size::new(WIDTH, HEIGHT),
+        Msg::Equalizer(Action::Toggle),
+    )
 }
 
 pub(super) fn backdrop<'a>(model: &Model, content: View<'a>) -> View<'a> {
-    let mut layers = Stack::with_capacity(2).push(content);
-    if model.equalizer_focus.is_some() {
-        layers = layers.push(dismiss_on_press(Space::new().width(Fill).height(Fill)));
-    }
-    layers.into()
+    let dismiss = model
+        .equalizer_focus
+        .map(|_| Msg::Equalizer(Action::Toggle));
+    uikit::widgets::overlay::backdrop(content, dismiss)
 }
 
-fn controls(model: &Model, focus: usize) -> View<'static> {
+pub(super) fn bands(model: &Model) -> Bands<'static, impl Fn(usize, i8) -> Msg + Copy + use<>> {
+    let eq = model.config.equalizer;
+    Bands {
+        limit: LIMIT,
+        enabled: eq.enabled,
+        focus: model.equalizer_focus,
+        level: eq.curve().level(model.native.sample_rate()),
+        unit: model.config.language.decibels(),
+        on_change: |index, gain| Msg::Equalizer(Action::Gain(index, gain)),
+    }
+}
+
+pub(super) fn frequencies(
+    lang: Language,
+    eq: Equalizer,
+) -> impl ExactSizeIterator<Item = (String, i8)> {
+    FREQUENCIES
+        .into_iter()
+        .map(move |hz| lang.frequency(hz))
+        .zip(eq.curve().gains)
+}
+
+fn controls(model: &Model) -> View<'static> {
     let eq = model.config.equalizer;
     let lang = model.config.language;
     column![
         toolbar(lang, eq),
-        bands::view(lang, eq, focus, model.native.sample_rate()),
+        bands(model).view(frequencies(lang, eq), lang.gain(), lang.hertz()),
     ]
     .spacing(gap::SM)
     .height(Fill)
@@ -71,18 +77,15 @@ fn toolbar(lang: Language, eq: Equalizer) -> View<'static> {
     row![
         power,
         presets::picker(lang, eq.preset),
-        button(glyph::UNDO, Action::Select(Preset::Flat)),
+        compact_tool(
+            glyph::UNDO,
+            CONTROL,
+            Msg::Equalizer(Action::Select(Preset::Flat))
+        ),
         auto,
-        button(glyph::CLOSE, Action::Toggle),
+        compact_tool(glyph::CLOSE, CONTROL, Msg::Equalizer(Action::Toggle)),
     ]
     .align_y(Center)
     .spacing(gap::SM)
     .into()
-}
-
-fn button(symbol: char, action: Action) -> View<'static> {
-    icons::square(symbol, CONTROL, icons::COMPACT)
-        .ghost(false)
-        .on_press(Msg::Equalizer(action))
-        .into()
 }

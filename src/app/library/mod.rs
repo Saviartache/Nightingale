@@ -28,7 +28,7 @@ impl Model {
         };
         self.notice = None;
         self.dialog = dialog;
-        focus.map_or_else(Task::none, iced::widget::operation::focus)
+        focus.map_or_else(Task::none, uikit::widget::operation::focus)
     }
 
     pub(super) fn library_action(&mut self, action: Library) -> Task<Message> {

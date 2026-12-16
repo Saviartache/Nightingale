@@ -2,7 +2,7 @@ use super::super::fullscreen;
 use super::*;
 use crate::app::fullscreen::Action;
 use crate::platform::MediaKey;
-use iced::Theme;
+use uikit::Theme;
 
 #[path = "fullscreen_grid.rs"]
 mod grid;
@@ -67,8 +67,8 @@ impl Operation for AlbumLayout {
         _: Option<&Id>,
         bounds: Rectangle,
         content: Rectangle,
-        _: iced::Vector,
-        _: &mut dyn iced::advanced::widget::operation::Scrollable,
+        _: uikit::Vector,
+        _: &mut dyn uikit::testing::widget::operation::Scrollable,
     ) {
         self.queue = Some((bounds, content));
     }

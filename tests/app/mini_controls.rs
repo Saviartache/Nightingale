@@ -13,7 +13,7 @@ mod mini_spacing;
 
 fn opened(size: Size) -> (chrome::Window, Size) {
     let mut window = chrome::Window::default();
-    let id = iced::window::Id::unique();
+    let id = uikit::window::Id::unique();
     let _ = window.update(chrome::Action::Open(id, frame::outer(size)));
     window.mini = true;
     window.mini_layout = true;

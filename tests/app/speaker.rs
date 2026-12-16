@@ -1,20 +1,22 @@
 use super::super::buttons::{AREA, click, model, renderer};
-use super::{Msg, Player, icons, speaker};
+use super::{Msg, Player, Scale, icons, volume};
 use crate::app::{Model, Page, chrome, equalizer::Action, ui};
 use crate::core::equalizer::Preset;
-use iced::mouse::Button;
 use uikit::font::glyph;
+use uikit::mouse::Button;
 
 #[tokio::test]
 async fn speaker_clicks_distinguish_mute_from_equalizer_in_both_states() {
     let renderer = renderer().await;
-    for (muted, large, glyph) in [
-        (false, false, icons::VOLUME_HIGH),
-        (true, false, icons::VOLUME_OFF),
-        (false, true, icons::VOLUME_HIGH),
-        (true, true, icons::VOLUME_OFF),
+    let (_temp, mut model) = model();
+    for (value, scale, glyph) in [
+        (0.5, Scale::Regular, icons::VOLUME_HIGH),
+        (0.0, Scale::Regular, icons::VOLUME_OFF),
+        (0.5, Scale::Large, icons::VOLUME_HIGH),
+        (0.0, Scale::Large, icons::VOLUME_OFF),
     ] {
-        let press = |button| click(&renderer, speaker(muted, large), &glyph.to_string(), button).1;
+        model.config.volume = value;
+        let press = |button| click(&renderer, volume(&model, scale), &glyph.to_string(), button).1;
         assert!(matches!(
             press(Button::Right).as_slice(),
             [Msg::Equalizer(Action::Toggle)]

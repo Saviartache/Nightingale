@@ -2,7 +2,7 @@ use super::{Dialog, Model, Msg, Page, Player, Track, glyph, icons, view};
 use crate::app::catalog::{Filter, Sort};
 use crate::app::service_order::tests::EXTERNAL;
 use crate::app::ui::buttons::{click, model, renderer};
-use iced::mouse::Button;
+use uikit::mouse::Button;
 
 #[cfg(any(feature = "soundcloud", feature = "spotify"))]
 async fn assert_native_playback(model: &mut Model, service: &'static str, link: &str) {

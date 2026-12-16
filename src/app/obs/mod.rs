@@ -69,7 +69,7 @@ impl Model {
         let (sender, receiver) = watch::channel(Snapshot::new(self));
         self.obs = State::Starting(sender);
         let storage = self.storage.clone();
-        let events = iced::stream::channel(2, async move |mut events| {
+        let events = uikit::stream::channel(2, async move |mut events| {
             let result = server::run(ADDRESS, storage, receiver, &mut events).await;
             let end = match result {
                 Ok(()) => Event::Closed,

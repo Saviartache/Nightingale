@@ -1,6 +1,21 @@
 use super::*;
 use crate::platform::desktop::SUPER_MINI_SIZE;
-use iced::keyboard::{self, Modifiers};
+use uikit::keyboard::{self, Modifiers};
+
+fn light(renderer: &Renderer, model: &Model, window: &chrome::Window, area: Size, x: f32) -> Msg {
+    let panel = crate::app::ui::frame(window, view(model, window));
+    let point = Point::new(frame::INSET + x, frame::INSET + 14.0);
+    let (_, captured, messages) = interact(
+        renderer,
+        panel.into(),
+        Target("window control", Some(point)),
+        Button::Left,
+        frame::outer(area),
+    );
+    assert!(captured);
+    let [message]: [_; 1] = messages.try_into().expect("single window action");
+    message
+}
 
 #[tokio::test]
 async fn grain_stays_subtle_and_consistent_in_both_mini_modes() {
@@ -31,12 +46,9 @@ async fn alt_click_minimizes_the_window_and_only_affects_the_yellow_control() {
     let renderer = renderer().await;
     let (_temp, model) = model();
     let (mut window, area) = opened(MINI_SIZE);
-    let dot = |window: &chrome::Window, x| {
-        let target = Target("window control", Some(Point::new(x, 14.0)));
-        press(&renderer, &model, window, area, target).1
-    };
+    let dot = |window: &chrome::Window, x| light(&renderer, &model, window, area, x);
     let send = |window: &mut chrome::Window, event| {
-        let msg = chrome::event(event, iced::event::Status::Ignored, window.id().unwrap());
+        let msg = chrome::event(event, uikit::event::Status::Ignored, window.id().unwrap());
         if let Some(Msg::Window(action)) = msg {
             let _ = window.update(action);
         }
@@ -50,7 +62,7 @@ async fn alt_click_minimizes_the_window_and_only_affects_the_yellow_control() {
     ));
     for event in [
         modifiers(Modifiers::empty()),
-        Event::Window(iced::window::Event::Unfocused),
+        Event::Window(uikit::window::Event::Unfocused),
     ] {
         send(&mut window, modifiers(Modifiers::ALT));
         send(&mut window, event);
@@ -69,10 +81,7 @@ async fn album_controls_close_or_collapse_without_interrupting_playback() {
     model.player.position = 15_000;
     model.player.playing = true;
     let (mut window, area) = opened(MINI_SIZE);
-    let dot = |x| {
-        let target = Target("window control", Some(Point::new(x, 14.0)));
-        press(&renderer, &model, &window, area, target).1
-    };
+    let dot = |x| light(&renderer, &model, &window, area, x);
     assert!(matches!(dot(16.0), Msg::Close));
     let yellow = dot(36.0);
     assert!(matches!(yellow, Msg::MiniAction(Action::SuperMini)));
@@ -156,7 +165,7 @@ async fn badge_cycles_recorded_bitrate_frequency_and_both() {
 
 #[tokio::test]
 async fn animated_waveform_settles_without_requesting_idle_frames() {
-    use iced::window::RedrawRequest::{NextFrame, Wait};
+    use uikit::window::RedrawRequest::{NextFrame, Wait};
 
     let mut renderer = renderer().await;
     let (_temp, mut model) = model();
@@ -168,7 +177,7 @@ async fn animated_waveform_settles_without_requesting_idle_frames() {
         &mut renderer,
         view(&model, &window),
         area,
-        &iced::Theme::Light,
+        &uikit::Theme::Light,
         1,
         [0, 40, 150, 400].map(|ms| (ms, Cursor::Unavailable)),
     );
@@ -183,8 +192,8 @@ async fn animated_waveform_settles_without_requesting_idle_frames() {
 
 #[tokio::test]
 async fn traffic_lights_fade_over_the_cover_and_reverse_without_jumping() {
-    use iced::window::RedrawRequest::{NextFrame, Wait};
     use uikit::tokens::traffic;
+    use uikit::window::RedrawRequest::{NextFrame, Wait};
 
     let mut renderer = renderer().await;
     let (_temp, mut model) = model();
@@ -193,13 +202,15 @@ async fn traffic_lights_fade_over_the_cover_and_reverse_without_jumping() {
     model.artwork.set_test_preview(&track);
     model.player.queue.push(track);
     let (window, area) = opened(MINI_SIZE);
-    let cover = Cursor::Available(Point::new(36.0, 45.0));
-    let title = Cursor::Available(Point::new(80.0, 18.0));
+    let inset = frame::INSET;
+    let cover = Cursor::Available(Point::new(inset + 36.0, inset + 45.0));
+    let title = Cursor::Available(Point::new(inset + 80.0, inset + 18.0));
+    let panel = crate::app::ui::frame(&window, view(&model, &window));
     let frames = render::snapshots(
         &mut renderer,
-        view(&model, &window),
-        area,
-        &iced::Theme::Light,
+        panel.into(),
+        frame::outer(area),
+        &uikit::Theme::Light,
         1,
         [
             (0, Cursor::Unavailable),
@@ -223,7 +234,7 @@ async fn traffic_lights_fade_over_the_cover_and_reverse_without_jumping() {
     );
     for (x, color) in [(16, traffic::CLOSE), (36, traffic::MINIMIZE)] {
         let distance = frames.each_ref().map(|(frame, _)| {
-            frame[(x, 14)]
+            frame[(x + inset as u32, 14 + inset as u32)]
                 .0
                 .into_iter()
                 .zip(color.into_rgba8())

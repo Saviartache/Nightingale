@@ -2,7 +2,7 @@ use super::buttons::{click, model, renderer};
 use super::{Dialog, Library, Msg, Page, glyph, icons, view};
 use crate::app::chrome;
 use crate::downloads::Download;
-use iced::mouse::Button;
+use uikit::mouse::Button;
 
 #[tokio::test]
 async fn history_header_matches_search_spacing_and_asks_before_clearing() {

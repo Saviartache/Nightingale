@@ -1,6 +1,6 @@
 use super::*;
 use crate::storage::PixelGrid;
-use iced::widget::column;
+use uikit::widget::column;
 use uikit::widgets::Slider;
 
 pub(super) fn view(lang: Language, grid: PixelGrid) -> View<'static> {

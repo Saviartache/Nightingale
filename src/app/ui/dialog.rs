@@ -3,9 +3,9 @@ mod track;
 use super::super::quality::Selection;
 use super::*;
 use crate::app::catalog::Filter;
-use iced::keyboard::{Modifiers, key::Named};
-use iced::widget::column;
 use std::sync::Arc;
+use uikit::keyboard::{Modifiers, key::Named};
+use uikit::widget::column;
 use uikit::widgets::{Modal, Selectable};
 
 #[cfg(all(test, feature = "desktop-test"))]
@@ -104,7 +104,9 @@ fn playlists(model: &Model) -> View<'_> {
                 .into(),
         )
     });
-    List::Dialog(260.0).view(Column::with_children(entries).spacing(gap::SM))
+    ScrollList::panel(Column::with_children(entries).spacing(gap::SM))
+        .limited(260.0)
+        .into()
 }
 
 fn form<'a>(model: &'a Model, content: impl Into<View<'a>>) -> Modal<'a, Msg> {
@@ -215,7 +217,7 @@ fn quality<'a>(
     for (index, option) in options.common.iter().enumerate() {
         list = list.push(download(option.label(lang), Some(index)));
     }
-    form(model, List::Dialog(260.0).view(list))
+    form(model, ScrollList::panel(list).limited(260.0))
         .title(format!("{} · {}", lang.download(), options.len()))
         .on_enter(Msg::Transfer(Transfer::Confirm(choice)))
 }

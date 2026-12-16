@@ -173,7 +173,7 @@ async fn queue_highlight_and_clicks_reach_all_four_corners() {
         let panel = || view(&model, &window);
         let (time, _) = measure(&renderer, panel(), area, "2:03");
         assert!((area.width - time.x - time.width - gap::SM).abs() < 0.01);
-        let frame = render::snapshot(&mut renderer, panel(), area, &iced::Theme::Dark, 1);
+        let frame = render::snapshot(&mut renderer, panel(), area, &uikit::Theme::Dark, 1);
         let top = (time.center_y() - ROW / 2.0) as u32;
         let next = top + ROW as u32;
         let fill = frame[(frame.width() / 2, time.center_y() as u32)];

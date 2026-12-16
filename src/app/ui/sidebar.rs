@@ -3,7 +3,7 @@ mod services;
 use super::*;
 use crate::app::service_order::SHORTCUTS;
 use crate::downloads::Status;
-use iced::widget::column;
+use uikit::widget::column;
 
 type Entry = (&'static str, char, fn(Language) -> &'static str, Page);
 
@@ -140,7 +140,7 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
     }
     let footer =
         visible("settings").then(|| navigation(model, icons::COG, Page::Settings, lang.settings()));
-    let menu = column![List::Panel.view(list), footer]
+    let menu = column![ScrollList::panel(list), footer]
         .spacing(gap::SM)
         .width(200);
     Some(menu.into())
@@ -148,7 +148,7 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
 
 fn section(title: &'static str) -> View<'static> {
     container(muted(title).size(size::BODY))
-        .padding(iced::Padding::new(gap::XS).top(gap::SM).left(gap::MD))
+        .padding(uikit::Padding::new(gap::XS).top(gap::SM).left(gap::MD))
         .into()
 }
 

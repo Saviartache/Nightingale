@@ -1,8 +1,8 @@
 use super::*;
 use crate::app::fullscreen::QUEUE_ROW;
 use crate::platform::MediaKey;
-use iced::widget::{column, rich_text, span};
 use uikit::Sizable;
+use uikit::widget::{column, rich_text, span};
 use uikit::widgets::{PhantomCard, divider};
 
 pub(super) fn view(model: &Model) -> View<'_> {
@@ -17,7 +17,10 @@ pub(super) fn view(model: &Model) -> View<'_> {
             .map(|slot| entry(model, rank, slot, index_width))
     });
     let list = viewport::rows(model, &range, len, QUEUE_ROW, rows);
-    let scroll = List::FullscreenQueue.view(list);
+    let scroll = ScrollList::new(list)
+        .id("fullscreen-queue")
+        .compact()
+        .outside(gap::SM);
     let header = row![
         rich_text([
             span::<(), _>(model.config.language.queue()),

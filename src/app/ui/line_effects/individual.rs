@@ -1,6 +1,6 @@
 use super::*;
 use crate::storage::LineTuning;
-use iced::widget::column;
+use uikit::widget::column;
 
 pub(super) fn tabs(lang: Language, selected: Option<usize>) -> View<'static> {
     let tab = |label: &'static str, target| {

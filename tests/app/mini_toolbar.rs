@@ -1,9 +1,10 @@
 use super::*;
+use crate::app::equalizer::PREAMP;
 use crate::app::ui::buttons;
 use crate::core::equalizer::Preset;
 use crate::platform::desktop::{MINI_MIN_SIZE, MINI_SIZE};
-use iced::Size;
-use iced::advanced::{Layout, layout::Limits, widget::Tree};
+use uikit::Size;
+use uikit::testing::{Layout, layout::Limits, widget::Tree};
 
 #[tokio::test]
 async fn mini_toolbar_keeps_both_selectors_aligned_with_room_for_the_gain() {

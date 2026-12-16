@@ -1,8 +1,8 @@
 use super::*;
 use crate::app::catalog::{Filter, Rule, Sort};
-use iced::widget::column;
 use uikit::Sizable;
-use uikit::widgets::{ScrollList, Selectable};
+use uikit::widget::column;
+use uikit::widgets::Selectable;
 
 pub(super) fn summary(model: &Model) -> View<'static> {
     let total = model.rows().len();
@@ -41,9 +41,10 @@ pub(super) fn bar(model: &Model) -> View<'_> {
         Choice(lang.duration(), Sort::Duration),
     ];
     let current = choices.iter().find(|c| c.1 == rule.sort).copied();
-    let sort = select(choices, current, CONTROL_HEIGHT, |Choice(_, sort)| {
+    let sort = Select::new(choices, current, |Choice(_, sort)| {
         Msg::Filter(Filter::Sort(sort))
-    });
+    })
+    .bounded();
     let arrow = if rule.descending {
         glyph::ARROW_DOWN
     } else {
@@ -55,12 +56,12 @@ pub(super) fn bar(model: &Model) -> View<'_> {
             .width(Fill),
         Button::new(artist)
             .width(Fill)
-            .variant(selected(rule.artist.is_some()))
+            .variant(ButtonVariant::selected(rule.artist.is_some()))
             .on_press(Msg::Filter(Filter::OpenArtists)),
         container(sort).width(134),
         icons::button(arrow).on_press(Msg::Filter(Filter::Reverse)),
         icons::button(icons::STAR)
-            .variant(selected(rule.favorites))
+            .variant(ButtonVariant::selected(rule.favorites))
             .on_press(Msg::Filter(Filter::Favorites)),
         tool(
             glyph::CLOSE,
@@ -96,8 +97,7 @@ fn artist_rows(model: &Model) -> View<'_> {
     if count == 0 {
         return muted(model.config.language.no_artists()).into();
     }
-    let first = picker.first.min(count.saturating_sub(picker.visible));
-    let range = first.saturating_sub(2)..(first + picker.visible + 2).min(count);
+    let range = uikit::widgets::scroll_list::visible_range(count, picker.first, picker.visible, 2);
     let rows = picker.matches[range.clone()].iter().map(|&slot| {
         let name = &picker.names[slot].1;
         let entry = Selectable::new(label(name, size::TITLE, LabelTone::Normal))

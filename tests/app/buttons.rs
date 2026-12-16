@@ -6,12 +6,12 @@ use crate::core::Track;
 use crate::downloads::Download;
 use crate::storage::Storage;
 pub(super) use dialog_frame::frame_actions;
-use iced::advanced::widget::{Id, Operation, Tree};
-use iced::advanced::{Layout, Shell, clipboard, layout::Limits};
-use iced::mouse::{Button, Cursor, Event as Mouse};
-use iced::{Event, Point, Rectangle, Renderer, Size};
 pub(super) use render::renderer;
 use std::sync::Arc;
+use uikit::mouse::{Button, Cursor, Event as Mouse};
+use uikit::testing::widget::{Id, Operation, Tree};
+use uikit::testing::{Layout, Shell, clipboard, layout::Limits};
+use uikit::{Event, Point, Rectangle, Renderer, Size};
 
 #[path = "dialog/frame.rs"]
 mod dialog_frame;
@@ -167,14 +167,14 @@ async fn corner_press_starts_resizing_without_a_preceding_hover() {
     let renderer = renderer().await;
     for (mini, size) in [(false, AREA), (true, crate::platform::desktop::MINI_SIZE)] {
         let mut window = chrome::Window::default();
-        let id = iced::window::Id::unique();
+        let id = uikit::window::Id::unique();
         let _ = window.update(chrome::Action::Open(id, size));
         window.mini = mini;
         window.mini_layout = mini;
-        let frame = super::frame(&window, super::startup(None), false);
+        let frame = super::frame(&window, super::startup(None));
         let corner = Point::new(size.width - 6.0, size.height - 6.0);
         let target = Target("resize grip", Some(corner));
-        let (_, captured, messages) = interact(&renderer, frame, target, Button::Left, size);
+        let (_, captured, messages) = interact(&renderer, frame.into(), target, Button::Left, size);
         assert!(captured);
         for message in messages {
             if let Msg::Window(action) = message {
@@ -364,9 +364,15 @@ async fn settings_keep_button_icons_without_decorative_glyphs() {
         .providers
         .registered_remote()
         .map(|service| service.icon().unwrap_or(glyph::LINK));
-    for symbol in [glyph::BOLT, icons::QUEUE, icons::PLAYLIST_PLAY, icons::HOME]
-        .into_iter()
-        .chain(providers)
+    for symbol in [
+        glyph::BOLT,
+        icons::QUEUE,
+        icons::PLAYLIST_PLAY,
+        icons::HOME,
+        icons::THEME_LIGHT_DARK,
+    ]
+    .into_iter()
+    .chain(providers)
     {
         let label = symbol.to_string();
         let mut target = Target(&label, None);
@@ -374,8 +380,20 @@ async fn settings_keep_button_icons_without_decorative_glyphs() {
         assert!(target.1.is_none(), "unexpected settings icon {symbol:?}");
     }
 
-    let theme = icons::THEME_LIGHT_DARK.to_string();
-    let (_, messages) = click(&renderer, panel, &theme, Button::Left);
+    let inset = uikit::window::frame::INSET;
+    let point = Point::new(
+        AREA.width - inset - 18.0,
+        inset + uikit::window::HEADER_HEIGHT * 0.5,
+    );
+    let root = super::frame(&chrome::Window::default(), panel);
+    let (_, captured, messages) = interact(
+        &renderer,
+        root.into(),
+        Target("theme", Some(point)),
+        Button::Left,
+        AREA,
+    );
+    assert!(captured);
     assert!(matches!(messages.as_slice(), [Msg::NextTheme]));
 }
 

@@ -1,5 +1,5 @@
 use super::*;
-use iced::widget::operation::{AbsoluteOffset, scroll_to};
+use uikit::widget::operation::{AbsoluteOffset, scroll_to};
 
 #[cfg(test)]
 #[path = "../../../tests/app/fullscreen.rs"]
@@ -52,8 +52,7 @@ impl Screen {
     }
 
     pub(super) fn range(&self, len: usize) -> std::ops::Range<usize> {
-        let first = self.first.min(len.saturating_sub(self.visible));
-        first.saturating_sub(3)..(first + self.visible + 3).min(len)
+        uikit::widgets::scroll_list::visible_range(len, self.first, self.visible, 3)
     }
 
     pub(super) fn visible_tracks<'a>(

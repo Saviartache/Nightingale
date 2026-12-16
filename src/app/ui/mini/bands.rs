@@ -1,14 +1,10 @@
 use super::*;
-use crate::app::equalizer::{Action as Eq, PREAMP};
-use crate::core::equalizer::FREQUENCIES;
-use iced::widget::column;
-use uikit::widgets::Select;
+use crate::app::equalizer::Action as Eq;
+use uikit::widget::column;
 
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../../tests/app/mini_toolbar.rs"]
 mod tests;
-
-const LABEL_HEIGHT: f32 = 14.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Speed(u16, Language);
@@ -22,35 +18,20 @@ impl std::fmt::Display for Speed {
 pub(super) fn view(model: &Model) -> View<'static> {
     let lang = model.config.language;
     let eq = model.config.equalizer;
-    let curve = eq.curve();
-    let gain = curve.level(model.native.sample_rate());
+    let bands = equalizer::bands(model);
+    let gain = bands.level;
     let mode = if eq.automatic() {
         lang.auto()
     } else {
         lang.preamp_short()
     };
-    let pre = Button::new(text(mode).size(size::MICRO).width(Fill).align_x(Center))
-        .tab(eq.enabled && eq.automatic())
-        .width(Fill)
-        .padding(0)
-        .height(LABEL_HEIGHT)
-        .on_press(Msg::Equalizer(Eq::Auto(!eq.automatic())));
-    let strip = |index, gain, label: View<'static>| {
-        let focused = model.equalizer_focus == Some(index);
-        equalizer::fader(index, gain, focused, eq.enabled, label).compact()
-    };
-    let mut strips = Row::with_capacity(FREQUENCIES.len() + 2)
-        .push(strip(PREAMP, gain, pre.into()))
-        .push(scale(lang));
-    for (index, hz) in FREQUENCIES.into_iter().enumerate() {
-        let name = lang.frequency(hz);
-        let label = text(name)
-            .size(size::MICRO)
-            .line_height(iced::Pixels(LABEL_HEIGHT))
-            .style(iced::widget::text::secondary);
-        strips = strips.push(strip(index, curve.gains[index], label.into()));
-    }
-    column![toolbar(model, gain), strips.height(Fill)]
+    let strips = bands.compact(
+        equalizer::frequencies(lang, eq),
+        mode,
+        eq.automatic(),
+        Msg::Equalizer(Eq::Auto(!eq.automatic())),
+    );
+    column![toolbar(model, gain), strips]
         .width(Fill)
         .height(Fill)
         .padding(gap::XS)
@@ -78,39 +59,10 @@ fn toolbar(model: &Model, gain: i8) -> View<'static> {
     row![
         power,
         container(level.unwrap_or_else(|| text(""))).width(Fill),
-        picker(speed),
-        picker(preset),
+        speed.toolbar(CONTROL),
+        preset.toolbar(CONTROL),
     ]
     .align_y(Center)
     .spacing(gap::XS)
-    .into()
-}
-
-fn picker<T: ToString + PartialEq + Clone + 'static>(
-    field: Select<'static, T, Msg>,
-) -> View<'static> {
-    select::bounded(
-        field
-            .inline()
-            .w(iced::Shrink)
-            .h(CONTROL)
-            .text_size(size::BODY)
-            .padding(uikit::control::padding(CONTROL, gap::MD / 2.0)),
-    )
-}
-
-fn scale(lang: Language) -> View<'static> {
-    let tick = |value: &str| muted(format!("{value} {}", lang.decibels())).size(size::MICRO);
-    column![
-        tick("+12"),
-        Space::new().height(Fill),
-        tick("0"),
-        Space::new().height(Fill),
-        tick("-12"),
-    ]
-    .align_x(iced::Right)
-    .padding(iced::padding::top(gap::XS).bottom(LABEL_HEIGHT + 2.0 * gap::XS))
-    .width(36)
-    .height(Fill)
     .into()
 }

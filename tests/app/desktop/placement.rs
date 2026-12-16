@@ -1,7 +1,7 @@
 use super::{Message, Size, Step, Task, chrome, settle, window};
 use crate::platform::work_area;
-use iced::{Point, Rectangle};
 use uikit::window::frame;
+use uikit::{Point, Rectangle};
 
 const RESIZE_RETRIES: u8 = 6;
 const FULLSCREEN_RETRIES: u8 = 16;

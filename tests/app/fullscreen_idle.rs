@@ -1,6 +1,6 @@
 use super::*;
-use iced::advanced::renderer::Headless;
-use iced::window::RedrawRequest;
+use uikit::testing::renderer::Headless;
+use uikit::window::RedrawRequest;
 
 #[tokio::test]
 async fn light_and_dark_artwork_follow_the_same_cells_as_the_uncovered_grid() {
@@ -135,9 +135,9 @@ fn assert_centered_dots(frame: &image::RgbaImage, side: f32) -> usize {
 
 #[tokio::test]
 async fn resizing_while_idle_centers_the_current_layouts_cover_without_scaling_it() {
-    use iced::advanced::Renderer as _;
-    use iced::time::{Duration, Instant};
-    use iced::{Color, window};
+    use uikit::testing::Renderer as _;
+    use uikit::time::{Duration, Instant};
+    use uikit::{Color, window};
 
     let mut renderer = renderer().await;
     if renderer.name() != "wgpu" {

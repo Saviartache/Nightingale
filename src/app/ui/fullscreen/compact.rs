@@ -1,13 +1,13 @@
 use super::*;
-use iced::widget::column;
+use uikit::widget::column;
 
 const CONTROLS_WIDTH: f32 = 336.0;
 
 pub(super) fn view<'a>(
     model: &'a Model,
     track: &'a Track,
-    area: iced::Size,
-    slot: &album::Slot,
+    area: uikit::Size,
+    slot: &Slot,
 ) -> View<'a> {
     let portrait = area.width <= area.height && area.height >= 400.0;
     let side = (area.width - 2.0 * gap::MD).min(area.height - 180.0);
@@ -20,7 +20,7 @@ pub(super) fn view<'a>(
     let header = row![
         tool(glyph::CHEVRON_DOWN, Msg::Fullscreen),
         labels,
-        split.then(|| player::volume(model, false)),
+        split.then(|| player::volume(model, Scale::Regular)),
         effects_button(model, true),
     ]
     .spacing(gap::SM)
@@ -29,7 +29,7 @@ pub(super) fn view<'a>(
         Some(panel) => panel,
         None => {
             let controls = if split {
-                container(player::controls(model, false))
+                container(player::controls(model, Scale::Regular))
                     .center_x(Fill)
                     .into()
             } else {
@@ -48,11 +48,11 @@ pub(super) fn view<'a>(
         let body = column![
             container(header)
                 .align_top(Fill)
-                .padding(iced::padding::top(gap::MD)),
+                .padding(uikit::padding::top(gap::MD)),
             album,
             container(content)
                 .align_bottom(Fill)
-                .padding(iced::padding::bottom(gap::MD)),
+                .padding(uikit::padding::bottom(gap::MD)),
         ]
         .width(side)
         .height(Fill);

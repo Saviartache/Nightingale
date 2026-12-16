@@ -1,8 +1,8 @@
 use super::rule::Key;
 use super::{Dialog, Message, Model, Page, Rule, Sort, Task, Track};
 use crate::app::artists;
-use iced::widget::operation;
 use std::collections::BTreeMap;
+use uikit::widget::operation;
 
 #[derive(Clone)]
 pub enum Filter {

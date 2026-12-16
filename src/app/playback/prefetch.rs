@@ -1,6 +1,6 @@
 use super::sources::{Key, Lookup, resolve};
 use super::*;
-use iced::task::Handle;
+use uikit::task::Handle;
 
 // While the current recording is still streaming, defer work on the next one.
 // Short-lived responses can only be handed off near the end of playback.

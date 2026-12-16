@@ -1,8 +1,8 @@
 use crate::app::{Bootstrap, Message, Model, Storage};
 use futures::{StreamExt, stream};
-use iced::advanced::subscription::into_recipes;
 use std::sync::Arc;
 use tokio::time::{Duration, Instant, advance};
+use uikit::subscription::into_recipes;
 
 fn model() -> (tempfile::TempDir, Model) {
     let temp = tempfile::tempdir().unwrap();

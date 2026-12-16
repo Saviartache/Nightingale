@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::obs::URL;
-use iced::widget::column;
+use uikit::widget::column;
 
 pub(super) fn view(model: &Model) -> View<'static> {
     let lang = model.config.language;

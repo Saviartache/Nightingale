@@ -1,8 +1,8 @@
 use super::*;
-use iced::advanced::Renderer as _;
-use iced::time::{Duration, Instant};
-use iced::{Color, window};
 use image::GenericImageView;
+use uikit::testing::Renderer as _;
+use uikit::time::{Duration, Instant};
+use uikit::{Color, window};
 
 const RED: [u8; 4] = [255, 24, 12, 255];
 const BLUE: [u8; 4] = [12, 24, 255, 255];

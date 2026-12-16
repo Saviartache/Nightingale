@@ -111,7 +111,7 @@ impl Model {
             }
             Action::Obs(on) => return self.set_obs_enabled(on),
             Action::CopyObsUrl if self.obs.running() => {
-                return iced::clipboard::write(obs::URL.to_owned());
+                return uikit::clipboard::write(obs::URL.to_owned());
             }
             Action::OpenObsEditor if self.obs.running() => return open_obs_editor(),
             Action::CopyObsUrl | Action::OpenObsEditor => {}
@@ -147,7 +147,7 @@ impl Model {
             Action::AskQuality(on) => self.config.ask_quality = on,
             Action::ApplyBaseUrl => return self.apply_base_url(),
             Action::CopyPath => {
-                return iced::clipboard::write(self.storage.root.display().to_string());
+                return uikit::clipboard::write(self.storage.root.display().to_string());
             }
         }
         Task::none()

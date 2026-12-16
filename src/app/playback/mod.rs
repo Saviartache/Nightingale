@@ -29,7 +29,7 @@ pub(super) struct Playback {
     pub(super) playing: bool,
     pub(super) streaming: bool,
     pub(super) media: Option<MediaSession>,
-    request: Option<iced::task::Handle>,
+    request: Option<uikit::task::Handle>,
     revision: u64,
     recorded: bool,
     checkpoint: u64,

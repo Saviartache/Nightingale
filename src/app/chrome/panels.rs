@@ -1,6 +1,6 @@
 use super::*;
 use crate::platform::desktop::{MINI_EQ, MINI_HEAD, SUPER_MINI_SIZE};
-use iced::time::{Duration, Instant};
+use uikit::time::{Duration, Instant};
 
 mod compact;
 use compact::Compact;

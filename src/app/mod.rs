@@ -35,8 +35,8 @@ use crate::network::Filters;
 use crate::platform::MediaSession;
 use crate::plugins::providers::{CatalogItem, CatalogKind, ProviderRegistry};
 use crate::storage::{Config, Storage};
-use iced::{Element, Subscription, Task, keyboard, window};
 use std::collections::BTreeMap;
+use uikit::{Subscription, Task, keyboard, window};
 
 use appearance::Appearance;
 use artwork::Artwork;
@@ -45,17 +45,16 @@ pub(crate) use message::*;
 use persistence::Saving;
 use playback::Playback;
 
-pub fn run() -> iced::Result {
+pub fn run() -> uikit::Result {
     crate::updater::wait_for_parent();
-    iced::application(App::new, App::update, App::view)
-        .title("Nightingale")
-        .window(crate::platform::desktop::window_settings()?)
-        .font(uikit::font::NERD_FONT_BYTES)
-        .default_font(uikit::font::NERD_FONT)
-        .theme(|app: &App| app.appearance.palette.clone())
-        .style(|_, theme| ui::root_style(theme))
-        .subscription(App::subscription)
-        .run()
+    crate::platform::desktop::window_settings()?.run(
+        App::new,
+        App::update,
+        App::view,
+        "Nightingale",
+        |app: &App| app.appearance.palette.clone(),
+        App::subscription,
+    )
 }
 
 struct App {
@@ -87,7 +86,7 @@ struct Catalog {
     search_kind: Option<CatalogKind>,
     query: String,
     generation: u64,
-    request: Option<iced::task::Handle>,
+    request: Option<uikit::task::Handle>,
     more: bool,
     local_count: usize,
     first: usize,
@@ -147,7 +146,7 @@ impl App {
             keyboard::listen().filter_map(update::shortcut)
         };
         Subscription::batch([
-            iced::event::listen_with(chrome::event),
+            uikit::event::listen_with(chrome::event),
             self.window.motion(),
             self.model
                 .as_deref()
@@ -159,12 +158,11 @@ impl App {
         ])
     }
 
-    fn view(&self) -> Element<'_, Message> {
+    fn view(&self) -> window::View<'_, Message> {
         let body = match &self.model {
             Some(model) => ui::view(model, &self.window),
             None => ui::startup(self.failure.as_ref()),
         };
-        let expanded = self.model.as_ref().is_some_and(|m| m.fullscreen.open());
-        ui::frame(&self.window, body, expanded)
+        ui::frame(&self.window, body)
     }
 }

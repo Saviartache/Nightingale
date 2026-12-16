@@ -1,32 +1,23 @@
 use super::*;
 use crate::app::chrome;
-use iced::widget::{column, stack};
-use iced::{Vector, border};
+use uikit::widget::column;
 use uikit::widgets::Waveform;
-use uikit::window::{HoverLights, TRAFFIC_LIGHT_SIZE};
+use uikit::window::{TRAFFIC_LIGHT_SIZE, drag_area};
+use uikit::{Vector, border};
 
-const COVER: f32 = 56.0;
+pub(in crate::app::ui) const COVER: f32 = 56.0;
 const CONTROL_HANDOFF: f32 = 0.6;
 
-pub(super) fn view(model: &Model, alt_pressed: bool) -> View<'_> {
+pub(super) fn view(model: &Model) -> View<'_> {
     let track = model.player.queue.current();
     let corners = border::top_left(frame::RADIUS).bottom_right(radius::SURFACE);
-    let minimize = if alt_pressed {
-        Msg::Window(chrome::Action::Minimize)
-    } else {
-        Msg::MiniAction(Action::SuperMini)
-    };
-    let art = stack![
-        rounded_cover(model, track, COVER, corners, gap::SM + TRAFFIC_LIGHT_SIZE),
-        HoverLights::new(Msg::Close, minimize).padding([gap::SM, 10.0])
-    ]
-    .clip(true);
+    let art = rounded_cover(model, track, COVER, corners, gap::SM + TRAFFIC_LIGHT_SIZE);
     let metadata = row![labels(model, track, 0.0), clock(model, track, 0.0)]
         .height(COVER)
         .width(Fill)
         .spacing(gap::XS)
         .align_y(Center)
-        .padding(iced::padding::right(gap::SM));
+        .padding(uikit::padding::right(gap::SM));
     let metadata = row![art, draggable(metadata.into(), COVER)].spacing(gap::SM);
     column![metadata, waveform(model)]
         .spacing(gap::XS)
@@ -52,7 +43,12 @@ fn waveform(model: &Model) -> View<'_> {
 
 fn draggable(content: View<'_>, side: f32) -> View<'_> {
     let origin = Vector::new(frame::INSET + side + gap::SM, frame::INSET);
-    super::super::frame::drag_area(content, Some(origin))
+    drag_area(
+        content,
+        Msg::Window(chrome::Action::Press),
+        origin,
+        |point| Msg::Window(chrome::Action::Cursor(point)),
+    )
 }
 
 fn labels<'a>(model: &Model, track: Option<&'a Track>, compact: f32) -> View<'a> {
@@ -89,11 +85,11 @@ fn clock(model: &Model, track: Option<&Track>, fraction: f32) -> View<'static> {
         Space::new().height(Fill),
         text(duration)
             .size(size::MICRO * details)
-            .style(iced::widget::text::secondary)
+            .style(uikit::widget::text::secondary)
     ]
     .height(CONTROL + (COVER - CONTROL) * details)
-    .align_x(iced::Right)
-    .padding(iced::padding::top(gap::XS))
+    .align_x(uikit::Right)
+    .padding(uikit::padding::top(gap::XS))
     .into()
 }
 
@@ -135,9 +131,7 @@ fn compact_row(model: &Model, side: f32, fraction: f32) -> View<'_> {
         .bottom_right(radius::SURFACE * (1.0 - fraction));
     let inset = (gap::SM + TRAFFIC_LIGHT_SIZE) * (1.0 - fraction);
     let art = rounded_cover(model, track, side, corners, inset);
-    let restore = mouse_area(art)
-        .on_press(Msg::MiniAction(Action::SuperMini))
-        .interaction(iced::mouse::Interaction::Pointer);
+    let restore = uikit::window::Compact::restore_target(art, Msg::MiniAction(Action::SuperMini));
     let reveal = ((fraction - CONTROL_HANDOFF) / (1.0 - CONTROL_HANDOFF)).max(0.0);
     let meta = row![
         labels(model, track, fraction),
@@ -160,7 +154,7 @@ fn compact_row(model: &Model, side: f32, fraction: f32) -> View<'_> {
         controls.width(CONTROL * 3.0 * reveal).clip(true)
     ]
     .align_y(Center)
-    .padding(iced::padding::right(gap::SM))
+    .padding(uikit::padding::right(gap::SM))
     .width(Fill)
     .height(side)
     .into()

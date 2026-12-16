@@ -8,13 +8,13 @@ use crate::app::chrome::{Panels, Window};
 use crate::app::mini::Action;
 use crate::platform::MediaKey;
 use crate::platform::desktop::{MINI_EQ, MINI_HEAD, SUPER_MINI_SIZE};
-use iced::widget::{column, mouse_area};
+pub(super) use header::COVER;
 use uikit::Sizable;
 use uikit::tokens::surface;
-use uikit::widgets::{Fold, Grain, Slider, SplitBadge, divider};
+use uikit::widget::column;
+use uikit::widgets::media::{COMPACT_SIDE as CONTROL, compact as button};
+use uikit::widgets::{Fold, Grain, SplitBadge, divider};
 use uikit::window::frame;
-
-const CONTROL: f32 = 26.0;
 
 pub(super) fn pill_radius() -> f32 {
     if cfg!(windows) {
@@ -32,7 +32,7 @@ pub(super) fn compact_radius(height: f32) -> f32 {
     frame::RADIUS + (pill_radius() - frame::RADIUS) * compact_fraction(height)
 }
 
-fn surface(theme: &iced::Theme) -> iced::Color {
+fn surface(theme: &uikit::Theme) -> uikit::Color {
     let palette = theme.palette();
     uikit::color::mix(palette.background, palette.text, surface::L3)
 }
@@ -63,20 +63,17 @@ pub(super) fn view<'a>(model: &'a Model, window: &Window) -> View<'a> {
         heights.queue = (remaining - heights.bands).min(heights.queue);
     }
     let corners = if heights.bands > 0.0 || heights.queue > 0.0 {
-        iced::border::top(frame::RADIUS)
+        uikit::border::top(frame::RADIUS)
     } else {
-        iced::border::Radius::new(compact.map_or(frame::RADIUS, compact_radius))
+        uikit::border::Radius::new(compact.map_or(frame::RADIUS, compact_radius))
     };
     let player = if let Some(height) = compact.filter(|h| *h < MINI_HEAD) {
         header::compact(model, panels, height)
     } else {
-        column![
-            header::view(model, window.alt_pressed),
-            controls(model, panels)
-        ]
-        .height(MINI_HEAD)
-        .width(Fill)
-        .into()
+        column![header::view(model), controls(model, panels)]
+            .height(MINI_HEAD)
+            .width(Fill)
+            .into()
     };
     let player = player_background(player).radius(corners);
     let (fold_bands, fold_queue) = panels.folding_panels();
@@ -117,48 +114,14 @@ fn panel<'a>(
     }
 }
 
-fn button(
-    symbol: impl Into<icons::Symbol>,
-    action: impl Into<Option<Msg>>,
-    active: bool,
-) -> View<'static> {
-    icons::square(symbol, CONTROL, icons::COMPACT)
-        .ghost(active)
-        .on_press_maybe(action.into())
-        .into()
-}
-
 fn controls(model: &Model, panels: &Panels) -> View<'static> {
     let toggles = row![
         button(icons::QUEUE, Msg::MiniAction(Action::Queue), panels.queue),
         button(glyph::SLIDERS, Msg::MiniAction(Action::Bands), panels.bands),
         button(icons::ARROW_EXPAND, Msg::Mini, false),
     ];
-    let playback = player::transport(
-        model,
-        |symbol, msg, active| {
-            let mode = !player::is_transport_toggle(symbol) && active == Some(true);
-            button(symbol, msg, mode)
-        },
-        gap::XS,
-    );
-    let volume = model.config.volume;
-    let speaker = if volume == 0.0 {
-        icons::VOLUME_OFF
-    } else {
-        icons::VOLUME_HIGH
-    };
-    let adjust = |v| Msg::Player(Player::Key(MediaKey::Volume(v)));
-    let sound = row![
-        mouse_area(button(speaker, Msg::Player(Player::Mute), false))
-            .on_right_press(Msg::MiniAction(Action::Bands)),
-        Slider::new(0.0..=1.0, volume, adjust)
-            .step(0.01)
-            .compact()
-            .w(48.0)
-            .h(CONTROL),
-    ]
-    .align_y(Center);
+    let playback = player::controls(model, Scale::Compact);
+    let sound = player::volume(model, Scale::Compact);
     row![
         container(toggles).width(Fill),
         playback,

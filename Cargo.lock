@@ -3067,8 +3067,6 @@ dependencies = [
  "getrandom 0.4.4",
  "gtk",
  "httparse",
- "iced",
- "iced_renderer",
  "iced_runtime",
  "image",
  "lofty",
@@ -3083,7 +3081,7 @@ dependencies = [
  "rodio",
  "roxmltree",
  "rusqlite",
- "rust-ui-kit",
+ "rust-ui-desktop",
  "rustls",
  "security-framework",
  "serde",
@@ -4598,6 +4596,14 @@ dependencies = [
  "hashlink",
  "libsqlite3-sys",
  "smallvec",
+]
+
+[[package]]
+name = "rust-ui-desktop"
+version = "0.39.0"
+dependencies = [
+ "iced",
+ "rust-ui-kit",
 ]
 
 [[package]]

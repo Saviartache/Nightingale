@@ -2,7 +2,7 @@ use super::{CatalogItem, CatalogKind, Dialog, Model, Msg, Page, Player, Track, T
 use super::{Scope, SearchQuery, glyph, icons, view};
 use crate::app::ui::buttons::{click, model, renderer};
 use crate::downloads::Download;
-use iced::{Renderer, mouse::Button};
+use uikit::{Renderer, mouse::Button};
 
 fn item(kind: CatalogKind, id: &str, title: &str, subtitle: &str) -> CatalogItem {
     CatalogItem {

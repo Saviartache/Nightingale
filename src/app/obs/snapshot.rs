@@ -1,12 +1,12 @@
 use super::Model;
 use crate::core::{Track, engine::NORMAL_SPEED, queue::Repeat};
 use crate::i18n::Language;
-use iced::advanced::image::Handle;
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
 use serde::Serialize;
 use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 use tokio::sync::{OnceCell, Semaphore};
+use uikit::widget::image::Handle;
 
 #[derive(Clone, Serialize)]
 pub(in crate::app) struct Snapshot {

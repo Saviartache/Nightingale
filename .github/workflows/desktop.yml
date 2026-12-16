@@ -68,6 +68,9 @@ jobs:
           version=$(cargo metadata --format-version 1 --no-deps --locked | jq -er '.packages[0].version' | tr -d '\r')
           [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "Expected tag v$version"; exit 1; }
       - run: cargo fmt --all -- --check
+      - name: Check UI dependencies
+        shell: bash
+        run: bash vendor/rust-ui-kit/scripts/check-consumer.sh
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo test --locked --all-targets
       - name: Test independent modules

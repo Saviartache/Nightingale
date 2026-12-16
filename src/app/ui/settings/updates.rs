@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::updates::{Action, State};
-use iced::widget::column;
+use uikit::widget::column;
 
 pub(super) fn view(model: &Model) -> View<'static> {
     let lang = model.config.language;

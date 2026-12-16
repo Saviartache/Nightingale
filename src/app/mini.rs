@@ -1,8 +1,8 @@
 mod waveform;
 
 use super::{Dialog, Library, Message, Model, Page, Queue, Task, chrome, equalizer};
-use iced::widget::operation::{AbsoluteOffset, focus, scroll_to};
 use std::ops::Range;
+use uikit::widget::operation::{AbsoluteOffset, focus, scroll_to};
 
 pub(super) const ROW: f32 = 32.0;
 pub(super) const LIST: &str = "mini-queue";
@@ -69,9 +69,7 @@ impl State {
     }
 
     pub(super) fn range(&self, len: usize) -> Range<usize> {
-        let visible = self.visible.max(16);
-        let start = self.first.min(len.saturating_sub(visible));
-        start.saturating_sub(3)..(start + visible + 3).min(len)
+        uikit::widgets::scroll_list::visible_range(len, self.first, self.visible.max(16), 3)
     }
 
     fn filter(&mut self, queue: &Queue) -> Task<Message> {

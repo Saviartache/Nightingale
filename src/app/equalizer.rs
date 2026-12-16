@@ -1,7 +1,7 @@
 use super::{Message, Model, Task, update};
 use crate::core::engine::{Control, PlaybackEngine};
 use crate::core::equalizer::{Equalizer, FREQUENCIES, Preset};
-use iced::keyboard::{Event, Key, Modifiers, key::Named};
+use uikit::keyboard::{Event, Key, Modifiers, key::Named};
 
 #[cfg(test)]
 #[path = "../../tests/app/equalizer.rs"]
@@ -56,7 +56,7 @@ impl Model {
             }
             self.equalizer_focus = Some(0);
             // Release text inputs underneath the panel before handling EQ shortcuts.
-            return iced::widget::operation::focus(iced::widget::Id::unique());
+            return uikit::widget::operation::focus(uikit::widget::Id::unique());
         }
         let Some(focus) = &mut self.equalizer_focus else {
             return Task::none();

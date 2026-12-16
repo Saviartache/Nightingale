@@ -10,10 +10,10 @@ mod tests;
 pub(super) enum State {
     #[default]
     Idle,
-    Checking(iced::task::Handle),
+    Checking(uikit::task::Handle),
     Current,
     Available(Release),
-    Downloading(iced::task::Handle),
+    Downloading(uikit::task::Handle),
     Restarting,
     Failed(Error),
 }

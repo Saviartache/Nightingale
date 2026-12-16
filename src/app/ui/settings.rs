@@ -5,26 +5,22 @@ mod updates;
 
 use super::*;
 use crate::app::preferences::Action;
-use iced::widget::{column, grid};
 use uikit::layout::Grid;
 use uikit::text::section;
+use uikit::widget::column;
 use uikit::widgets::Toggle;
+use uikit::widgets::controls::tiles;
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let lang = model.config.language;
-    let language = select(
-        Language::ALL,
-        Some(lang),
-        uikit::control::CONTROL_HEIGHT,
-        |lang| Msg::Preference(Action::Language(lang)),
-    );
+    let language = Select::new(Language::ALL, Some(lang), |lang| {
+        Msg::Preference(Action::Language(lang))
+    })
+    .bounded();
     let header = row![
         heading(lang.settings()).width(Fill),
         muted(lang.language()),
         container(language).width(126),
-        icons::button(icons::THEME_LIGHT_DARK)
-            .variant(ButtonVariant::Neutral)
-            .on_press(Msg::NextTheme),
     ]
     .spacing(gap::SM)
     .align_y(Center);
@@ -45,7 +41,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
         Card::new(storage(model)),
     ]
     .spacing(gap::MD);
-    List::Panel.view(column![header, content].spacing(gap::SM))
+    ScrollList::panel(column![header, content].spacing(gap::SM)).into()
 }
 
 pub(super) fn smart_toggle(model: &Model) -> Toggle<'_, Msg> {
@@ -142,13 +138,9 @@ fn providers(model: &Model) -> View<'_> {
         ];
         Card::tile(title, hint).into()
     });
-    let tiles = grid(services).spacing(gap::MD).height(iced::Shrink);
-    let tiles = if total <= 2 {
-        tiles.columns(total)
-    } else {
-        tiles.fluid(MAX_TILE_WIDTH)
-    };
-    column![header, tiles].spacing(gap::MD).into()
+    column![header, tiles(services, total, MAX_TILE_WIDTH)]
+        .spacing(gap::MD)
+        .into()
 }
 
 fn menu(model: &Model) -> View<'_> {

@@ -1,10 +1,10 @@
-use iced::window::raw_window_handle::RawWindowHandle;
-use iced::{Point, Size, Task, window};
 use objc2::{ClassType, MainThreadMarker, rc::Retained, runtime::NSObjectProtocol};
 use objc2_app_kit::{NSApplication, NSScreen, NSView, NSWindow, NSWindowStyleMask};
 use objc2_quartz_core::{
     CALayer, CAMetalLayer, CATransaction, kCAGravityBottomLeft, kCAGravityResize, kCAGravityTopLeft,
 };
+use uikit::window::raw_window_handle::RawWindowHandle;
+use uikit::{Point, Size, Task, window};
 
 pub(crate) fn content_view(
     handle: RawWindowHandle,

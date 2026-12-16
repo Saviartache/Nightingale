@@ -1,6 +1,6 @@
 use super::{CONTROL, Equalizer, WIDTH, gap, toolbar};
-use iced::advanced::{Layout, Renderer as _, layout::Limits, renderer::Headless, widget::Tree};
-use iced::{Color, Size, Theme, mouse::Cursor};
+use uikit::testing::{Layout, Renderer as _, layout::Limits, renderer::Headless, widget::Tree};
+use uikit::{Color, Size, Theme, mouse::Cursor};
 
 #[tokio::test]
 async fn toolbar_controls_share_a_vertical_center_at_normal_and_narrow_widths() {

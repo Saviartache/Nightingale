@@ -1,6 +1,6 @@
 use super::*;
 use crate::downloads::{Progress, Status};
-use iced::widget::column;
+use uikit::widget::column;
 use uikit::widgets::ProgressBar;
 
 pub(super) fn view(model: &Model) -> View<'_> {
@@ -28,7 +28,7 @@ fn list(model: &Model) -> View<'_> {
         container(item(model.config.language, progress, disabled)).height(DOWNLOAD_ROW)
     });
     let rows = viewport::rows(model, &range, count, DOWNLOAD_ROW, items);
-    List::Catalog.view(rows)
+    ScrollList::panel(rows).id("songs").into()
 }
 
 fn item(lang: Language, progress: &Progress, disabled: bool) -> View<'_> {

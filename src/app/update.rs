@@ -1,6 +1,6 @@
 use super::*;
 use crate::platform::MediaKey;
-use iced::keyboard::{Event, Key, key::Named};
+use uikit::keyboard::{Event, Key, key::Named};
 
 pub(super) fn shortcut(event: Event) -> Option<Message> {
     let Event::KeyPressed {

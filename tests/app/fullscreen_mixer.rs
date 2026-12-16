@@ -209,7 +209,7 @@ fn choose_preset(renderer: &Renderer, mut view: View<'_>, offset: f32) -> Msg {
     let layout = Layout::new(&node);
     let mut tab = Target(Language::Ru.line_general(), None);
     widget.operate(&mut tree, layout, renderer, &mut tab);
-    let position = tab.1.unwrap() + iced::Vector::new(0.0, 44.0);
+    let position = tab.1.unwrap() + uikit::Vector::new(0.0, 44.0);
     let mut messages = Vec::new();
     widget.update(
         &mut tree,
@@ -227,7 +227,7 @@ fn choose_preset(renderer: &Renderer, mut view: View<'_>, offset: f32) -> Msg {
             layout,
             renderer,
             &node.bounds(),
-            iced::Vector::ZERO,
+            uikit::Vector::ZERO,
         )
         .expect("preset menu");
     let menu = overlay.as_overlay_mut();

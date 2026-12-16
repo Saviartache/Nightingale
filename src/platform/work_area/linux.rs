@@ -1,8 +1,8 @@
 use gtk::gdk::prelude::{DisplayExtManual, MonitorExt};
 use gtk::gdk::{Display, Rectangle as GdkRectangle};
 use gtk::glib::MainContext;
-use iced::{Point, Rectangle, Size, Task, window};
 use std::time::Duration;
+use uikit::{Point, Rectangle, Size, Task, window};
 
 pub(super) fn query(
     id: window::Id,

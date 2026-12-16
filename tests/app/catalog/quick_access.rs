@@ -1,10 +1,9 @@
 use super::{Bootstrap, Message, Model, Page, fetch, opened_catalog};
 use crate::app::{chrome, ui};
-use iced::advanced::widget::{Id, Operation, Tree};
-use iced::advanced::{Layout, layout::Limits, renderer::Headless};
-use iced::{Pixels, Rectangle, Size};
-use iced_renderer::Renderer;
 use std::sync::Arc;
+use uikit::testing::widget::{Id, Operation, Tree};
+use uikit::testing::{Layout, layout::Limits, renderer::Headless};
+use uikit::{Pixels, Rectangle, Renderer, Size};
 
 const CREATE: &str = "Новый плейлист";
 

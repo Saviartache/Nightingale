@@ -1,6 +1,6 @@
 use super::{Id, Operation, Point, Rectangle};
-use iced::advanced::widget::operation::Scrollable;
-use iced::widget::scrollable::AbsoluteOffset;
+use uikit::testing::widget::operation::Scrollable;
+use uikit::widget::scrollable::AbsoluteOffset;
 
 pub(super) struct Reveal(pub(super) Point);
 
@@ -14,7 +14,7 @@ impl Operation for Reveal {
         _: Option<&Id>,
         bounds: Rectangle,
         content: Rectangle,
-        _: iced::Vector,
+        _: uikit::Vector,
         state: &mut dyn Scrollable,
     ) {
         if content.contains(self.0) && !bounds.contains(self.0) {

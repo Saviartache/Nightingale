@@ -1,5 +1,4 @@
 use super::*;
-use uikit::widgets::Select;
 
 pub(in crate::app::ui) fn selector(
     lang: Language,
@@ -14,11 +13,19 @@ pub(in crate::app::ui) fn selector(
 }
 
 pub(super) fn picker(lang: Language, current: Preset) -> View<'static> {
-    let presets = select::bounded(selector(lang, current).height(CONTROL));
+    let presets = selector(lang, current).height(CONTROL).bounded();
     row![
-        button(glyph::CHEVRON_LEFT, Action::Cycle(false)),
+        compact_tool(
+            glyph::CHEVRON_LEFT,
+            CONTROL,
+            Msg::Equalizer(Action::Cycle(false))
+        ),
         presets,
-        button(glyph::CHEVRON_RIGHT, Action::Cycle(true)),
+        compact_tool(
+            glyph::CHEVRON_RIGHT,
+            CONTROL,
+            Msg::Equalizer(Action::Cycle(true))
+        ),
     ]
     .align_y(Center)
     .width(Fill)

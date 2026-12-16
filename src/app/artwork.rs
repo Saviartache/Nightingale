@@ -9,11 +9,11 @@ mod tests;
 
 use super::*;
 use decode::{Decoded, PREVIEW};
-use iced::widget::image::Handle;
 use jobs::Pending;
 use source::Source;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
+use uikit::widget::image::Handle;
 
 const REQUEST_LIMIT: usize = 3;
 const RETRY_AFTER: Duration = Duration::from_secs(60);
@@ -35,7 +35,7 @@ enum ResultKind {
 #[derive(Default)]
 struct Cover {
     preview: Option<Handle>,
-    accent: Option<iced::Color>,
+    accent: Option<uikit::Color>,
     icon: Option<Handle>,
     failed: Option<Instant>,
 }
@@ -91,7 +91,7 @@ impl Artwork {
         cover.icon.as_ref().or(cover.preview.as_ref()).cloned()
     }
 
-    pub(super) fn accent(&self, track: &Track) -> Option<iced::Color> {
+    pub(super) fn accent(&self, track: &Track) -> Option<uikit::Color> {
         self.cache.get(key(track))?.accent
     }
 

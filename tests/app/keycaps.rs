@@ -7,11 +7,11 @@ const SIZE: Size = Size::new(120.0, 42.0);
 fn key(variant: ButtonVariant, enabled: bool) -> View<'static> {
     let button = KitButton::primary("OK")
         .variant(variant)
-        .width(iced::Fill)
+        .width(uikit::Fill)
         .on_press_maybe(enabled.then_some(Msg::Dismiss));
     container(button)
-        .width(iced::Fill)
-        .height(iced::Fill)
+        .width(uikit::Fill)
+        .height(uikit::Fill)
         .into()
 }
 

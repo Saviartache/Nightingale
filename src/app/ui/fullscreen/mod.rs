@@ -1,46 +1,20 @@
-mod album;
 mod compact;
-mod controls;
-mod grid;
-mod idle;
+mod options;
 mod queue;
 
 use super::*;
 use crate::app::fullscreen::Action;
-pub(super) use controls::control;
-use iced::widget::{Stack, column, mouse_area, opaque, responsive, stack, themer};
-use iced::{Color, Theme, color};
-use std::sync::LazyLock;
-use uikit::color::{mix, with_alpha};
+use uikit::Color;
+use uikit::color::with_alpha;
+use uikit::tokens::media::NIGHT;
+#[cfg(all(test, feature = "desktop-test"))]
+pub(super) use uikit::tokens::media::THEME;
+use uikit::widget::{Stack, column, responsive};
+use uikit::widgets::media::large;
+use uikit::widgets::visualizer::{Grid, Slot};
 
-const NIGHT: Color = color!(0x06090e);
-pub(super) static THEME: LazyLock<Theme> = LazyLock::new(|| {
-    Theme::custom(
-        "Nightingale",
-        iced::theme::Palette {
-            background: NIGHT,
-            text: color!(0xf0f5fa),
-            primary: color!(0xa7cbee),
-            ..Theme::Dracula.palette()
-        },
-    )
-});
 const TITLE_SIZE: f32 = 22.0;
 const ARTIST_SIZE: f32 = 16.0;
-
-fn artwork_theme(accent: Color) -> Theme {
-    let base = THEME.palette();
-    let primary = mix(accent, Color::WHITE, 0.44);
-    let background = mix(color!(0x050505), accent, 0.042);
-    Theme::custom(
-        "Nightingale",
-        iced::theme::Palette {
-            primary: mix(base.primary, primary, accent.a),
-            background: mix(base.background, background, accent.a),
-            ..base
-        },
-    )
-}
 
 pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
     let Some(track) = model.player.queue.current() else {
@@ -48,18 +22,18 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
             .center(Fill)
             .into();
     };
-    let accent = model.artwork.accent(track);
-    let slot = album::Slot::default();
-    let pixels = grid::view(model, corner, accent, slot.clone());
-    let layout = slot.clone();
-    let palette = slot.clone();
-    let backdrop = container(Space::new().width(Fill).height(Fill)).style(move |_| {
-        let tint = palette.tint().or(accent).unwrap_or(Color::TRANSPARENT);
-        let wash = with_alpha(mix(NIGHT, tint, 0.42 * tint.a), 0.06 + 0.16 * tint.a);
-        container::Style::default()
-            .background(wash)
-            .border(iced::Border::default().rounded(iced::border::bottom(corner)))
-    });
+    let slot = Slot::default();
+    let levels = model.native.levels();
+    let grid = Grid {
+        cover: model.artwork.thumbnail(track),
+        slot: slot.clone(),
+        levels: move || levels.sample(),
+        revision: model.native.revision(),
+        options: model.config.pixel_grid.into(),
+        accent: model.artwork.accent(track),
+        corner,
+        sidebar: model.fullscreen.queue_open,
+    };
     let body = responsive(move |area| {
         if area.height < 330.0 || area.width < 720.0 {
             return compact::view(model, track, area, &slot);
@@ -89,12 +63,7 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
     if let Some(panel) = mixer(model) {
         layers = layers.push(panel);
     }
-    let controls = idle::controls(layers.into(), pinned, layout);
-    let controls: View<'_> = match accent {
-        Some(color) => themer(Some(artwork_theme(color)), controls).into(),
-        None => controls,
-    };
-    stack![backdrop, pixels, controls].into()
+    grid.view(layers, pinned)
 }
 
 fn mixer(model: &Model) -> Option<View<'static>> {
@@ -103,12 +72,7 @@ fn mixer(model: &Model) -> Option<View<'static>> {
     }
     let toggle = Msg::Screen(Action::ToggleEffects);
     let content = line_effects::view(model, Some(toggle.clone()));
-    let panel = Card::new(content).max_width(388.0).padding(gap::LG);
-    let layer = container(opaque(panel))
-        .align_right(Fill)
-        .align_top(Fill)
-        .padding(gap::MD);
-    Some(mouse_area(layer).on_press(toggle).into())
+    Some(uikit::widgets::overlay::popover(content, 388., toggle))
 }
 
 fn effects_button(model: &Model, compact: bool) -> View<'static> {
@@ -133,7 +97,7 @@ fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     };
     let source = column![text(lang.now_playing()).size(17), muted(service)].spacing(gap::XS);
     row![
-        control(glyph::CHEVRON_DOWN, Msg::Fullscreen, false),
+        large(glyph::CHEVRON_DOWN, Msg::Fullscreen, false),
         source,
         Space::new().width(Fill),
         effects_button(model, false),
@@ -143,7 +107,7 @@ fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     .into()
 }
 
-fn stage<'a>(model: &'a Model, track: &'a Track, slot: album::Slot) -> View<'a> {
+fn stage<'a>(model: &'a Model, track: &'a Track, slot: Slot) -> View<'a> {
     responsive(move |area| {
         let Some(handle) = model.artwork.get(track) else {
             if model.fullscreen.queue_open {
@@ -179,7 +143,7 @@ fn stage<'a>(model: &'a Model, track: &'a Track, slot: album::Slot) -> View<'a> 
 fn caption<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     use uikit::Sizable;
 
-    let title = Ellipsis::new(&track.title, 28.0, LabelTone::Normal, graphemes).w(iced::Shrink);
+    let title = Ellipsis::new(&track.title, 28.0, LabelTone::Normal, graphemes).w(uikit::Shrink);
     let artist = (!track.artist.trim().is_empty()).then(|| artist(model, track, ARTIST_SIZE));
     column![title, artist]
         .align_x(Center)
@@ -208,17 +172,17 @@ fn footer<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
     } else {
         Space::new().width(Fill).height(labels_height()).into()
     };
-    let toggle = control(
+    let toggle = large(
         icons::QUEUE,
         Msg::Screen(Action::ToggleQueue),
         model.fullscreen.queue_open,
     );
-    let right = row![player::volume(model, true), toggle]
+    let right = row![player::volume(model, Scale::Large), toggle]
         .align_y(Center)
         .spacing(gap::MD);
     let controls = row![
         left,
-        player::controls(model, true),
+        player::controls(model, Scale::Large),
         container(right).align_right(Fill),
     ]
     .align_y(Center)

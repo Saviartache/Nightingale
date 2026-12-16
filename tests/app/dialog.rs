@@ -2,12 +2,12 @@ use super::super::buttons::{AREA, click, frame_actions, model, renderer};
 use super::*;
 use crate::app::catalog::{Filter, Rule, Sort};
 use crate::downloads::Download;
-use iced::advanced::widget::{Id, Operation, Tree, operation};
-use iced::advanced::{Layout, Shell, clipboard, layout::Limits};
-use iced::keyboard::{self, Key, key};
-use iced::mouse::{Button, Cursor};
-use iced::{Event, Rectangle, Renderer, Size};
 use uikit::control::CONTROL_HEIGHT;
+use uikit::keyboard::{self, Key, key};
+use uikit::mouse::{Button, Cursor};
+use uikit::testing::widget::{Id, Operation, Tree, operation};
+use uikit::testing::{Layout, Shell, clipboard, layout::Limits};
+use uikit::{Event, Rectangle, Renderer, Size};
 
 #[path = "dialog/providers.rs"]
 mod providers;

@@ -1,9 +1,9 @@
-use super::*;
-use iced::advanced::{
+use super::{Msg, Select, View};
+use uikit::mouse::{Button, Cursor, Event as Mouse, ScrollDelta};
+use uikit::testing::{
     Layout, Overlay, Shell, clipboard, layout::Limits, renderer::Headless, widget::Tree,
 };
-use iced::mouse::{Button, Cursor, Event as Mouse, ScrollDelta};
-use iced::{Event, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector};
+use uikit::{Event, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector};
 
 fn select_last(
     renderer: &Renderer,
@@ -37,7 +37,10 @@ fn select_last(
 
 fn open_menu(renderer: &Renderer, count: usize, y: f32, height: f32) -> Rectangle {
     let viewport = Rectangle::with_size(Size::new(470.0, height));
-    let mut view = select(1..=count, Some(1), 28.0, Msg::Limit);
+    let mut view: View<'_> = Select::new(1..=count, Some(1), Msg::Limit)
+        .height(28.0)
+        .bounded()
+        .into();
     let mut tree = Tree::new(view.as_widget());
     let widget = view.as_widget_mut();
     let limits = Limits::new(Size::ZERO, Size::new(173.0, height));

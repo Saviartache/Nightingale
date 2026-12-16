@@ -3,13 +3,12 @@ use crate::core::equalizer::Preset;
 use crate::downloads::Download;
 use crate::i18n::Language;
 use crate::storage::{PROJECT_ID, theme};
-use iced::Size;
 use image::ImageEncoder;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use uikit::ThemeType;
 use uikit::window::frame;
+use uikit::{Size, ThemeType};
 
 #[path = "desktop/placement.rs"]
 mod placement;
@@ -56,16 +55,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (sender, result) = std::sync::mpsc::channel();
     let probe = youtube.then_some(sender);
     let boot = move || Test::boot(root.clone(), probe.clone());
-    iced::application(boot, Test::update, Test::view)
-        .title("Nightingale · UI test")
-        .theme(|test: &Test| test.app.appearance.palette.clone())
-        .style(|_, theme| ui::root_style(theme))
-        .subscription(|test: &Test| test.app.subscription().map(Step::App))
-        .window(crate::platform::desktop::window_settings()?)
-        .window_size(frame::outer(Size::new(1137.0, 762.0)))
-        .font(uikit::font::NERD_FONT_BYTES)
-        .default_font(uikit::font::NERD_FONT)
-        .run()?;
+    crate::platform::desktop::window_settings()?
+        .size(frame::outer(Size::new(1137.0, 762.0)))
+        .run(
+            boot,
+            Test::update,
+            Test::view,
+            "Nightingale · UI test",
+            |test: &Test| test.app.appearance.palette.clone(),
+            |test: &Test| test.app.subscription().map(Step::App),
+        )?;
     if youtube {
         result
             .try_recv()
@@ -110,7 +109,7 @@ impl Test {
         (test, tasks)
     }
 
-    fn view(&self) -> Element<'_, Step> {
+    fn view(&self) -> window::View<'_, Step> {
         self.app.view().map(Step::App)
     }
 
@@ -409,8 +408,8 @@ impl Test {
             23 => {
                 self.before_player = Some(size);
                 self.stage += 1;
-                let bottom = iced::widget::operation::RelativeOffset::END;
-                return iced::widget::operation::snap_to("songs", bottom).chain(settle());
+                let bottom = uikit::widget::operation::RelativeOffset::END;
+                return uikit::widget::operation::snap_to("songs", bottom).chain(settle());
             }
             24..=26 => return self.resize_queue(size),
             27 => {
@@ -456,7 +455,7 @@ impl Test {
                 )
             }
             36 => {
-                use iced::widget::operation::{AbsoluteOffset, scroll_to};
+                use uikit::widget::operation::{AbsoluteOffset, scroll_to};
                 self.stage += 1;
                 let offset = AbsoluteOffset { x: 0.0, y: 360.0 };
                 return scroll_to("songs", offset);

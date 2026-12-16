@@ -3,7 +3,7 @@ use super::*;
 pub(super) struct Pending {
     pub(super) ticket: u64,
     pub(super) large: bool,
-    _cancel: iced::task::Handle,
+    _cancel: uikit::task::Handle,
 }
 
 impl Artwork {

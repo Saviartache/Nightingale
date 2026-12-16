@@ -1,7 +1,7 @@
 use super::{Cursor, Id, Layout, Limits, Mouse, Operation, Rectangle, Renderer, Size, Tree, View};
-use iced::advanced::{Renderer as _, Shell, clipboard, graphics, renderer::Headless};
-use iced::time::{Duration, Instant};
-use iced::{Color, Event, Pixels, Theme, window};
+use uikit::testing::{Renderer as _, Shell, clipboard, renderer::Headless};
+use uikit::time::{Duration, Instant};
+use uikit::{Color, Event, Pixels, Theme, window};
 
 #[derive(Default)]
 pub(super) struct Labels(pub(super) Vec<(String, Rectangle)>);
@@ -26,10 +26,7 @@ pub(super) fn labels(renderer: &Renderer, mut panel: View<'_>, area: Size) -> La
 }
 
 pub(in crate::app::ui) async fn renderer() -> Renderer {
-    graphics::text::font_system()
-        .write()
-        .unwrap()
-        .load_font(uikit::font::NERD_FONT_BYTES.into());
+    uikit::testing::load_font();
     <Renderer as Headless>::new(uikit::font::NERD_FONT, Pixels(16.0), None)
         .await
         .expect("headless renderer for desktop tests")

@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::preferences::State;
 use crate::platform::MediaKey;
-use iced::widget::column;
+use uikit::widget::column;
 use uikit::widgets::Slider;
 
 fn toggle(label: &'static str, enabled: bool, action: fn(bool) -> Action) -> Toggle<'static, Msg> {

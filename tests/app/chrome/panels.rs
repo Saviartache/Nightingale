@@ -1,6 +1,6 @@
 use super::*;
 use crate::platform::desktop::MINI_HEAD;
-use iced::time::{Duration, Instant};
+use uikit::time::{Duration, Instant};
 
 fn mini(size: Size) -> Window {
     let mut window = opened();

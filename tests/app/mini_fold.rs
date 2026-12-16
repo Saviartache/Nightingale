@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::ui;
 use crate::platform::desktop::SUPER_MINI_SIZE;
-use iced::time::{Duration, Instant};
+use uikit::time::{Duration, Instant};
 
 pub(super) fn advance(window: &mut chrome::Window, ms: u64) {
     let start = Instant::now();
@@ -16,8 +16,14 @@ fn capture(
     window: &chrome::Window,
     size: Size,
 ) -> image::RgbaImage {
-    let body = ui::frame(window, view(model, window), false);
-    render::snapshot(renderer, body, frame::outer(size), &iced::Theme::Light, 1)
+    let body = ui::frame(window, view(model, window));
+    render::snapshot(
+        renderer,
+        body.into(),
+        frame::outer(size),
+        &uikit::Theme::Light,
+        1,
+    )
 }
 
 #[tokio::test]

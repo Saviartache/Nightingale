@@ -1,6 +1,6 @@
 use super::*;
-use iced::advanced::renderer::Headless;
-use iced::window::RedrawRequest;
+use uikit::testing::renderer::Headless;
+use uikit::window::RedrawRequest;
 
 #[path = "fullscreen_transition.rs"]
 mod transition;

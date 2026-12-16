@@ -2,9 +2,8 @@ use super::*;
 use crate::app::equalizer::Action;
 use crate::core::queue::Repeat;
 use crate::platform::MediaKey;
-use iced::widget::{column, mouse_area};
-use uikit::Sizable;
-use uikit::widgets::Slider;
+use uikit::widget::column;
+use uikit::widgets::media::{Mode, Transport};
 
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../tests/app/speaker.rs"]
@@ -12,10 +11,6 @@ mod tests;
 
 fn key(key: MediaKey) -> Msg {
     Msg::Player(Player::Key(key))
-}
-
-pub(super) fn is_transport_toggle(symbol: icons::Symbol) -> bool {
-    matches!(symbol.glyph(), icons::PLAY | icons::PAUSE | glyph::STOP)
 }
 
 pub(super) fn play_icon(model: &Model) -> icons::Symbol {
@@ -44,50 +39,28 @@ pub(super) fn toggle(model: &Model) -> Option<Msg> {
     model.player.queue.current().map(|_| key(MediaKey::Toggle))
 }
 
-pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
-    let action = |symbol: icons::Symbol, message: Option<Msg>, active: Option<bool>| -> View<'_> {
-        if large {
-            return fullscreen::control(symbol, message, active.unwrap_or_default());
-        }
-        match active {
-            None => tool(symbol.glyph(), message),
-            Some(active) => icons::button(symbol)
-                .variant(selected(active))
-                .on_press_maybe(message)
-                .into(),
-        }
-    };
-    transport(model, action, if large { gap::MD } else { gap::XS })
-}
-
-pub(super) fn transport<'a>(
-    model: &Model,
-    action: impl Fn(icons::Symbol, Option<Msg>, Option<bool>) -> View<'a>,
-    spacing: f32,
-) -> View<'a> {
+pub(super) fn controls(model: &Model, scale: Scale) -> View<'static> {
     let queue = &model.player.queue;
     let repeat = match queue.repeat {
         Repeat::One => icons::REPEAT_ONCE,
         Repeat::All | Repeat::Off => icons::REPEAT,
     };
-    row![
-        action(
-            icons::SHUFFLE.into(),
-            Some(key(MediaKey::Shuffle(!queue.shuffle))),
-            Some(queue.shuffle)
-        ),
-        action(icons::SKIP_PREVIOUS.into(), skip(model, false), None),
-        action(play_icon(model), toggle(model), Some(true)),
-        action(icons::SKIP_NEXT.into(), skip(model, true), None),
-        action(
-            repeat.into(),
-            Some(Msg::Player(Player::Repeat)),
-            Some(queue.repeat != Repeat::Off)
-        ),
-    ]
-    .spacing(spacing)
-    .align_y(Center)
-    .into()
+    Transport {
+        shuffle: Mode {
+            symbol: icons::SHUFFLE,
+            active: queue.shuffle,
+            action: key(MediaKey::Shuffle(!queue.shuffle)),
+        },
+        previous: skip(model, false),
+        toggle: (play_icon(model), toggle(model)),
+        next: skip(model, true),
+        repeat: Mode {
+            symbol: repeat,
+            active: queue.repeat != Repeat::Off,
+            action: Msg::Player(Player::Repeat),
+        },
+    }
+    .view(scale)
 }
 
 pub(super) fn subtitle<'a>(
@@ -138,52 +111,23 @@ fn now(model: &Model) -> View<'_> {
 
 pub(super) fn timeline(model: &Model) -> View<'_> {
     let player = &model.player;
-    let total = player.duration;
-    let position = player.position.min(total);
-    let progress: View<'_> = if total > 0 {
-        Slider::new(0.0..=total as f64, position as f64, |v| {
-            key(MediaKey::Seek(v as u64))
-        })
-        .step(250.0)
-        .h(16.0)
-        .into()
-    } else {
-        uikit::widgets::ProgressBar::new(0.0).into()
-    };
-    let clock = |ms| text(time(ms)).size(size::BODY).font(font::MONO);
-    row![clock(position), progress, clock(total)]
-        .align_y(Center)
-        .spacing(gap::MD)
-        .into()
+    media::timeline(player.position, player.duration, |ms| {
+        key(MediaKey::Seek(ms))
+    })
 }
 
-fn speaker(muted: bool, large: bool) -> View<'static> {
-    let symbol = if muted {
-        icons::VOLUME_OFF
-    } else {
-        icons::VOLUME_HIGH
+pub(super) fn volume(model: &Model, scale: Scale) -> View<'static> {
+    let secondary = match scale {
+        Scale::Compact => Msg::MiniAction(crate::app::mini::Action::Bands),
+        _ => Msg::Equalizer(Action::Toggle),
     };
-    let mute = Msg::Player(Player::Mute);
-    let button = if large {
-        fullscreen::control(symbol, mute, false)
-    } else {
-        tool(symbol, mute)
-    };
-    mouse_area(button)
-        .on_right_press(Msg::Equalizer(Action::Toggle))
-        .into()
-}
-
-pub(super) fn volume(model: &Model, large: bool) -> View<'_> {
-    row![
-        speaker(model.config.volume == 0.0, large),
-        Slider::new(0.0..=1.0, model.config.volume, |v| key(MediaKey::Volume(v)))
-            .step(0.01)
-            .w(86.0),
-    ]
-    .spacing(gap::SM)
-    .align_y(Center)
-    .into()
+    media::volume(
+        model.config.volume,
+        scale,
+        Msg::Player(Player::Mute),
+        secondary,
+        |v| key(MediaKey::Volume(v)),
+    )
 }
 
 pub(super) fn bar(model: &Model) -> View<'_> {
@@ -199,14 +143,14 @@ pub(super) fn bar(model: &Model) -> View<'_> {
             .push(tool(glyph::FILE, Msg::Player(Player::Switch(false))));
     }
     let actions = actions
-        .push(volume(model, false))
+        .push(volume(model, Scale::Regular))
         .push(tool(icons::QUEUE, Msg::Navigate(Page::Queue)))
         .push(tool(icons::ARROW_COLLAPSE, Msg::Mini));
     Card::new(
         column![
             row![
                 now(model),
-                controls(model, false),
+                controls(model, Scale::Regular),
                 container(actions).align_right(Fill)
             ]
             .spacing(gap::MD)
@@ -222,9 +166,9 @@ pub(super) fn bar(model: &Model) -> View<'_> {
 
 pub(super) fn compact_controls(model: &Model) -> View<'_> {
     row![
-        controls(model, false),
+        controls(model, Scale::Regular),
         Space::new().width(Fill),
-        volume(model, false)
+        volume(model, Scale::Regular)
     ]
     .align_y(Center)
     .into()

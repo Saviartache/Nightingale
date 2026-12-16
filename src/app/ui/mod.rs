@@ -8,7 +8,6 @@ mod line_effects;
 mod mini;
 mod player;
 mod provider_badge;
-mod select;
 mod settings;
 mod sidebar;
 mod viewport;
@@ -22,25 +21,28 @@ mod ellipsis;
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../tests/app/history.rs"]
 mod history;
+#[cfg(all(test, feature = "desktop-test"))]
+#[path = "../../../tests/app/select.rs"]
+mod select_tests;
 
 use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, Transfer};
 use crate::i18n::Language;
-pub(super) use frame::{frame, root_style};
-use iced::widget::{Column, Row, Space, column, container, row, text};
-use iced::{Center, Element, Fill};
-use select::{Choice, select};
+pub(super) use frame::frame;
 use uikit::badge::Tone;
 use uikit::font::{self, glyph, icon};
 use uikit::layout::gap;
+use uikit::menu::Choice;
 use uikit::text::{heading, muted};
 use uikit::tokens::{ink, radius, type_scale as size};
+use uikit::widget::{Column, Row, Space, column, container, row, text};
 use uikit::widgets::ellipsis::Tone as LabelTone;
 use uikit::widgets::icons::tool;
+use uikit::widgets::media::{self, Scale, time};
 use uikit::widgets::{
-    Badge, Button, ButtonVariant, Card, Cover, Ellipsis, Notice, TextInput, icons,
+    Badge, Button, ButtonVariant, Card, Ellipsis, Notice, ScrollList, Select, TextInput, icons,
 };
+use uikit::{Center, Element, Fill};
 use unicode_segmentation::UnicodeSegmentation;
-use viewport::List;
 
 type View<'a> = Element<'a, Msg>;
 pub(super) const TRACK_ROW: f32 = 60.0;
@@ -178,26 +180,11 @@ fn rounded_cover(
     model: &Model,
     track: Option<&Track>,
     side: f32,
-    corners: iced::border::Radius,
+    corners: uikit::border::Radius,
     controls_height: f32,
 ) -> View<'static> {
-    use uikit::Sizable;
-
     let handle = track.and_then(|t| model.artwork.thumbnail(t));
-    Cover::new(handle, move || {
-        icon(icons::MUSIC_NOTE).size((side - controls_height) * 0.75)
-    })
-    .wh(side, side)
-    .radius(corners)
-    .into()
-}
-
-fn selected(active: bool) -> ButtonVariant {
-    if active {
-        ButtonVariant::Primary
-    } else {
-        ButtonVariant::Neutral
-    }
+    media::cover(handle, side, corners, controls_height)
 }
 
 fn graphemes(value: &str) -> Vec<usize> {
@@ -222,9 +209,4 @@ fn artist<'a>(model: &Model, track: &'a Track, size: f32) -> View<'a> {
 
 fn artist_link(name: &str, size: f32, tone: LabelTone) -> View<'_> {
     Ellipsis::new(name, size, tone, graphemes).link(move || Msg::FindArtist(name.to_owned()))
-}
-
-fn time(ms: u64) -> String {
-    let seconds = ms / 1_000;
-    format!("{}:{:02}", seconds / 60, seconds % 60)
 }

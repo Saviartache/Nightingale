@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::{Scope, SearchQuery, artists};
 use crate::plugins::providers::{CatalogItem, CatalogKind, MusicProvider};
-use iced::widget::{column, tooltip};
+use uikit::widget::{column, tooltip};
 
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../../tests/app/catalog/discovery_ui.rs"]
@@ -57,9 +57,7 @@ pub(in crate::app::ui) fn search_kind(model: &Model) -> Option<View<'_>> {
         .iter()
         .find(|c| c.1 == model.catalog.search_kind)
         .copied();
-    let control = select(options, active, CONTROL_HEIGHT, |Choice(_, kind)| {
-        Msg::SearchKind(kind)
-    });
+    let control = Select::new(options, active, |Choice(_, kind)| Msg::SearchKind(kind)).bounded();
     Some(container(control).width(117).into())
 }
 
@@ -115,7 +113,7 @@ pub(super) fn summary(model: &Model, id: &str, item: &CatalogItem) -> View<'stat
             (true, lang.tracks(), catalog.tracks.len()),
         ] {
             let switch = Button::new(text(format!("{name} · {count}")).size(size::LEAD))
-                .variant(selected(tracks == catalog.show_tracks))
+                .variant(ButtonVariant::selected(tracks == catalog.show_tracks))
                 .hug()
                 .on_press(Msg::ShowTracks(tracks));
             result = result.push(switch);

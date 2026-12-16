@@ -1,7 +1,7 @@
 use super::{Library, Message};
 use crate::platform::desktop::{DEFAULT_SIZE, MIN_SIZE, MINI_MIN_SIZE, MINI_SIZE};
-use iced::{Event, Point, Rectangle, Size, Subscription, Task, event, mouse, window};
 use uikit::window::{WindowChrome, frame};
+use uikit::{Event, Point, Rectangle, Size, Subscription, Task, event, mouse, window};
 
 mod mode;
 mod panels;
@@ -19,7 +19,7 @@ pub(crate) enum Action {
     Refresh,
     Measured(u64, Option<Point>, Option<Rectangle>),
     Resized(Size),
-    PanelFrame(iced::time::Instant),
+    PanelFrame(uikit::time::Instant),
     Maximized(Size, bool),
     Windowed(u64),
     Cursor(Point),
@@ -49,7 +49,7 @@ pub(super) fn event(event: Event, _: event::Status, id: window::Id) -> Option<Me
         }
         Event::Mouse(Mouse::ButtonReleased(Left)) => Action::Release,
         Event::Window(Win::Unfocused) => Action::Unfocused,
-        Event::Keyboard(iced::keyboard::Event::ModifiersChanged(keys)) => Action::Alt(keys.alt()),
+        Event::Keyboard(uikit::keyboard::Event::ModifiersChanged(keys)) => Action::Alt(keys.alt()),
         _ => return None,
     };
     Some(Message::Window(action))
@@ -58,11 +58,11 @@ pub(super) fn event(event: Event, _: event::Status, id: window::Id) -> Option<Me
 pub(super) struct Window {
     chrome: WindowChrome,
     full_size: Size,
-    full_offset: Option<iced::Vector>,
+    full_offset: Option<uikit::Vector>,
     position: Option<Point>,
     area: Option<Rectangle>,
     revision: u64,
-    measurement: Option<iced::task::Handle>,
+    measurement: Option<uikit::task::Handle>,
     switching: bool,
     grip_limit: Option<Size>,
     pub(super) alt_pressed: bool,

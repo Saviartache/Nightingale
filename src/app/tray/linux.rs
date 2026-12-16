@@ -101,7 +101,7 @@ fn light_theme(desktop: Option<&gio::Settings>) -> bool {
         .style_context()
         .lookup_color("theme_bg_color")
         .is_none_or(|bg| {
-            !uikit::color::is_dark(iced::Color::from_rgb(
+            !uikit::color::is_dark(uikit::Color::from_rgb(
                 bg.red() as f32,
                 bg.green() as f32,
                 bg.blue() as f32,

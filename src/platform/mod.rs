@@ -7,12 +7,12 @@ pub(crate) mod taskbar;
 pub(crate) mod work_area;
 
 use crate::core::Track;
-use iced::{Task, futures::channel::mpsc, window};
 use souvlaki::{
     MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig,
     SeekDirection,
 };
 use std::{sync::Mutex, time::Duration};
+use uikit::{Task, futures::channel::mpsc, window};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MediaKey {

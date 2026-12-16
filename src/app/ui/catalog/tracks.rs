@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::RemotePage;
 use crate::platform::MediaKey;
-use iced::widget::{column, sensor, tooltip};
+use uikit::widget::{column, sensor, tooltip};
 
 const LOADING_ROWS: usize = 3;
 
@@ -30,7 +30,7 @@ pub(super) fn finish<'a>(model: &'a Model, mut list: Column<'a, Msg>) -> View<'a
             list = list.push(container(more).center_x(Fill));
         }
     }
-    List::Catalog.view(list)
+    ScrollList::panel(list).id("songs").into()
 }
 
 fn remote_footer(model: &Model, page: RemotePage) -> View<'static> {
@@ -87,7 +87,7 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         action(glyph::INFO_CIRCLE, lang.track_info(), Msg::Details(index)),
         bookmark,
         icons::button(icons::STAR)
-            .variant(selected(track.favorite))
+            .variant(ButtonVariant::selected(track.favorite))
             .on_press(Msg::Library(Library::Favorite(index))),
         model.can_download(track).then(|| {
             icons::button(glyph::DOWNLOAD)

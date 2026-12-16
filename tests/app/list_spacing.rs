@@ -32,8 +32,8 @@ impl Operation for Measurements {
         _: Option<&Id>,
         _: Rectangle,
         content: Rectangle,
-        _: iced::Vector,
-        _: &mut dyn iced::advanced::widget::operation::Scrollable,
+        _: uikit::Vector,
+        _: &mut dyn uikit::testing::widget::operation::Scrollable,
     ) {
         // A one-item column has the same height as its only row.
         self.content = content;

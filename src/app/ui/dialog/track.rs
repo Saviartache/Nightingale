@@ -1,10 +1,10 @@
 use super::*;
 use crate::plugins::providers::LOCAL_LIBRARY;
-use iced::widget::column;
+use uikit::widget::column;
 
 pub(super) fn details<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
     let panel = column![header(model, track), editor(track)].spacing(gap::SM);
-    let mut modal = form(model, List::Dialog(360.0).view(panel))
+    let mut modal = form(model, ScrollList::panel(panel).limited(360.0))
         .title(model.config.language.track_info())
         .max_width(690.0)
         .on_enter(Msg::Library(Library::Edit));

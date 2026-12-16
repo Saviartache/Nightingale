@@ -23,7 +23,7 @@ struct Attempt {
     revision: u64,
     restore: bool,
     resume: Option<String>,
-    _handle: iced::task::Handle,
+    _handle: uikit::task::Handle,
 }
 
 #[derive(Default)]

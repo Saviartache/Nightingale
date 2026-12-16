@@ -4,9 +4,9 @@ mod presets;
 use super::*;
 use crate::app::preferences::Action;
 use crate::storage::{LineEffects, PixelGrid};
-use iced::widget::column;
 use std::ops::RangeInclusive;
 use uikit::layout::{Grid, Sizable};
+use uikit::widget::column;
 use uikit::widgets::{Slider, slider};
 
 pub(super) fn view(model: &Model, close: Option<Msg>) -> View<'static> {
@@ -31,7 +31,7 @@ pub(super) fn view(model: &Model, close: Option<Msg>) -> View<'static> {
     let tabs = individual::tabs(lang, model.line_focus);
     let panel = column![header, tabs, sliders].spacing(gap::SM).width(Fill);
     if floating {
-        List::Dialog(630.0).view(panel)
+        ScrollList::panel(panel).limited(630.0).into()
     } else {
         panel.into()
     }
@@ -49,12 +49,10 @@ fn general(lang: Language, grid: PixelGrid, columns: usize) -> View<'static> {
         .find(|item| item.1 == grid.effects)
         .copied()
         .unwrap_or(Choice(lang.custom_mix(), grid.effects));
-    let picker = select(
-        options,
-        Some(selected),
-        uikit::control::CONTROL_HEIGHT,
-        move |Choice(_, effects)| change(grid, effects),
-    );
+    let picker = Select::new(options, Some(selected), move |Choice(_, effects)| {
+        change(grid, effects)
+    })
+    .bounded();
     column![
         picker,
         shape(lang, grid, columns),

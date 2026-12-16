@@ -68,11 +68,7 @@ impl Model {
     }
 
     pub(super) fn range_for(&self, len: usize) -> std::ops::Range<usize> {
-        let start = self
-            .catalog
-            .first
-            .min(len.saturating_sub(self.catalog.visible));
-        start.saturating_sub(4)..(start + self.catalog.visible + 4).min(len)
+        uikit::widgets::scroll_list::visible_range(len, self.catalog.first, self.catalog.visible, 4)
     }
 
     pub(super) fn load(&mut self, append: bool) -> Task<Message> {

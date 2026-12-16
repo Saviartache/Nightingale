@@ -1,7 +1,8 @@
 use super::*;
-use iced::advanced::{Layout, Shell, clipboard, layout::Limits, renderer::Headless, widget::Tree};
-use iced::widget::Space;
-use iced::{Event, Pixels, Point, Rectangle, Renderer, Size, mouse, window};
+use uikit::testing::{Layout, Shell, clipboard, layout::Limits, renderer::Headless, widget::Tree};
+use uikit::widget::Space;
+use uikit::widgets::ScrollList;
+use uikit::{Event, Pixels, Point, Rectangle, Renderer, Sizable, Size, mouse, scrollbar, window};
 
 async fn renderer() -> Renderer {
     <Renderer as Headless>::new(uikit::font::NERD_FONT, Pixels(16.0), Some("tiny-skia"))
@@ -28,7 +29,7 @@ fn measure(
     let mut messages = Vec::new();
     widget.update(
         &mut tree,
-        &Event::Window(window::Event::RedrawRequested(iced::time::Instant::now())),
+        &Event::Window(window::Event::RedrawRequested(uikit::time::Instant::now())),
         Layout::new(&node),
         mouse::Cursor::Unavailable,
         renderer,
@@ -74,13 +75,8 @@ async fn outside_gutter_preserves_fixed_width_and_short_dialog_height() {
     let renderer = renderer().await;
     let limits = Limits::new(Size::ZERO, Size::new(480.0, 360.0));
     for (content, height) in [(50, 50.0), (200, 120.0)] {
-        let rows = Column::new().push(Space::new().width(iced::Fill).height(content));
-        let mut list: View<'_> = ScrollList::new(rows)
-            .outside(scrollbar::SAFE_PADDING)
-            .w(240)
-            .h(iced::Shrink)
-            .max_height(120)
-            .into();
+        let rows = Column::new().push(Space::new().width(uikit::Fill).height(content));
+        let mut list: View<'_> = ScrollList::panel(rows).w(240).limited(120).into();
         let mut tree = Tree::new(list.as_widget());
         let node = list.as_widget_mut().layout(&mut tree, &renderer, &limits);
         assert_eq!(node.size(), Size::new(240.0, height));
