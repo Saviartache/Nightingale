@@ -35,6 +35,28 @@ async fn empty_pipeline_is_inert() {
 }
 
 #[tokio::test]
+async fn first_enabled_service_prepares_shared_filters_only_once() {
+    let updates = Arc::new(AtomicUsize::new(0));
+    let filters = Filters::default().with(Rule {
+        host: "https://ads.example",
+        updates: updates.clone(),
+        unavailable: false,
+    });
+    filters.set_enabled("off", false);
+    filters.prepare("off");
+    tokio::task::yield_now().await;
+    assert_eq!(updates.load(Ordering::Relaxed), 0);
+    filters.prepare("a");
+    filters.clone().prepare("b");
+    tokio::task::yield_now().await;
+    filters.prepare("a");
+    tokio::task::yield_now().await;
+    assert_eq!(updates.load(Ordering::Relaxed), 1);
+    filters.force_refresh().await.unwrap();
+    assert_eq!(updates.load(Ordering::Relaxed), 3);
+}
+
+#[tokio::test]
 async fn independent_filters_share_policy_and_refresh_after_errors() {
     let updates = Arc::new(AtomicUsize::new(0));
     let rule = |host, unavailable| Rule {

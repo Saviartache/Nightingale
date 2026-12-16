@@ -69,6 +69,7 @@ fn request(client: &Client, id: &str, visitor: &str) -> RequestBuilder {
     });
     client
         .post(ENDPOINT)
+        .header(header::ACCEPT_ENCODING, "gzip")
         .header(header::CONTENT_TYPE, "application/json")
         .header(header::ORIGIN, "https://www.youtube.com")
         .header("X-YouTube-Client-Name", "101")
@@ -87,7 +88,9 @@ pub(super) async fn player(client: &Client, id: &str, visitor: &str) -> Result<V
                 response.status().as_u16()
             )));
         }
-        page::body(response, MAX_REPLY).await.map_err(Error::Player)
+        page::document(response, MAX_REPLY)
+            .await
+            .map_err(Error::Player)
     })
     .await
     .map_err(|_| Error::Transport(super::TIMEOUT))??;

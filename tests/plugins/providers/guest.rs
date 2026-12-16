@@ -31,6 +31,7 @@ fn guest_request_is_scoped_to_the_public_player_and_selected_id() {
     let req = request(&client, ID, "sample").build().unwrap();
     assert_eq!(req.url().as_str(), ENDPOINT);
     assert_eq!(req.method(), reqwest::Method::POST);
+    assert_eq!(req.headers()[header::ACCEPT_ENCODING], "gzip");
     assert!(!req.headers().contains_key(header::COOKIE));
     assert!(!req.headers().contains_key(header::AUTHORIZATION));
     let bytes = req.body().unwrap().as_bytes().unwrap();

@@ -1,6 +1,11 @@
-use reqwest::{Client, Url};
+use crate::network::gzip;
+use reqwest::{Client, Url, header};
 use serde_json::{Deserializer, Value};
 use std::time::Duration;
+
+#[cfg(test)]
+#[path = "../../../../tests/plugins/providers/youtube/page.rs"]
+mod compression_tests;
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const TOO_LARGE: &str = "Превышен допустимый размер ответа YouTube";
@@ -30,18 +35,20 @@ pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
     {
         return Err("Недопустимый адрес YouTube".into());
     }
-    let request = client.get(url).header(reqwest::header::ACCEPT, "text/html");
-    tokio::time::timeout(PAGE_TIMEOUT, receive(request))
+    tokio::time::timeout(PAGE_TIMEOUT, receive(client.get(url)))
         .await
         .map_err(|_| super::TIMEOUT)?
 }
 
 async fn receive(request: reqwest::RequestBuilder) -> Result<String, String> {
+    let request = request
+        .header(header::ACCEPT, "text/html")
+        .header(header::ACCEPT_ENCODING, "gzip");
     let response = crate::network::get(request).await.map_err(page_error)?;
     if response.status().is_redirection()
         && response
             .headers()
-            .get(reqwest::header::LOCATION)
+            .get(header::LOCATION)
             .and_then(|location| location.to_str().ok())
             .is_some_and(|url| url.starts_with("https://consent.youtube.com/"))
     {
@@ -53,8 +60,20 @@ async fn receive(request: reqwest::RequestBuilder) -> Result<String, String> {
             response.status()
         ));
     }
-    let data = body(response, MAX_BYTES).await?;
+    let data = document(response, MAX_BYTES).await?;
     String::from_utf8(data).map_err(|_| "Страница YouTube имеет неверную кодировку".into())
+}
+
+pub(super) async fn document(response: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
+    let compressed = gzip::encoded(response.headers())?;
+    let bytes = body(response, limit).await?;
+    if !compressed {
+        return Ok(bytes);
+    }
+    tokio::task::spawn_blocking(move || gzip::decode(bytes, limit))
+        .await
+        .map_err(|_| "Ошибка распаковки ответа YouTube")?
+        .map_err(String::from)
 }
 
 pub(super) async fn body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {

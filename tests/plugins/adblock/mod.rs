@@ -13,14 +13,68 @@ impl Resolve for Offline {
 }
 
 #[tokio::test]
+async fn expired_lists_are_enforced_while_their_replacements_are_unavailable() {
+    use std::time::{Duration, SystemTime};
+    use tokio::time::timeout;
+
+    struct Stalled(tokio::sync::mpsc::UnboundedSender<()>);
+    impl Resolve for Stalled {
+        fn resolve(&self, _: Name) -> Resolving {
+            self.0.send(()).unwrap();
+            Box::pin(std::future::pending())
+        }
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().to_owned()).unwrap();
+    for (name, host) in [
+        ("easylist", "ads.example"),
+        ("easyprivacy", "tracker.example"),
+    ] {
+        let path = storage.resolve(&format!("filters/{name}.txt")).unwrap();
+        let rule = format!("[Adblock Plus 2.0]\n! {}\n||{host}^\n", "x".repeat(1024));
+        std::fs::write(&path, rule).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(86_400))
+            .unwrap();
+    }
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .dns_resolver(Stalled(tx))
+        .build()
+        .unwrap();
+    let plugin = AdBlock::new(storage, client);
+    timeout(Duration::from_secs(3), async {
+        let (a, b) = tokio::join!(plugin.refresh(false), plugin.refresh(false));
+        a.unwrap();
+        b.unwrap();
+        rx.recv().await.unwrap();
+    })
+    .await
+    .unwrap();
+    assert_eq!(plugin.refresh(false).now_or_never(), Some(Ok(())));
+    assert!(plugin.refresh(true).now_or_never().is_none());
+    for url in [
+        "https://ads.example/ad.mp3",
+        "https://tracker.example/ad.mp3",
+    ] {
+        assert!(plugin.blocked("test", url, url, "media"));
+    }
+}
+
+#[tokio::test]
 async fn media_waits_only_for_initial_rules_while_a_refresh_is_running() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().to_owned()).unwrap();
-    let mut plugin = AdBlock::new(storage, crate::network::client().unwrap());
+    let plugin = AdBlock::new(storage, crate::network::client().unwrap());
     let guard = plugin.refresh.lock().await;
     assert!(plugin.refresh(false).now_or_never().is_none());
     drop(guard);
-    *plugin.engine.get_mut().unwrap() = Some(adblock::Engine::default());
+    *plugin.engine.write().unwrap() = Some(adblock::Engine::default());
     let _guard = plugin.refresh.lock().await;
     assert_eq!(plugin.refresh(false).now_or_never(), Some(Ok(())));
     assert!(plugin.refresh(true).now_or_never().is_none());

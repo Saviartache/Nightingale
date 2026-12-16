@@ -119,6 +119,9 @@ impl Model {
             return Task::none();
         };
         let ids = query.services(&self.providers);
+        for id in &ids {
+            self.filters.prepare(id);
+        }
         self.catalog.search = Search::default();
         self.search_remote(ids, 0)
     }

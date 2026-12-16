@@ -4,16 +4,31 @@ use std::time::Duration;
 
 use adblock::Engine;
 use adblock::lists::{FilterSet, ParseOptions, RuleTypes};
-use reqwest::Client;
+use reqwest::{Client, header};
 use tempfile::NamedTempFile;
 use tokio::task::spawn_blocking;
 
-use crate::storage::Storage;
+use crate::{network::gzip, storage::Storage};
+
+#[cfg(test)]
+#[path = "../../../tests/plugins/adblock/lists.rs"]
+mod tests;
 
 const EXPIRES: Duration = Duration::from_secs(4 * 86_400);
 const MAX_BYTES: usize = 12 * 1024 * 1024;
 const INVALID: &str = "Некорректный список фильтрации";
 const UNAVAILABLE: &str = "Не удалось обновить списки EasyList и EasyPrivacy";
+
+pub(super) async fn cached(storage: &Storage) -> Result<Option<(Engine, bool)>, String> {
+    let (ads, privacy) = tokio::join!(
+        read_cache(storage.resolve("filters/easylist.txt")?),
+        read_cache(storage.resolve("filters/easyprivacy.txt")?)
+    );
+    let (Some((a, x)), Some((b, y))) = (ads?, privacy?) else {
+        return Ok(None);
+    };
+    Ok(Some((compile(vec![a, b]).await?, x || y)))
+}
 
 pub(super) async fn load(
     storage: &Storage,
@@ -29,13 +44,16 @@ pub(super) async fn load(
         (Ok((list, _)), Err(_)) | (Err(_), Ok((list, _))) => (vec![list], true),
         (Err(e), Err(_)) => return Err(e),
     };
-    let engine = spawn_blocking(move || compile(lists))
-        .await
-        .map_err(|_| INVALID)?;
-    Ok((engine, stale))
+    Ok((compile(lists).await?, stale))
 }
 
-fn compile(lists: Vec<String>) -> Engine {
+async fn compile(lists: Vec<String>) -> Result<Engine, String> {
+    spawn_blocking(move || network_rules(lists))
+        .await
+        .map_err(|_| INVALID.into())
+}
+
+fn network_rules(lists: Vec<String>) -> Engine {
     let mut set = FilterSet::new(false);
     for text in lists {
         set.add_filter_list(
@@ -107,6 +125,7 @@ async fn download(client: &Client, name: &str) -> Result<String, String> {
 async fn fetch(client: &Client, url: String, timeout: Duration) -> Result<String, String> {
     let mut response = client
         .get(&url)
+        .header(header::ACCEPT_ENCODING, "gzip")
         .timeout(timeout)
         .send()
         .await
@@ -114,6 +133,7 @@ async fn fetch(client: &Client, url: String, timeout: Duration) -> Result<String
     if response.status() != reqwest::StatusCode::OK || response.url().as_str() != url {
         return Err(format!("{UNAVAILABLE} · HTTP {}", response.status()));
     }
+    let compressed = gzip::encoded(response.headers())?;
     let length = response.content_length().unwrap_or_default();
     if length > MAX_BYTES as u64 {
         return Err(INVALID.into());
@@ -126,12 +146,21 @@ async fn fetch(client: &Client, url: String, timeout: Duration) -> Result<String
             error.without_url()
         )
     })? {
-        if bytes.len() + chunk.len() > MAX_BYTES {
+        if chunk.len() > MAX_BYTES - bytes.len() {
             return Err(INVALID.into());
         }
         bytes.extend_from_slice(&chunk);
     }
-    valid_list(bytes)
+    spawn_blocking(move || {
+        let bytes = if compressed {
+            gzip::decode(bytes, MAX_BYTES)?
+        } else {
+            bytes
+        };
+        valid_list(bytes)
+    })
+    .await
+    .map_err(|_| INVALID)?
 }
 
 fn valid_list(bytes: Vec<u8>) -> Result<String, String> {

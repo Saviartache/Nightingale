@@ -82,6 +82,9 @@ impl Model {
         let ticket = catalog.generation;
         let offset = if append { catalog.local_count } else { 0 };
         let page = catalog.target();
+        if let Some(id) = page.service_id() {
+            self.filters.prepare(id);
+        }
         let future = fetch(
             self.db.clone(),
             self.providers.clone(),

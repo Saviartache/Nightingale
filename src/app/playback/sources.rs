@@ -145,6 +145,7 @@ impl Model {
         }
         let pending = planned.then(|| player.ahead.lookup(&track)).flatten();
         player.ahead.cancel();
+        self.filters.prepare(&track.provider);
         let revision = player.revision;
         let lookup = pending.unwrap_or_else(|| resolve(self.providers.clone(), track, online));
         let (task, handle) =

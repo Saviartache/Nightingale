@@ -37,11 +37,11 @@ spotify = [
     "catalog", "dep:open", "dep:base64", "dep:getrandom", "dep:httparse", "dep:librespot-core",
     "dep:librespot-playback", "dep:rustls",
 ]
-youtube = ["catalog", "dep:base64", "dep:open"]
+youtube = ["catalog", "dep:base64", "dep:flate2", "dep:open"]
 hitmo = ["catalog", "dep:open"]
 yandex = ["catalog", "dep:open", "dep:md-5"]
 zaycev = ["catalog", "dep:open"]
-adblock = ["storage", "dep:adblock"]
+adblock = ["storage", "dep:adblock", "dep:flate2"]
 desktop = [
     "catalog", "dep:iced", "dep:uikit", "dep:rfd", "dep:souvlaki", "dep:nightingale-icons",
     "dep:aws-lc-rs", "dep:security-framework", "dep:zeroize",
@@ -64,6 +64,7 @@ unicode-segmentation = { version = "1.14.0", optional = true }
 uikit = { package = "rust-ui-kit", path = "vendor/rust-ui-kit", optional = true, default-features = false, features = ["nerd-font", "image-without-codecs", "serde", "tray"] }
 rusqlite = { version = "=0.44.0", optional = true, features = ["bundled", "backup"] }
 futures = "0.3.34"
+flate2 = { version = "1.1.11", optional = true }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 tokio = { version = "1.54.2", features = ["rt", "sync", "time", "macros", "fs", "io-util", "net"] }
 serde = { version = "1.0.230", features = ["derive"] }

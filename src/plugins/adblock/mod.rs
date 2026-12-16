@@ -4,7 +4,7 @@ mod lists;
 #[path = "../../../tests/plugins/adblock/mod.rs"]
 mod tests;
 
-use std::sync::{RwLock, RwLockReadGuard};
+use std::sync::{Arc, RwLock, RwLockReadGuard};
 use std::time::{Duration, Instant};
 
 use adblock::Engine;
@@ -20,13 +20,25 @@ struct Refresh {
     completed: Instant,
     next: Instant,
     result: Result<(), String>,
+    queued: bool,
 }
 
+impl Refresh {
+    fn finish(&mut self, result: Result<(), String>) -> Result<(), String> {
+        let seconds = if result.is_ok() { 86_400 } else { 900 };
+        self.completed = Instant::now();
+        self.next = self.completed + Duration::from_secs(seconds);
+        self.result = result.clone();
+        result
+    }
+}
+
+#[derive(Clone)]
 pub struct AdBlock {
     storage: Storage,
     client: Client,
-    engine: RwLock<Option<Engine>>,
-    refresh: Mutex<Refresh>,
+    engine: Arc<RwLock<Option<Engine>>>,
+    refresh: Arc<Mutex<Refresh>>,
 }
 
 impl AdBlock {
@@ -34,12 +46,13 @@ impl AdBlock {
         Self {
             storage,
             client,
-            engine: RwLock::default(),
-            refresh: Mutex::new(Refresh {
+            engine: Arc::default(),
+            refresh: Arc::new(Mutex::new(Refresh {
                 completed: Instant::now(),
                 next: Instant::now(),
                 result: Ok(()),
-            }),
+                queued: false,
+            })),
         }
     }
 
@@ -59,26 +72,52 @@ impl AdBlock {
         if requested < update.next && (!force || requested < update.completed) {
             return update.result.clone();
         }
-        update.result = match lists::load(&self.storage, &self.client, force).await {
-            Ok((engine, stale)) => {
-                let previous = self
-                    .engine
-                    .write()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .replace(engine);
-                drop(previous);
-                if stale {
-                    Err("Не все фильтры обновлены. Применены доступные правила.".into())
-                } else {
-                    Ok(())
+        if !force && self.rules().is_none() {
+            match lists::cached(&self.storage).await {
+                Ok(Some((engine, stale))) => {
+                    self.install(engine);
+                    if !stale {
+                        return update.finish(Ok(()));
+                    }
                 }
+                Ok(None) => {}
+                Err(_) => eprintln!(r#"{{"event":"filter_cache_read_failed"}}"#),
             }
-            Err(error) => Err(error),
-        };
-        let seconds = if update.result.is_ok() { 86_400 } else { 900 };
-        update.completed = Instant::now();
-        update.next = update.completed + Duration::from_secs(seconds);
-        update.result.clone()
+        }
+        if force || self.rules().is_none() {
+            return update.finish(self.load(force).await);
+        }
+        // Release the lock for other cold-start callers before the network refresh.
+        if !update.queued {
+            update.queued = true;
+            let plugin = self.clone();
+            tokio::spawn(async move {
+                let mut state = plugin.refresh.lock().await;
+                state.queued = false;
+                if requested >= state.completed && state.finish(plugin.load(false).await).is_err() {
+                    eprintln!(r#"{{"event":"filter_update_failed"}}"#);
+                }
+            });
+        }
+        Ok(())
+    }
+
+    fn install(&self, engine: Engine) {
+        let previous = self
+            .engine
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .replace(engine);
+        drop(previous);
+    }
+
+    async fn load(&self, force: bool) -> Result<(), String> {
+        let (engine, stale) = lists::load(&self.storage, &self.client, force).await?;
+        self.install(engine);
+        if stale {
+            return Err("Не все фильтры обновлены. Применены доступные правила.".into());
+        }
+        Ok(())
     }
 }
 

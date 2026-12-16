@@ -1,4 +1,6 @@
 mod filters;
+#[cfg(any(feature = "adblock", feature = "youtube"))]
+pub(crate) mod gzip;
 mod policy;
 
 pub use filters::{Filters, RequestFilter};

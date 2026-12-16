@@ -146,6 +146,9 @@ impl Player {
             return Ok(());
         }
         self.phase = Phase::Loading;
+        if current.local_path.is_none() {
+            self.services.filters.prepare(&current.provider);
+        }
         let providers = self.services.providers.clone();
         self.lookup
             .push(async move { providers.resolve(current, false).await }.boxed());

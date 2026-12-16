@@ -1203,6 +1203,7 @@ dependencies = [
  "adblock",
  "base64",
  "dirs",
+ "flate2",
  "futures",
  "image",
  "lofty",

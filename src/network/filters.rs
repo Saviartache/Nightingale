@@ -1,6 +1,6 @@
 use futures::future::BoxFuture;
 use std::collections::HashSet;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Once, RwLock};
 
 #[cfg(test)]
 #[path = "../../tests/network/filters.rs"]
@@ -19,6 +19,7 @@ pub trait RequestFilter: Send + Sync {
 pub struct Filters {
     plugins: Arc<Vec<Arc<dyn RequestFilter>>>,
     disabled: Arc<RwLock<HashSet<String>>>,
+    preparation: Arc<Once>,
 }
 
 impl Filters {
@@ -48,6 +49,25 @@ impl Filters {
                 .read()
                 .unwrap_or_else(|e| e.into_inner())
                 .contains(provider)
+    }
+
+    /// Overlap the first refresh with catalog or source lookup. Media requests
+    /// still await the initial rules and check the URL in the engine.
+    pub fn prepare(&self, provider: &str) {
+        if self.preparation.is_completed() || !self.enabled(provider) {
+            return;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        self.preparation.call_once(|| {
+            let filters = self.clone();
+            runtime.spawn(async move {
+                if filters.refresh().await.is_err() {
+                    eprintln!(r#"{{"event":"filter_update_failed"}}"#);
+                }
+            });
+        });
     }
 
     pub async fn refresh(&self) -> Result<(), String> {
