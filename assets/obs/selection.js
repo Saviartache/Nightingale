@@ -132,7 +132,7 @@ export function selection(schema, frame, viewport, style, apply, t) {
   const snap = guides(viewport, t);
   const { menu, reset, outline } = toolbar(viewport, snap, t);
   const bounds = ['x', 'y'].map(key => schema.fields.find(field => field.key === key));
-  const scale = () => viewport.getBoundingClientRect().width / frame.width;
+  const scale = rect => frame.width > 0 && frame.height > 0 ? rect.width / frame.width : 0;
   const nodes = new Map();
   let selected = '', pinned = false;
 
@@ -163,9 +163,9 @@ export function selection(schema, frame, viewport, style, apply, t) {
   function draw() {
     reset.disabled = read().every((value, i) => value === identity[i]);
     const rect = nodes.get(selected)?.getBoundingClientRect();
-    outline.hidden = !rect?.width || !rect.height;
-    if (outline.hidden) return;
-    const factor = scale();
+    const factor = rect?.width && rect.height && scale(viewport.getBoundingClientRect());
+    outline.hidden = !factor;
+    if (!factor) return;
     for (const key of ['left', 'top', 'width', 'height']) outline.style[key] = rect[key] * factor + 'px';
   }
 
@@ -189,7 +189,8 @@ export function selection(schema, frame, viewport, style, apply, t) {
     const doc = frame.contentDocument;
     if (!doc?.getElementById('widget') || !menu.children.length) return;
     const rect = viewport.getBoundingClientRect();
-    const factor = rect.width / frame.width;
+    const factor = scale(rect);
+    if (!factor) return;
     const x = (event.clientX - rect.left) / factor;
     const y = (event.clientY - rect.top) / factor;
     const grip = event.altKey ? '' : event.target.dataset.grip || '';

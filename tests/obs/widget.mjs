@@ -48,6 +48,11 @@ function fixture(search = "") {
   dom.now = 0;
   runInNewContext(script, context);
   dom.coverImage = cover;
+  dom.resize = (width, height) => {
+    context.innerWidth = width;
+    context.innerHeight = height;
+    handlers.resize();
+  };
   dom.send = (options = {}, style = {}) => dom.sse.onmessage({ data: JSON.stringify({
     language: "en", state: "playing", speed: 1, duration_ms: 126000, position_ms: 30000,
     volume: .8, shuffle: false, streaming: false, repeat: "off",
@@ -96,6 +101,17 @@ test("live position follows speed, seeks, pause and buffering without replaying 
   assert.equal(dom.coverImage.src, undefined);
   dom.send({ position_ms: 3735000, duration_ms: 4000000 });
   assert.equal(dom.time.textContent, "1:02:15");
+});
+
+test("a zero-size source and collapsed widget recover a finite scale on resize", () => {
+  const dom = fixture("?preview");
+  dom.send();
+  Object.assign(dom.widget, { offsetWidth: 0, offsetHeight: 0 });
+  dom.resize(0, 0);
+  assert.equal(dom.widget.style["--scale"], 0);
+  Object.assign(dom.widget, { offsetWidth: 400, offsetHeight: 100 });
+  dom.resize(200, 100);
+  assert.equal(dom.widget.style["--scale"], .5);
 });
 
 test("source visibility follows playback, field switches and validated styles", () => {

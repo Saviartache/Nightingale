@@ -34,7 +34,10 @@ class Element {
   hasPointerCapture(id) { return id === this.captured; }
   releasePointerCapture() { this.captured = null; }
   get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); }
-  get validity() { return { valid: this.valueAsNumber >= this.min && this.valueAsNumber <= this.max }; }
+  get validity() {
+    const n = this.valueAsNumber;
+    return { valid: Number.isInteger(n) && n >= (this.min ?? -Infinity) && n <= (this.max ?? Infinity) };
+  }
   click() { if (!this.disabled) return this.onclick(); }
   focus() {}
 }
@@ -46,7 +49,9 @@ function rectangle(width, height, left = 100, top = 50) {
 function frameFixture(dom) {
   const { iframe, '#viewport': viewport, '#stage': stage } = dom.elements;
   Object.assign(stage, { clientWidth: 400, clientHeight: 100 });
-  viewport.getBoundingClientRect = () => rectangle(400, 100, 10, 20);
+  viewport.getBoundingClientRect = () => rectangle(
+    parseFloat(viewport.style.width), parseFloat(viewport.style.height), 10, 20,
+  );
   iframe.getBoundingClientRect = viewport.getBoundingClientRect;
   const nodes = {};
   for (const [, id] of read('index.html').matchAll(/id="([^"]+)"/g)) {
@@ -85,14 +90,14 @@ function frameFixture(dom) {
   });
 }
 
-function fixture() {
+function fixture(canvas) {
   const elements = {};
-  for (const [, id] of read('editor.html').matchAll(/id="([^"]+)"/g)) {
-    elements['#' + id] = Object.assign(new Element(), { id });
+  for (const [tag, id] of read('editor.html').matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
+    const element = Object.assign(new Element(), { id });
+    for (const [, key, value] of tag.matchAll(/\b(min|max|value)="(\d+)"/g)) element[key] = Number(value);
+    elements['#' + id] = element;
   }
   for (const key of ['main', 'iframe']) elements[key] = new Element();
-  Object.assign(elements['#width'], { min: 64, value: 800, max: 7680 });
-  Object.assign(elements['#height'], { min: 64, value: 200, max: 4320 });
   const dom = {
     elements, requests: [],
     document: {
@@ -114,7 +119,10 @@ function fixture() {
   Object.assign(globalThis, {
     window: { requestAnimationFrame, addEventListener(name, callback) { dom[name] = callback; } },
     document: dom.document, fetch: dom.fetch, requestAnimationFrame,
-    localStorage: { getItem() { return null; }, setItem(key, value) { dom.stored = JSON.parse(value); } },
+    localStorage: {
+      getItem(key) { return key === 'nightingale.obs.canvas' ? JSON.stringify(canvas ?? null) : null; },
+      setItem(key, value) { dom.stored = JSON.parse(value); },
+    },
     Option: class { constructor(name, value) { this.value = value; } },
     ResizeObserver: class { observe() {} disconnect() {} },
     location: { origin: 'http://127.0.0.1:6025' },
@@ -124,13 +132,14 @@ function fixture() {
 
 let dom;
 let el;
-beforeEach(async context => {
-  dom = fixture();
+async function openEditor(name, canvas) {
+  dom = fixture(canvas);
   el = dom.elements;
-  await import('../../assets/obs/editor.js?test=' + encodeURIComponent(context.name));
+  await import('../../assets/obs/editor.js?test=' + encodeURIComponent(name));
   el.iframe.onload();
   dom.layout();
-});
+}
+beforeEach(context => openEditor(context.name));
 
 function section(group) {
   el['#group'].value = group;
@@ -202,6 +211,55 @@ test('explicit source dimensions are stored and preserved across layout changes'
   assert.deepEqual(dom.stored, [800, 480]);
   el['#undo'].click();
   assert.equal(el.iframe.height, 480);
+});
+
+function resizeSource(width, height) {
+  for (const [field, value] of [[el['#width'], width], [el['#height'], height]]) {
+    field.value = String(value);
+    field.oninput();
+    field.onchange();
+    field.onblur();
+  }
+  dom.layout(false);
+}
+
+test('source size accepts and restores small, zero and oversized pixel dimensions', async () => {
+  for (const size of [[1, 23], [0, 0], [0, 5000], [9000, 0], [16384, 8192]]) {
+    resizeSource(...size);
+    assert.deepEqual(dom.stored, size);
+    assert.deepEqual([el.iframe.width, el.iframe.height], size);
+    await openEditor('restore-' + size, dom.stored);
+    assert.deepEqual([el.iframe.width, el.iframe.height], size);
+    assert.doesNotMatch(el.iframe.style.transform, /NaN|Infinity/);
+  }
+});
+
+test('an empty preview suspends selection and dragging until both dimensions are positive', () => {
+  el['#layer'].value = 'title';
+  el['#layer'].onchange();
+  for (const size of [[0, 200], [800, 0], [0, 0]]) {
+    resizeSource(...size);
+    const { width, height } = el['#viewport'].getBoundingClientRect();
+    assert.equal(width * height, 0);
+    assert.equal(el['#outline'].hidden, true);
+    drag(20, 10);
+    assert.equal(el['#layer'].value, 'title');
+    assert.deepEqual(dom.preview.style, defaults);
+  }
+  resizeSource(800, 200);
+  assert.equal(el['#outline'].hidden, false);
+  drag(20, 10, '', { ctrlKey: true });
+  assert.equal(dom.preview.style.titleX, 40);
+});
+
+test('invalid source sizes cannot overwrite or restore a canvas', async () => {
+  resizeSource(-1, 1.5);
+  assert.equal(dom.stored, undefined);
+  assert.deepEqual([el.iframe.width, el.iframe.height], [800, 200]);
+  for (const size of [[-1, 0], [1, 2.5], [null, 100]]) {
+    await openEditor('invalid-' + size, size);
+    assert.deepEqual([el.iframe.width, el.iframe.height], [800, 200]);
+  }
 });
 
 function pointer(dx = 0, dy = 0, options = {}) {

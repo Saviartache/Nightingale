@@ -86,7 +86,9 @@ function notifyLayout(rebuild) {
 
 function fit() {
   if (widget.hidden) return;
-  const scale = Math.min(1, innerWidth / widget.offsetWidth, innerHeight / widget.offsetHeight);
+  const scale = innerWidth && innerHeight
+    ? Math.min(1, innerWidth / widget.offsetWidth, innerHeight / widget.offsetHeight)
+    : 0;
   widget.style.setProperty("--scale", scale);
   notifyLayout(false);
 }

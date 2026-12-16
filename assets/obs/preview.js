@@ -6,10 +6,8 @@ const canvasKey = 'nightingale.obs.canvas';
 function restoreCanvas(width, height) {
   try {
     const stored = JSON.parse(localStorage.getItem(canvasKey));
-    if (!Array.isArray(stored) || stored.length !== 2 || !stored.every(Number.isInteger)) return false;
-    for (const [i, field] of [width, height].entries()) {
-      if (stored[i] < field.min || stored[i] > field.max) return false;
-    }
+    if (!Array.isArray(stored) || stored.length !== 2) return false;
+    if (!stored.every(value => Number.isInteger(value) && value >= 0)) return false;
     [width.value, height.value] = stored;
     return true;
   } catch {
@@ -26,7 +24,7 @@ function canvas(frame, viewport, t) {
     const w = width.valueAsNumber;
     const h = height.valueAsNumber;
     if (!width.validity.valid || !height.validity.valid) return;
-    const scale = Math.min(stage.clientWidth / w, stage.clientHeight / h);
+    const scale = w && h ? Math.min(stage.clientWidth / w, stage.clientHeight / h) : 0;
     viewport.style.width = w * scale + 'px';
     viewport.style.height = h * scale + 'px';
     frame.width = w;
