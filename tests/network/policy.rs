@@ -1,5 +1,25 @@
 use super::*;
 
+#[cfg(feature = "desktop")]
+#[test]
+fn updater_resolves_only_github_release_hosts_over_public_or_tunnel_addresses() {
+    for host in [
+        "api.github.com",
+        "github.com",
+        "release-assets.githubusercontent.com",
+    ] {
+        for ip in ["1.1.1.1", "198.18.0.19"] {
+            let address = ip.parse().unwrap();
+            assert!(update_address(host, address));
+            assert!(!update_address(&format!("{host}.invalid"), address));
+            assert!(!update_address("music.youtube.com", address));
+        }
+        for ip in ["127.0.0.1", "10.0.0.1", "::1", "169.254.169.254"] {
+            assert!(!update_address(host, ip.parse().unwrap()));
+        }
+    }
+}
+
 #[test]
 fn rejects_private_and_mapped_addresses() {
     for address in [

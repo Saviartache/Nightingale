@@ -24,6 +24,7 @@ mod transfers;
 mod tray;
 mod ui;
 mod update;
+mod updates;
 
 use crate::core::Track;
 use crate::core::engine::NativePlaybackEngine;
@@ -45,6 +46,7 @@ use persistence::Saving;
 use playback::Playback;
 
 pub fn run() -> iced::Result {
+    crate::updater::wait_for_parent();
     iced::application(App::new, App::update, App::view)
         .title("Nightingale")
         .window(crate::platform::desktop::window_settings()?)
@@ -100,6 +102,7 @@ pub(crate) struct Model {
     filters: Filters,
     config: Config,
     preferences: preferences::State,
+    updates: updates::State,
     line_focus: Option<usize>,
     login: account::Login,
     native: NativePlaybackEngine,

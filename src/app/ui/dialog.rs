@@ -16,6 +16,18 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
     let action = Msg::Library;
     let lang = model.config.language;
     let mut modal = match dialog {
+        Dialog::Update(version) => {
+            let versions = format!("Nightingale v{} → v{version}", env!("CARGO_PKG_VERSION"));
+            let body = column![
+                text(versions).size(size::TITLE),
+                muted(lang.update_restart())
+            ]
+            .spacing(gap::SM);
+            form(model, body)
+                .title(lang.update_confirm())
+                .on_enter(Msg::Updates(crate::app::updates::Action::Install))
+                .on_backdrop(Msg::Dialog(None))
+        }
         Dialog::Account(id, token) => account(model, id, token),
         Dialog::Playlist => playlist(model, lang.new_playlist(), Library::Create),
         Dialog::SmartPlaylist => playlist(model, lang.new_smart_playlist(), Library::CreateSmart),

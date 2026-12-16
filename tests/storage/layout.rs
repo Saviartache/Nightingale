@@ -211,6 +211,7 @@ fn old_config_preserves_playback_defaults_and_new_preferences_round_trip() {
     assert!(config.restore_queue && config.record_history && config.show_artwork);
     assert!(config.auto_advance && config.preload_next && config.ask_quality);
     assert!(!config.start_mini);
+    assert!(config.check_updates);
     assert!(!config.obs_enabled);
     config.restore_queue = false;
     config.record_history = false;
@@ -219,6 +220,7 @@ fn old_config_preserves_playback_defaults_and_new_preferences_round_trip() {
     config.preload_next = false;
     config.ask_quality = false;
     config.start_mini = true;
+    config.check_updates = false;
     config.obs_enabled = true;
     storage.save_config(&config).unwrap();
     assert_eq!(storage.config().unwrap(), config);

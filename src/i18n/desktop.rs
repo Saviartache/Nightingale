@@ -23,6 +23,7 @@ mod catalog;
 mod dialogs;
 mod playback;
 mod settings;
+mod updates;
 
 labels! {
     open_failed: "Не удалось открыть медиатеку", "Couldn’t open your library";

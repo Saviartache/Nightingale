@@ -25,6 +25,16 @@ labels! {
     checking_autostart: "Проверяем автозапуск…", "Checking startup settings…";
     startup: "Запуск и интерфейс", "Startup and appearance";
     start_mini: "Начинать с мини-плеера", "Start in mini player mode";
+    check_updates: "Проверять обновления при запуске", "Check for updates at startup";
+    update_source: "Обновления с GitHub", "Updates from GitHub";
+    update_check: "Проверить", "Check for updates";
+    update_current: "Установлена последняя версия", "You’re up to date";
+    update_available: "Доступна версия", "New version available";
+    update_install: "Обновить", "Update";
+    update_confirm: "Обновить Nightingale?", "Update Nightingale?";
+    update_restart: "После установки Nightingale перезапустится.", "Nightingale will restart after installation.";
+    update_downloading: "Скачиваем обновление…", "Downloading update…";
+    update_restarting: "Перезапускаем Nightingale…", "Restarting Nightingale…";
     restore_queue: "Восстанавливать очередь", "Restore queue";
     show_artwork: "Загружать обложки", "Load cover art";
     obs_widget: "Виджет для OBS", "OBS";

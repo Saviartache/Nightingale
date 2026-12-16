@@ -16,3 +16,5 @@ pub mod platform;
 pub mod plugins;
 #[cfg(feature = "storage")]
 pub mod storage;
+#[cfg(feature = "desktop")]
+mod updater;

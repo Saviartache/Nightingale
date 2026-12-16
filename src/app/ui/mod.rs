@@ -59,9 +59,13 @@ pub(super) fn startup(error: Option<&(Language, String)>) -> View<'_> {
 
 pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View<'a> {
     if model.saving.closing {
-        return container(heading(model.config.language.saving_changes()))
-            .center(Fill)
-            .into();
+        let lang = model.config.language;
+        let message = if matches!(model.updates, super::updates::State::Restarting) {
+            lang.update_restarting()
+        } else {
+            lang.saving_changes()
+        };
+        return container(heading(message)).center(Fill).into();
     }
     if window.mini_layout {
         return mini::view(model, window);
@@ -100,6 +104,11 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         .height(Fill)
         .spacing(gap::SM);
     let mut main = column![equalizer::overlay(model, browser)].spacing(gap::LG);
+    if matches!(model.updates, super::updates::State::Downloading(_))
+        && model.catalog.page != Page::Settings
+    {
+        main = main.push(muted(model.config.language.update_downloading()));
+    }
     if let Some(panel) = notice(model) {
         main = main.push(panel);
     }

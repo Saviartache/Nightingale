@@ -23,6 +23,8 @@ pub(super) fn load() -> Task<Message> {
     Task::perform(
         async {
             let boot = tokio::task::spawn_blocking(|| {
+                #[cfg(windows)]
+                crate::updater::cleanup();
                 let storage = Storage::open().map_err(|e| (Language::default(), e))?;
                 Bootstrap::isolated(storage)
             })
@@ -119,6 +121,7 @@ impl Bootstrap {
             filters,
             config,
             preferences: preferences::State::default(),
+            updates: updates::State::default(),
             line_focus: None,
             login: account::Login::default(),
             native,

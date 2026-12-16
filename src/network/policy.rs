@@ -54,23 +54,45 @@ pub struct PublicResolver;
 
 impl Resolve for PublicResolver {
     fn resolve(&self, name: Name) -> Resolving {
-        Box::pin(async move {
-            let addresses = tokio::net::lookup_host((name.as_str().to_owned(), 0)).await?;
-            let public: Addrs = Box::new(addresses.filter(move |addr| {
-                routable(addr.ip()) || tunnel_address(name.as_str(), addr.ip())
-            }));
-            Ok(public)
-        })
+        resolve(name, |host, ip| routable(ip) || tunnel_address(host, ip))
     }
+}
+
+#[cfg(feature = "desktop")]
+pub(super) struct UpdateResolver;
+
+#[cfg(feature = "desktop")]
+impl Resolve for UpdateResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        resolve(name, update_address)
+    }
+}
+
+#[cfg(feature = "desktop")]
+fn update_address(host: &str, ip: IpAddr) -> bool {
+    matches!(
+        host,
+        "api.github.com" | "github.com" | "release-assets.githubusercontent.com"
+    ) && (routable(ip) || tunnel_range(ip))
+}
+
+fn resolve(name: Name, allowed: fn(&str, IpAddr) -> bool) -> Resolving {
+    Box::pin(async move {
+        let addresses = tokio::net::lookup_host((name.as_str().to_owned(), 0)).await?;
+        let public: Addrs =
+            Box::new(addresses.filter(move |addr| allowed(name.as_str(), addr.ip())));
+        Ok(public)
+    })
 }
 
 // Some system tunnels resolve public services into the RFC 2544 benchmark range.
 // Allow only fixed HTTPS origins with certificate checks and no redirection.
+fn tunnel_range(ip: IpAddr) -> bool {
+    matches!(ip.to_canonical(), IpAddr::V4(addr) if matches!(addr.octets(), [198, 18..=19, _, _]))
+}
+
 fn tunnel_address(host: &str, ip: IpAddr) -> bool {
-    let IpAddr::V4(addr) = ip.to_canonical() else {
-        return false;
-    };
-    if !matches!(addr.octets(), [198, 18..=19, _, _]) {
+    if !tunnel_range(ip) {
         return false;
     }
     #[cfg(feature = "zaycev")]

@@ -56,6 +56,7 @@ pub enum RemotePage {
 
 #[derive(Clone)]
 pub enum Dialog {
+    Update(String),
     Account(&'static str, String),
     Artists,
     Playlist,
@@ -144,6 +145,8 @@ pub enum Message {
     ShowLoading(u64),
     Close,
     Exit(Result<(), String>),
+    Updates(super::updates::Action),
+    Restarted(Result<Arc<std::process::Child>, crate::updater::Error>),
     Mini,
     MiniAction(super::mini::Action),
     Fullscreen,

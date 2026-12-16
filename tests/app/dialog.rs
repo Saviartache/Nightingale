@@ -106,6 +106,36 @@ fn press_key(
 }
 
 #[tokio::test]
+async fn update_confirmation_shows_both_versions_and_requires_enter_or_click() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let dialog = Dialog::Update("9.10.11".into());
+    for language in Language::ALL {
+        model.config.language = language;
+        let body = content(&renderer, &model, &dialog);
+        assert_eq!(
+            body.labels,
+            [
+                concat!("Nightingale v", env!("CARGO_PKG_VERSION"), " → v9.10.11"),
+                language.update_restart(),
+            ]
+        );
+        assert!(matches!(
+            press_enter(&renderer, &model, &dialog).as_slice(),
+            [Msg::Updates(crate::app::updates::Action::Install)]
+        ));
+        let actions = frame_actions(&renderer, show(&model, &dialog, 0.0));
+        assert!(
+            actions.iter().any(|message| matches!(
+                message,
+                Msg::Updates(crate::app::updates::Action::Install)
+            ))
+        );
+        assert!(actions.iter().any(|m| matches!(m, Msg::Dialog(None))));
+    }
+}
+
+#[tokio::test]
 async fn artist_dialog_resets_playlist_filters_with_alt_f2_while_typing() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();

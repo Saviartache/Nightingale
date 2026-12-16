@@ -46,8 +46,10 @@ pub(super) struct Saving {
     pub(super) closing: bool,
     pub(super) stopped: bool,
     pub(super) removals: usize,
+    pub(super) install: Option<crate::updater::Prepared>,
+    pub(super) child: Option<std::sync::Arc<std::process::Child>>,
     restore: bool,
-    resume: bool,
+    pub(super) resume: bool,
 }
 
 impl Saving {
@@ -257,6 +259,7 @@ impl Model {
             self.notify(Err(error));
             return Task::none();
         }
+        self.updates.cancel_request();
         self.saving.resume = self.player.is_playing();
         self.saving.grid_deadline = None;
         self.saving.grid_timer_running = false;

@@ -1,6 +1,7 @@
 mod obs;
 mod pixel_grid;
 mod playback;
+mod updates;
 
 use super::*;
 use crate::app::preferences::Action;
@@ -33,6 +34,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
         ]
         .spacing(gap::MD),
         Card::new(continuation(model)),
+        Card::new(updates::view(model)),
         Card::new(obs::view(model)),
         Card::new(pixel_grid::view(lang, model.config.pixel_grid)),
         Card::new(line_effects::view(model, None)),

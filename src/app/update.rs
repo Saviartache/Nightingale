@@ -71,7 +71,8 @@ impl App {
     fn dispatch(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Boot(result) => match result.and_then(Bootstrap::start) {
-                Ok((model, tasks)) => {
+                Ok((mut model, tasks)) => {
+                    let tasks = Task::batch([tasks, model.startup_check()]);
                     let mini = model.config.start_mini;
                     self.model = Some(Box::new(model));
                     if mini && !self.window.mini {
@@ -148,7 +149,20 @@ impl App {
             Message::NextTheme => self.appearance.next(),
             Message::ThemeSaved(saved, ok) => self.theme_saved(saved, ok),
             Message::Close if self.model.is_none() => self.appearance.exit(),
-            Message::Exit(Ok(())) => self.appearance.exit(),
+            Message::Exit(Ok(())) => {
+                if let Some(model) = &mut self.model
+                    && matches!(model.updates, updates::State::Restarting)
+                {
+                    return model.restart();
+                }
+                self.appearance.exit()
+            }
+            Message::Restarted(Ok(child)) => {
+                if let Some(model) = &mut self.model {
+                    model.saving.child = Some(child);
+                }
+                self.appearance.exit()
+            }
             _ => match &mut self.model {
                 Some(model) => {
                     let task = if self.window.mini_layout && !model.saving.closing {
@@ -175,6 +189,7 @@ impl Model {
             && !matches!(
                 message,
                 M::Exit(_)
+                    | M::Restarted(_)
                     | M::Obs(_)
                     | M::Saved(_)
                     | M::ConfigSaved(_)
@@ -316,6 +331,13 @@ impl Model {
             M::Saved(result) => return self.saved(result),
             M::ConfigSaved(result) => return self.config_saved(result),
             M::Close => return self.close(false),
+            M::Updates(action) => return self.update_release(action),
+            M::Restarted(Err(error)) => return self.restart_failed(error),
+            M::Exit(Err(error)) if matches!(self.updates, updates::State::Restarting) => {
+                let task = self.restart_failed(crate::updater::Error::Write);
+                self.notify(Err(error));
+                return task;
+            }
             M::Exit(Err(error)) => {
                 self.saving.closing = false;
                 self.notify(Err(error));
