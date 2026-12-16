@@ -40,7 +40,8 @@ function source() {
 function saveControls(schema, style, apply) {
   let saved = { ...style };
   let saving = false;
-  const dirty = () => schema.fields.some(({ key }) => style[key] !== saved[key]);
+  const dirty = () => schema.fields.some(({ key }) => style[key] !== saved[key] &&
+    (key !== 'htmlTransforms' || JSON.stringify(style[key]) !== JSON.stringify(saved[key])));
   function refresh() {
     const changed = dirty();
     save.disabled = $('#undo').disabled = saving || !changed;
@@ -89,12 +90,12 @@ function saveControls(schema, style, apply) {
 function edit(schema, state) {
   const defaults = Object.fromEntries(schema.fields.map(field => [field.key, field.default]));
   const style = { ...defaults, ...state.style };
-  function apply(patch, input) {
+  function apply(patch, input, transform = false) {
     Object.assign(style, patch);
     sync(patch, input);
     if ('html' in patch || 'css' in patch || 'customHtml' in patch) syncCode();
     refresh();
-    send();
+    send(transform && patch);
   }
   const sync = controls(schema, language, style, apply);
   const syncCode = codeEditor(schema, style, apply);

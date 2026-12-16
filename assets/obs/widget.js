@@ -12,16 +12,33 @@ const labels = {
   buffering: ["Загрузка", "Buffering"],
 };
 const lengths = [
-  "width", "x", "y", "padding", "gap", "radius", "coverSize", "coverRadius",
-  "borderWidth", "rowGap", "metaGap", "timelineGap", "coverX", "coverY",
-  "progressHeight", "progressRadius", "progressX", "progressY", "shadowBlur",
+  "width", "padding", "gap", "radius", "coverSize", "coverRadius",
+  "borderWidth", "rowGap", "metaGap", "timelineGap",
+  "progressHeight", "progressRadius", "shadowBlur",
   "shadowX", "shadowY", "textShadowBlur", "textShadowX", "textShadowY",
 ];
 let snapshot, draft, rendered, status;
 let bar, timer, origin;
 
+const textIds = ["title", "artist", "album", "quality", "status", "provider", "time", "duration"];
+
+function placement(style, patch = style) {
+  for (const key of ["x", "y", "coverX", "coverY", "progressX", "progressY"]) {
+    if (key in patch) document.body.style.setProperty("--" + key, style[key] + "px");
+  }
+  if (style.customHtml) return;
+  for (const id of [...textIds, "cover", "progress"]) {
+    if (!(id + "X" in patch || id + "Y" in patch || id + "ScaleX" in patch || id + "ScaleY" in patch)) continue;
+    const vars = byId(id).style;
+    if (id !== "cover" && id !== "progress") {
+      vars.setProperty("--offset", style[id + "X"] + "px, " + style[id + "Y"] + "px");
+    }
+    vars.setProperty("--stretch", style[id + "ScaleX"] / 100 + ", " + style[id + "ScaleY"] / 100);
+  }
+}
+
 function typography(style) {
-  for (const id of ["title", "artist", "album", "quality", "status", "provider", "time", "duration"]) {
+  for (const id of textIds) {
     const key = id === "duration" ? "time" : id;
     const get = name => style[key + name];
     const vars = byId(id).style;
@@ -33,7 +50,6 @@ function typography(style) {
     vars.setProperty("--tracking", get("Tracking") + "px");
     vars.setProperty("--case", get("Uppercase") ? "uppercase" : "none");
     vars.setProperty("--space", get("Gap") + "px");
-    vars.setProperty("--offset", get("X") + "px, " + get("Y") + "px");
   }
 }
 
@@ -58,15 +74,21 @@ function appearance(style) {
     vars.setProperty("--" + key, style[key]);
   }
   byId("custom").textContent = style.customHtml ? "" : style.css;
+  placement(style);
   if (style.customHtml) return;
   typography(style);
   widget.dataset.layout = style.layout;
+}
+
+function notifyLayout(rebuild) {
+  if (preview && window.parent !== window) parent.postMessage({ type: "layout", rebuild }, location.origin);
 }
 
 function fit() {
   if (widget.hidden) return;
   const scale = Math.min(1, innerWidth / widget.offsetWidth, innerHeight / widget.offsetHeight);
   widget.style.setProperty("--scale", scale);
+  notifyLayout(false);
 }
 
 function marquee(scroll) {
@@ -201,7 +223,9 @@ function demo(language) {
 }
 
 function same(current, previous) {
-  return current === previous || (previous && Object.keys(current).every(key => current[key] === previous[key]));
+  return current === previous || (previous && Object.keys(current).every(key =>
+    current[key] === previous[key] ||
+    (key === "htmlTransforms" && JSON.stringify(current[key]) === JSON.stringify(previous[key]))));
 }
 
 function renderTemplate(item, style, sample, changed) {
@@ -232,7 +256,10 @@ function render() {
     stopClock();
     artwork(null);
     if (rendered?.style.customHtml) markup.clear();
-    if (rendered) byId("custom").textContent = "";
+    if (rendered) {
+      byId("custom").textContent = "";
+      notifyLayout(true);
+    }
     rendered = null;
     return;
   }
@@ -257,6 +284,7 @@ function render() {
     syncClock(item, style, sample, reset);
   }
   rendered = { ...item, style, sample };
+  if (updated) notifyLayout(true);
 }
 
 function receive(next) {
@@ -285,7 +313,17 @@ function connect() {
 }
 
 if (preview) addEventListener("message", event => {
-  if (event.origin !== location.origin || event.source !== parent || event.data?.type !== "preview") return;
+  if (event.origin !== location.origin || event.source !== parent) return;
+  if (event.data?.type === "transform" && draft) {
+    const { patch } = event.data;
+    Object.assign(draft.style, patch);
+    if (!rendered) return;
+    placement(draft.style, patch);
+    if (draft.style.customHtml && patch.htmlTransforms) markup.transform(patch.htmlTransforms);
+    notifyLayout(false);
+    return;
+  }
+  if (event.data?.type !== "preview") return;
   draft = event.data;
   render();
 });

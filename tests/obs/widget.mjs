@@ -33,7 +33,7 @@ function fixture(search = "") {
   dom.details.children = [dom.meta, dom.title, dom.artist, dom.album, dom.quality, dom.timeline];
   dom.fill.animate = (_, options) => dom.animation = { ...options, cancel() { this.stopped = true; } };
   const handlers = {};
-  const parent = { postMessage(data) { dom.statusMessage = data; } };
+  const parent = { postMessage(data) { dom[data.type + "Message"] = data; } };
   const origin = "http://127.0.0.1:6025";
   const context = {
     document: { getElementById: id => dom[id], body: dom.widget, documentElement: {} },
@@ -55,6 +55,9 @@ function fixture(search = "") {
   }) });
   dom.edit = (style, from = origin) => handlers.message({
     origin: from, source: parent, data: { type: "preview", style: { ...defaults, ...style } },
+  });
+  dom.move = (patch, from = origin) => handlers.message({
+    origin: from, source: parent, data: { type: "transform", patch },
   });
   return dom;
 }
@@ -161,6 +164,37 @@ test("the editor can independently position and style cover, progress and each t
   assert.equal(dom.widget.style["--progressWidth"], "75%");
   assert.equal(dom.widget.style["--progressX"], "16px");
   assert.equal(dom.widget.style["--shadowColor"], "#ffee00ff");
+});
+
+test("preview transforms leave playback and sibling geometry intact and match the live source", () => {
+  const dom = fixture("?preview");
+  dom.send();
+  dom.edit({});
+  const animation = dom.animation;
+  const patch = {
+    coverScaleX: 75, coverScaleY: 125, titleScaleX: 120, titleScaleY: 80, titleX: 10,
+    progressScaleY: 300, timeX: -16, durationY: 7, durationScaleX: 50,
+  };
+  dom.move(patch, "https://example.org");
+  assert.equal(dom.title.style["--offset"], "0px, 0px");
+  dom.move(patch);
+  assert.equal(dom.layoutMessage.rebuild, false);
+  assert.equal(dom.animation, animation);
+  assert.equal(dom.title.style["--offset"], "10px, 0px");
+  assert.equal(dom.artist.style["--offset"], "0px, 0px");
+  assert.equal(dom.title.style["--stretch"], "1.2, 0.8");
+  assert.equal(dom.cover.style["--stretch"], "0.75, 1.25");
+  assert.equal(dom.progress.style["--stretch"], "1, 3");
+  assert.equal(dom.time.style["--offset"], "-16px, 0px");
+  assert.equal(dom.duration.style["--offset"], "0px, 7px");
+  assert.equal(dom.duration.style["--stretch"], "0.5, 1");
+  dom.send({ position_ms: 45000 }, null);
+  const live = fixture();
+  live.send({}, patch);
+  for (const id of ["cover", "title", "artist", "time", "duration", "progress"]) {
+    assert.equal(dom[id].style["--stretch"], live[id].style["--stretch"]);
+    assert.equal(dom[id].style["--offset"], live[id].style["--offset"]);
+  }
 });
 
 test("CSS badges update independently of timing and custom styles clear on disconnect", () => {

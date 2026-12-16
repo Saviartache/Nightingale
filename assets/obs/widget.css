@@ -50,7 +50,7 @@ body {
   border-radius: var(--coverRadius);
   overflow: hidden;
   opacity: var(--coverOpacity);
-  transform: translate(var(--coverX), var(--coverY)) rotate(var(--coverRotation));
+  transform: translate(var(--coverX), var(--coverY)) scale(var(--stretch)) rotate(var(--coverRotation));
   color: var(--accent);
   background: linear-gradient(145deg, var(--accent), #191736);
 }
@@ -88,7 +88,7 @@ body {
   letter-spacing: var(--tracking);
   text-align: var(--justify);
   text-transform: var(--case);
-  transform: translate(var(--offset));
+  transform: translate(var(--offset)) scale(var(--stretch));
   margin-top: var(--space);
 }
 :where(#widget) :where(#meta, #status, #status i, #timeline) {
@@ -145,7 +145,7 @@ body {
   width: var(--progressWidth);
   height: var(--progressHeight);
   border-radius: var(--progressRadius);
-  transform: translate(var(--progressX), var(--progressY));
+  transform: translate(var(--progressX), var(--progressY)) scale(var(--stretch));
 }
 :where(#widget) #progress::before {
   content: "";

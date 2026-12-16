@@ -9,19 +9,79 @@ const defaults = Object.fromEntries(schema.fields.map(field => [field.key, field
 class Element {
   children = [];
   dataset = {};
-  style = {};
+  style = {
+    getPropertyValue(key) { return this[key] ?? ''; },
+    setProperty(key, value) { this[key] = value; },
+  };
   value = '';
+  hidden = false;
+  constructor(registry) { this.registry = registry; }
+  get id() { return this.identifier; }
+  set id(value) {
+    this.identifier = value;
+    if (this.registry) this.registry['#' + value] = this;
+  }
   append(...children) { this.children.push(...children); }
-  replaceChildren() { this.children = []; }
+  after(...siblings) { this.siblings = siblings; }
+  replaceChildren(...children) { this.children = children; }
   add(child) {
     if (!this.children.length) this.value = child.value;
     this.append(child);
   }
   setAttribute(name, value) { this[name] = value; }
+  setPointerCapture(id) { this.captured = id; }
+  hasPointerCapture(id) { return id === this.captured; }
+  releasePointerCapture() { this.captured = null; }
   get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); }
   get validity() { return { valid: this.valueAsNumber >= this.min && this.valueAsNumber <= this.max }; }
   click() { if (!this.disabled) return this.onclick(); }
   focus() {}
+}
+
+function rectangle(width, height, left = 100, top = 50) {
+  return { width, height, left, top, x: left, y: top, right: left + width, bottom: top + height };
+}
+
+function frameFixture(dom) {
+  const { iframe, '#viewport': viewport, '#stage': stage } = dom.elements;
+  Object.assign(stage, { clientWidth: 400, clientHeight: 100 });
+  viewport.getBoundingClientRect = () => rectangle(400, 100, 10, 20);
+  iframe.getBoundingClientRect = viewport.getBoundingClientRect;
+  const nodes = {};
+  for (const [, id] of read('index.html').matchAll(/id="([^"]+)"/g)) {
+    nodes[id] = Object.assign(new Element(), { id, getBoundingClientRect: () => rectangle(120, 24) });
+  }
+  nodes.cover.getBoundingClientRect = () => rectangle(120, 120);
+  nodes.progress.getBoundingClientRect = () => rectangle(180, 2, 300, 152);
+  nodes.duration.getBoundingClientRect = () => rectangle(40, 20);
+  nodes.widget.getBoundingClientRect = () => rectangle(460, 150);
+  dom.nodes = nodes;
+  nodes.markup.layers = [];
+  nodes.markup.hit = () => dom.hit ?? null;
+  nodes.markup.zoom = () => [2, .5];
+  iframe.contentDocument = {
+    getElementById: key => nodes[key],
+    elementFromPoint(x, y) {
+      dom.hitPoint = [x, y];
+      return { closest: () => nodes[dom.hit] ?? null };
+    },
+  };
+  iframe.contentWindow = {
+    postMessage(data, origin) {
+      assert.equal(origin, 'http://127.0.0.1:6025');
+      if (data.type === 'transform') {
+        dom.patch = structuredClone(data.patch);
+        Object.assign(dom.preview.style, dom.patch);
+      } else if (data.type === 'preview') {
+        dom.preview = structuredClone(data);
+        nodes.markup.hidden = !data.style.customHtml;
+        nodes.widget.hidden = data.style.customHtml;
+      }
+    },
+  };
+  dom.layout = (rebuild = true) => dom.message({
+    source: iframe.contentWindow, origin: location.origin, data: { type: 'layout', rebuild },
+  });
 }
 
 function fixture() {
@@ -38,7 +98,7 @@ function fixture() {
       documentElement: {},
       querySelector: key => elements[key],
       querySelectorAll: () => [],
-      createElement: () => new Element(),
+      createElement: () => new Element(elements),
       addEventListener() {},
     },
     fetch: async (url, options) => {
@@ -48,17 +108,14 @@ function fixture() {
       return new Response(null, { status: dom.fail ? 500 : 204 });
     },
   };
-  elements.iframe.contentWindow = {
-    postMessage(data, origin) {
-      assert.equal(origin, 'http://127.0.0.1:6025');
-      dom.preview = structuredClone(data);
-    },
-  };
+  frameFixture(dom);
+  const requestAnimationFrame = callback => { callback(0); return 1; };
   Object.assign(globalThis, {
-    window: { addEventListener(name, callback) { dom[name] = callback; } }, document: dom.document, fetch: dom.fetch,
+    window: { requestAnimationFrame, addEventListener(name, callback) { dom[name] = callback; } },
+    document: dom.document, fetch: dom.fetch, requestAnimationFrame,
     localStorage: { getItem() { return null; }, setItem(key, value) { dom.stored = JSON.parse(value); } },
     Option: class { constructor(name, value) { this.value = value; } },
-    ResizeObserver: class { observe() {} },
+    ResizeObserver: class { observe() {} disconnect() {} },
     location: { origin: 'http://127.0.0.1:6025' },
   });
   return dom;
@@ -71,6 +128,7 @@ beforeEach(async context => {
   el = dom.elements;
   await import('../../assets/obs/editor.js?test=' + encodeURIComponent(context.name));
   el.iframe.onload();
+  dom.layout();
 });
 
 function section(group) {
@@ -145,18 +203,138 @@ test('explicit source dimensions are stored and preserved across layout changes'
   assert.equal(el.iframe.height, 480);
 });
 
+function pointer(dx = 0, dy = 0, options = {}) {
+  return {
+    button: 0, pointerId: 1, isPrimary: true, clientX: 60 + dx, clientY: 45 + dy,
+    target: el['#viewport'], preventDefault() {}, ...options,
+  };
+}
+
+function drag(dx, dy, grip, options = {}) {
+  const viewport = el['#viewport'];
+  const target = grip ? el['#outline'].children.find(item => item.dataset.grip === grip) : viewport;
+  assert.ok(target);
+  viewport.onpointerdown(pointer(0, 0, { target, ...options }));
+  viewport.onpointermove(pointer(dx, dy, options));
+  viewport.onpointerup(pointer(dx, dy, options));
+  dom.layout(false);
+}
+
 test('drag offsets use source pixels and stay within bounds', () => {
   const viewport = el['#viewport'];
-  viewport.getBoundingClientRect = () => ({ width: 400 });
-  viewport.setPointerCapture = () => {};
-  viewport.onpointerdown({ button: 0, pointerId: 1, isPrimary: true, clientX: 50, clientY: 75 });
-  viewport.onpointermove({ pointerId: 1, clientX: 10, clientY: 120 });
+  viewport.onpointerdown(pointer());
+  viewport.onpointermove(pointer(-40, 45));
   assert.equal(dom.preview.style.x, -80);
   assert.equal(dom.preview.style.y, 90);
-  viewport.onpointermove({ pointerId: 1, clientX: 4000, clientY: -4000 });
+  viewport.onpointermove(pointer(4000, -4000));
   assert.equal(dom.preview.style.x, 3840);
   assert.equal(dom.preview.style.y, -3840);
-  viewport.onlostpointercapture();
+  viewport.onlostpointercapture(pointer());
+  viewport.onpointermove?.(pointer());
+  assert.equal(dom.preview.style.x, 3840);
+});
+
+test('hit selection compensates for widget fit and Alt moves the whole widget', () => {
+  dom.hit = 'title';
+  dom.nodes.widget.style.setProperty('--scale', '.5');
+  drag(20, 5);
+  assert.deepEqual(dom.hitPoint, [100, 50]);
+  assert.equal(el['#layer'].value, 'title');
+  assert.equal(el['#group'].value, 'title');
+  assert.deepEqual(dom.preview.style, { ...defaults, titleX: 80, titleY: 20 });
+  drag(5, -10, '', { altKey: true });
+  assert.deepEqual(dom.preview.style, { ...defaults, titleX: 80, titleY: 20, x: 10, y: -20 });
+});
+
+test('menu selection reaches overlapping parts, and hiding one stops its drag', () => {
+  const menu = el['#layer'];
+  menu.value = 'artist';
+  menu.onchange();
+  dom.hit = 'title';
+  drag(5, 2);
+  assert.deepEqual(dom.preview.style, { ...defaults, artistX: 10, artistY: 4 });
+  const viewport = el['#viewport'];
+  viewport.onpointerdown(pointer());
+  dom.nodes.artist.hidden = true;
+  dom.layout();
+  viewport.onpointermove(pointer(10, 4));
+  assert.equal(menu.value, '');
+  assert.equal(el['#outline'].hidden, true);
+  assert.equal(el['#group'].value, 'artist');
+  assert.deepEqual(dom.preview.style, { ...defaults, artistX: 10, artistY: 4 });
+  drag(10, 4);
+  assert.equal(menu.value, 'title');
+  menu.value = '';
+  menu.onchange();
+  drag(2, 1);
+  assert.equal(dom.preview.style.x, 4);
+  assert.equal(dom.preview.style.y, 2);
+});
+
+test('a pointer three display pixels above a thin progress bar selects it and Escape cancels the drag', () => {
+  const viewport = el['#viewport'];
+  viewport.onpointerdown(pointer(110, 48));
+  assert.deepEqual(dom.hitPoint, [320, 146]);
+  assert.equal(el['#layer'].value, 'progress');
+  viewport.onpointermove(pointer(115, 52));
+  assert.deepEqual(dom.preview.style, { ...defaults, progressX: 10, progressY: 8 });
+  viewport.onkeydown({ key: 'Escape' });
+  viewport.onpointermove(pointer(120, 60));
+  assert.deepEqual(dom.preview.style, defaults);
+  viewport.onkeydown({ key: 'Escape' });
+  assert.equal(el['#layer'].value, '');
+  assert.equal(el['#outline'].hidden, true);
+  viewport.onpointerdown(pointer(110, 46));
+  assert.equal(el['#layer'].value, '');
+  viewport.onpointerup(pointer(110, 46));
+});
+
+test('grips resize the selected element, Shift unlocks axes and reset is local', () => {
+  el['#layer'].value = 'cover';
+  el['#layer'].onchange();
+  drag(15, 15, 'se');
+  assert.deepEqual(dom.preview.style, { ...defaults, coverX: 15, coverY: 15, coverScaleX: 125, coverScaleY: 125 });
+  el['#resetLayer'].click();
+  drag(15, -12, 'se', { shiftKey: true });
+  const cover = { ...defaults, coverX: 15, coverY: -12, coverScaleX: 125, coverScaleY: 80 };
+  assert.deepEqual(dom.preview.style, cover);
+  el['#layer'].value = 'duration';
+  el['#layer'].onchange();
+  drag(-10, 0, 'w');
+  assert.deepEqual(dom.preview.style, { ...cover, durationX: -10, durationScaleX: 150 });
+  el['#resetLayer'].click();
+  assert.deepEqual(dom.preview.style, cover);
+  el['#undo'].click();
+  assert.deepEqual(dom.preview.style, defaults);
+});
+
+test('custom layer transforms account for parent scaling and survive save, reset and undo', async () => {
+  el['#example'].click();
+  const key = 'f7a500ca';
+  const node = { hidden: false, getBoundingClientRect: () => rectangle(120, 60) };
+  dom.nodes.markup.layers = [{ key, node, label: 'strong' }];
+  dom.hit = key;
+  dom.layout();
+  drag(10, 5);
+  assert.equal(el['#layer'].value, key);
+  assert.deepEqual(dom.preview.style.htmlTransforms, { [key]: [10, 20, 100, 100] });
+  drag(15, 0, 'e');
+  const transforms = { [key]: [18, 20, 125, 100] };
+  assert.deepEqual(dom.patch, { htmlTransforms: transforms });
+  assert.deepEqual(dom.preview.style.htmlTransforms, transforms);
+  assert.equal(dom.requests.length, 0);
+  await el['#save'].click();
+  assert.deepEqual(JSON.parse(dom.requests[0].body).htmlTransforms, transforms);
+  const viewport = el['#viewport'];
+  viewport.onkeydown({ key: 'ArrowRight', preventDefault() {} });
+  viewport.onkeydown({ key: 'ArrowUp', shiftKey: true, preventDefault() {} });
+  assert.deepEqual(dom.preview.style.htmlTransforms, { [key]: [19, 10, 125, 100] });
+  assert.equal(el['#save'].disabled, false);
+  el['#resetLayer'].click();
+  assert.deepEqual(dom.preview.style.htmlTransforms, {});
+  el['#undo'].click();
+  assert.deepEqual(dom.preview.style.htmlTransforms, transforms);
+  assert.equal(el['#save'].disabled, true);
 });
 
 test('save failures retain the draft and later edits survive an in-flight save', async () => {

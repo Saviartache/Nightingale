@@ -6,6 +6,10 @@ use std::io::{ErrorKind, Read};
 use std::sync::{Arc, LazyLock};
 use tokio::sync::{Mutex, watch};
 
+#[cfg(test)]
+#[path = "../../../tests/app/obs/style.rs"]
+mod tests;
+
 pub(super) const SCHEMA: &str = include_str!("../../../assets/obs/schema.json");
 // Two 32 KiB text fields, including worst-case JSON escaping, and the control values.
 pub(super) const MAX_BYTES: usize = 512 * 1024;
@@ -47,6 +51,7 @@ enum Kind {
     Text {
         max_length: usize,
     },
+    Transforms,
 }
 
 impl Kind {
@@ -65,8 +70,25 @@ impl Kind {
             Self::Text { max_length } => value
                 .as_str()
                 .is_some_and(|s| s.encode_utf16().count() <= *max_length && !s.contains('\0')),
+            Self::Transforms => value.as_object().is_some_and(|nodes| {
+                nodes.len() <= 256 && nodes.iter().all(|(id, values)| valid_transform(id, values))
+            }),
         }
     }
+}
+
+fn valid_transform(id: &str, values: &Value) -> bool {
+    let Some([x, y, sx, sy]) = values.as_array().map(Vec::as_slice) else {
+        return false;
+    };
+    (1..=16).contains(&id.len())
+        && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        && [x, y]
+            .iter()
+            .all(|v| v.as_i64().is_some_and(|n| (-7680..=7680).contains(&n)))
+        && [sx, sy]
+            .iter()
+            .all(|v| v.as_i64().is_some_and(|n| (5..=1000).contains(&n)))
 }
 
 static RULES: LazyLock<Schema> =
@@ -81,10 +103,17 @@ pub(super) fn defaults() -> Style {
 }
 
 pub(super) fn parse(bytes: &[u8]) -> Option<Style> {
+    decode(bytes, false)
+}
+
+fn decode(bytes: &[u8], from_disk: bool) -> Option<Style> {
     if bytes.len() > MAX_BYTES {
         return None;
     }
-    let style: Style = serde_json::from_slice(bytes).ok()?;
+    let mut style: Style = serde_json::from_slice(bytes).ok()?;
+    if from_disk && !style.contains_key("htmlTransforms") {
+        restore_legacy_layout(&mut style)?;
+    }
     let valid = style.len() == RULES.fields.len()
         && RULES.fields.iter().all(|field| {
             style
@@ -92,6 +121,23 @@ pub(super) fn parse(bytes: &[u8]) -> Option<Style> {
                 .is_some_and(|value| field.kind.valid(value))
         });
     valid.then_some(style)
+}
+
+fn restore_legacy_layout(style: &mut Style) -> Option<()> {
+    for field in &RULES.fields {
+        let value = match field.key.as_str() {
+            "durationX" => style.get("timeX")?,
+            "durationY" => style.get("timeY")?,
+            "htmlTransforms" => &field.default,
+            key if key.ends_with("ScaleX") || key.ends_with("ScaleY") => &field.default,
+            _ => continue,
+        };
+        // A legacy file contains none of the new controls. Never overwrite partial values.
+        if style.insert(field.key.clone(), value.clone()).is_some() {
+            return None;
+        }
+    }
+    Some(())
 }
 
 fn read(storage: &Storage) -> Option<Style> {
@@ -104,7 +150,7 @@ fn read(storage: &Storage) -> Option<Style> {
     file.take(MAX_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .ok()?;
-    parse(&bytes)
+    decode(&bytes, true)
 }
 
 pub(super) struct Styles {

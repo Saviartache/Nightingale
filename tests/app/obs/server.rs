@@ -123,6 +123,9 @@ async fn streams_current_cover_timing_and_style_until_disabled() {
     let mut style = server.state().await["style"].take();
     style["html"] = json!("<section>{{artist}}</section>".repeat(512));
     style["customHtml"] = json!(true);
+    style["htmlTransforms"] = json!({"ab127": [-12, 4, 125, 80]});
+    style["titleScaleX"] = json!(120);
+    style["durationY"] = json!(-24);
     assert_eq!(server.save(&style, &server.origin).await, 204);
     assert_eq!(event(&mut events).await["style"], style);
     let _ = model.set_obs_enabled(false);
@@ -152,6 +155,8 @@ async fn only_serves_embedded_assets_and_rejects_foreign_or_invalid_edits() {
         "/controls.js",
         "/code.js",
         "/preview.js",
+        "/selection.js",
+        "/geometry.js",
         "/schema.json",
         "/icon.svg",
     ] {

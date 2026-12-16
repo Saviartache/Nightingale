@@ -31,6 +31,8 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
         "/controls.js" => (JS, include_bytes!("../../../assets/obs/controls.js")),
         "/code.js" => (JS, include_bytes!("../../../assets/obs/code.js")),
         "/preview.js" => (JS, include_bytes!("../../../assets/obs/preview.js")),
+        "/selection.js" => (JS, include_bytes!("../../../assets/obs/selection.js")),
+        "/geometry.js" => (JS, include_bytes!("../../../assets/obs/geometry.js")),
         "/schema.json" => (JSON, style::SCHEMA.as_bytes()),
         "/icon.svg" => ("image/svg+xml", include_bytes!("../../../assets/icon.svg")),
         _ => return None,

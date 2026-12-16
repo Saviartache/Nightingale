@@ -76,9 +76,34 @@ section { padding: 16px 18px; gap: 12px }
   overflow: hidden;
   cursor: grab;
   touch-action: none;
+  user-select: none;
   outline: 1px solid var(--line);
 }
 #viewport:active { cursor: grabbing }
+.layers { margin-top: 2px }
+#layer { flex: 1; min-width: 100px }
+#outline {
+  position: absolute;
+  pointer-events: none;
+  outline: 1px solid #65b6ff;
+  box-shadow: inset 0 0 0 1px #0005;
+}
+#outline i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border: 1px solid #1363b4;
+  background: white;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+#outline i:hover { background: var(--accent) }
+#outline [data-grip^=n] { top: min(0px, 50% - 10px) }
+#outline [data-grip^=s] { top: max(100%, 50% + 10px) }
+#outline [data-grip$=w] { left: min(0px, 50% - 10px) }
+#outline [data-grip$=e] { left: max(100%, 50% + 10px) }
 iframe {
   position: absolute;
   inset: 0;

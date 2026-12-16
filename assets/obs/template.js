@@ -46,8 +46,98 @@ function cover(image, bindings) {
   });
 }
 
+function hash(path) {
+  let value = 2166136261;
+  for (let i = 0; i < path.length; i++) value = Math.imul(value ^ path.charCodeAt(i), 16777619);
+  return (value >>> 0).toString(16);
+}
+
+function layerLabel(source, id) {
+  if (id) return (source.localName + "#" + id).slice(0, 52);
+  for (const child of source.childNodes) {
+    if (child.nodeType !== Node.TEXT_NODE) continue;
+    const text = child.data.trim().replace(/\s+/g, " ");
+    if (text) return source.localName + " · " + text.slice(0, 40);
+  }
+  const firstClass = source.getAttribute("class")?.trim().split(/\s+/, 1)[0];
+  if (firstClass && !firstClass.includes("{{")) return source.localName + "." + firstClass.slice(0, 40);
+  return source.localName;
+}
+
+function valid(value) {
+  if (!Array.isArray(value) || value.length !== 4) return false;
+  for (let i = 0; i < 4; i++) {
+    const n = value[i];
+    if (!Number.isInteger(n) || (i < 2 ? Math.abs(n) > 7680 : n < 5 || n > 1000)) return false;
+  }
+  return true;
+}
+
+// Individual transform properties leave the template's transform list untouched.
+function controller(node) {
+  const css = node.style;
+  const inline = !["img", "progress", "meter"].includes(node.localName) && getComputedStyle(node).display === "inline";
+  const saved = new Map();
+  function override(key, value) {
+    if (value) {
+      if (!saved.has(key)) saved.set(key, [css.getPropertyValue(key), css.getPropertyPriority(key)]);
+      css.setProperty(key, value, "important");
+    } else if (saved.has(key)) {
+      css.setProperty(key, ...saved.get(key));
+      saved.delete(key);
+    }
+  }
+  return {
+    apply(x = 0, y = 0, w = 100, h = 100) {
+      if (x === this.x && y === this.y && w / 100 === this.scaleX && h / 100 === this.scaleY) return;
+      const move = x || y;
+      const resize = w !== 100 || h !== 100;
+      if (inline) override("display", (move || resize) && "inline-block");
+      override("translate", move && x + "px " + y + "px");
+      override("scale", resize && w / 100 + " " + h / 100);
+      this.x = x;
+      this.y = y;
+      this.scaleX = w / 100;
+      this.scaleY = h / 100;
+    },
+  };
+}
+
+class Layers {
+  items = [];
+  keys = new Map();
+  nodes = new Map();
+  active = new Map();
+
+  add(source, node, parent) {
+    if (["br", "wbr"].includes(node.localName)) return;
+    const name = source.getAttribute("id");
+    const id = name && !name.includes("{{") ? name : "";
+    const path = (this.keys.get(parent) ?? "") + "/" + node.localName + ":" + parent.childElementCount;
+    let key = hash(id ? "#" + id : path);
+    if (this.nodes.has(key)) key = hash(path);
+    while (this.nodes.has(key)) key = (parseInt(key, 16) + 1).toString(16);
+    this.items.push({ key, node, label: layerLabel(source, id) });
+    this.keys.set(node, key);
+    this.nodes.set(key, node);
+  }
+
+  update(transforms) {
+    const next = new Map();
+    for (const [key, value] of Object.entries(transforms ?? {})) {
+      if (next.size === 256) break;
+      const node = this.nodes.get(key);
+      if (!node || !valid(value)) continue;
+      next.set(key, this.active.get(key) ?? controller(node));
+    }
+    for (const [key, edit] of this.active) if (!next.has(key)) edit.apply();
+    for (const [key, edit] of next) edit.apply(...transforms[key]);
+    this.active = next;
+  }
+}
+
 // Parse only the user's template, in an inert document. Metadata is never parsed as markup.
-function compile(html, root) {
+function compile(html, root, layers) {
   const parsed = document.createElement("template");
   parsed.innerHTML = html;
   const bindings = [];
@@ -60,6 +150,7 @@ function compile(html, root) {
     }
     if (!tags.has(source.localName)) return;
     const element = document.createElement(source.localName);
+    layers.add(source, element, parent);
     for (const { name, value } of source.attributes) {
       if (name === "src" && source.localName === "img" && /^{{\s*cover\s*}}$/.test(value)) {
         cover(element, bindings);
@@ -79,6 +170,8 @@ function compile(html, root) {
 }
 
 customElements.define("obs-template", class extends HTMLElement {
+  index = new Layers();
+
   constructor() {
     super();
     const shadow = this.attachShadow({ mode: "closed" });
@@ -94,16 +187,50 @@ customElements.define("obs-template", class extends HTMLElement {
     this.hidden = true;
     this.html = undefined;
     this.bindings = [];
+    this.index = new Layers();
     this.css.textContent = "";
     this.root.replaceChildren();
   }
 
+  get layers() { return this.index.items; }
+
+  transform(transforms) { this.index.update(transforms); }
+
+  hit(x, y) {
+    if (this.hidden) return null;
+    let node = this.root.getRootNode().elementFromPoint(x, y);
+    while (node && node !== this.root) {
+      const key = this.index.keys.get(node);
+      if (key) return key;
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  zoom(key) {
+    let x = 1, y = 1;
+    let parent = this.index.nodes.get(key)?.parentElement;
+    while (parent && parent !== this.root) {
+      const edit = this.index.active.get(this.index.keys.get(parent));
+      if (edit) {
+        x *= edit.scaleX;
+        y *= edit.scaleY;
+      }
+      parent = parent.parentElement;
+    }
+    return [x, y];
+  }
+
   render(item, style, status, sample) {
     if (this.html !== style.html) {
-      this.bindings = compile(style.html, this.root);
+      this.index = new Layers();
+      this.bindings = compile(style.html, this.root, this.index);
       this.html = style.html;
     }
-    if (this.css.textContent !== style.css) this.css.textContent = style.css;
+    if (this.css.textContent !== style.css) {
+      if (this.index.active.size) this.transform({});
+      this.css.textContent = style.css;
+    }
     const { state, speed, volume, streaming, repeat, shuffle, track } = item;
     const cover = sample ? "/icon.svg" : /^\/cover\/[0-9a-f]+$/.test(track.cover) ? track.cover : "";
     const accent = (style.autoAccent && track.accent) || style.accent;
@@ -116,6 +243,7 @@ customElements.define("obs-template", class extends HTMLElement {
     this.root.style.setProperty("--accent", accent);
     this.root.style.setProperty("--cover", cover ? 'url("' + cover + '")' : "none");
     this.hidden = false;
+    this.transform(style.htmlTransforms);
   }
 
   clock(position, duration, format) {

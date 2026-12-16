@@ -1,3 +1,5 @@
+import { selection } from './selection.js';
+
 const $ = selector => document.querySelector(selector);
 const canvasKey = 'nightingale.obs.canvas';
 
@@ -58,32 +60,10 @@ function canvas(frame, viewport, t) {
   };
 }
 
-function position(schema, frame, viewport, style, apply) {
-  const x = schema.fields.find(item => item.key === 'x');
-  const y = schema.fields.find(item => item.key === 'y');
-  const limit = (field, n) => Math.min(field.max, Math.max(field.min, Math.round(n)));
-  viewport.onpointerdown = event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    const scale = frame.width / viewport.getBoundingClientRect().width;
-    const startX = style.x;
-    const startY = style.y;
-    viewport.setPointerCapture(event.pointerId);
-    viewport.onpointermove = move => {
-      if (move.pointerId !== event.pointerId) return;
-      apply({
-        x: limit(x, startX + (move.clientX - event.clientX) * scale),
-        y: limit(y, startY + (move.clientY - event.clientY) * scale),
-      });
-    };
-  };
-  viewport.onlostpointercapture = () => { viewport.onpointermove = null; };
-}
-
 export function preview(schema, style, initial, apply, t) {
   const frame = $('iframe');
   const viewport = $('#viewport');
-  viewport.title = t('Перетащите виджет, чтобы переместить его', 'Drag to move the widget');
-  position(schema, frame, viewport, style, apply);
+  const updateLayers = selection(schema, frame, viewport, style, patch => apply(patch, null, true), t);
   const fit = canvas(frame, viewport, t);
   fit(style.layout);
   const sample = $('#sample');
@@ -105,14 +85,20 @@ export function preview(schema, style, initial, apply, t) {
     else if (hidden(state)) status.textContent = t('Скрыто', 'Hidden');
     else status.textContent = labels[state] ?? '';
   }
-  function send() {
+  function send(patch) {
+    if (patch) {
+      frame.contentWindow.postMessage({ type: 'transform', patch }, location.origin);
+      return;
+    }
     if (automatic && playback.connected && !hidden(playback.state)) automatic = sample.checked = false;
     fit(style.layout);
     frame.contentWindow.postMessage({ type: 'preview', style, sample: sample.checked }, location.origin);
     refresh();
   }
   window.addEventListener('message', event => {
-    if (event.origin !== location.origin || event.source !== frame.contentWindow || event.data?.type !== 'status') return;
+    if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+    if (event.data?.type === 'layout') return updateLayers(event.data.rebuild);
+    if (event.data?.type !== 'status') return;
     playback = event.data;
     if (automatic && playback.connected && !hidden(playback.state)) {
       send();
@@ -124,7 +110,7 @@ export function preview(schema, style, initial, apply, t) {
     automatic = false;
     send();
   };
-  frame.onload = send;
+  frame.onload = () => send();
   frame.src = '/?preview';
   return send;
 }
