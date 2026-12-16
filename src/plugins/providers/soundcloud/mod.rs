@@ -3,6 +3,7 @@ mod feed;
 mod hls;
 mod links;
 mod page;
+mod public;
 mod sound;
 mod stream;
 
@@ -11,6 +12,7 @@ mod stream;
 mod tests;
 
 use super::{AudioSource, Call, MusicProvider, ProviderBadge, ProviderCapabilities, web};
+use super::{CatalogItem, CatalogKind, CatalogPage};
 use crate::core::Track;
 use page::Page;
 use reqwest::{Client, Url};
@@ -19,6 +21,17 @@ const INVALID: &str = "Некорректная ссылка SoundCloud";
 const INCOMPLETE: &str = "SoundCloud вернул неполные данные";
 const UNAVAILABLE: &str = "Запись SoundCloud недоступна";
 const SEARCH_SIZE: usize = 10;
+
+fn validate_query(query: &str) -> Result<(), String> {
+    if query.len() > 1024
+        || query.chars().any(char::is_control)
+        || query.contains("//")
+        || Url::parse(query).is_ok()
+    {
+        return Err("Недопустимый поисковый запрос SoundCloud".into());
+    }
+    Ok(())
+}
 
 fn track_id(track: &Track) -> Result<&str, String> {
     if track.provider != "soundcloud"
@@ -64,11 +77,7 @@ impl MusicProvider for SoundCloudProvider {
     }
 
     fn description(&self) -> &'static str {
-        if self.api.configured() {
-            "Поиск, тренды и сеты. Воспроизведение AAC и MP3 в Nightingale."
-        } else {
-            "В плеере доступны MP3 из RSS авторов."
-        }
+        "Треки, тренды и сеты. Звук AAC и MP3."
     }
 
     fn icon(&self) -> Option<char> {
@@ -83,6 +92,8 @@ impl MusicProvider for SoundCloudProvider {
         ProviderCapabilities {
             external_link: true,
             search: true,
+            artists: true,
+            albums: true,
             recommendations: true,
             metadata: true,
             playlists: true,
@@ -109,6 +120,52 @@ impl MusicProvider for SoundCloudProvider {
         links::artwork(url)
     }
 
+    fn catalog_link(&self, url: &Url) -> Option<CatalogItem> {
+        let path = links::path(url)?;
+        let id = path.strip_suffix("/albums").unwrap_or(path);
+        links::profile(id).then(|| CatalogItem {
+            kind: CatalogKind::Artist,
+            id: id.into(),
+            title: String::new(),
+            subtitle: String::new(),
+        })
+    }
+
+    fn search_catalog(
+        &self,
+        kind: CatalogKind,
+        query: String,
+        offset: usize,
+        limit: usize,
+    ) -> Call<'_, Vec<CatalogItem>> {
+        Box::pin(async move {
+            let query = query.trim();
+            if query.is_empty() || limit == 0 || offset >= SEARCH_SIZE {
+                return Ok(Vec::new());
+            }
+            validate_query(query)?;
+            let section = match kind {
+                CatalogKind::Artist => "people",
+                CatalogKind::Album => "albums",
+            };
+            let page = self.page(&format!("search/{section}"), Some(query)).await?;
+            page.items(&format!("{section}:{query}"), kind, offset, limit)
+        })
+    }
+
+    fn browse(&self, item: CatalogItem) -> Call<'_, CatalogPage> {
+        Box::pin(async move {
+            let id = &item.id;
+            match item.kind {
+                CatalogKind::Artist if links::profile(id) => {
+                    self.page(&format!("{id}/albums"), None).await?.artist(id)
+                }
+                CatalogKind::Album if links::playlist(id) => self.page(id, None).await?.album(id),
+                _ => Err(INVALID.into()),
+            }
+        })
+    }
+
     fn open_original(&self, track: Track) -> Call<'_, ()> {
         Box::pin(async move {
             let id = track_id(&track)?;
@@ -122,7 +179,11 @@ impl MusicProvider for SoundCloudProvider {
         Box::pin(async move {
             let id = track_id(&track)?;
             let media = self.page(id, None).await?.media(id)?;
-            Ok(vec![self.audio(&media, id).await?])
+            let load = self.audio(&media, id);
+            let source = tokio::time::timeout(std::time::Duration::from_secs(30), load)
+                .await
+                .map_err(|_| "SoundCloud не ответил вовремя. Повторите попытку")??;
+            Ok(vec![source])
         })
     }
 
@@ -132,13 +193,7 @@ impl MusicProvider for SoundCloudProvider {
             if query.is_empty() || limit == 0 || offset >= SEARCH_SIZE {
                 return Ok(Vec::new());
             }
-            if query.len() > 1024
-                || query.chars().any(char::is_control)
-                || query.contains("//")
-                || Url::parse(query).is_ok()
-            {
-                return Err("Недопустимый поисковый запрос SoundCloud".into());
-            }
+            validate_query(query)?;
             self.page("search/sounds", Some(query))
                 .await?
                 .search(query, offset, limit)

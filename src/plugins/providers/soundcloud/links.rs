@@ -28,11 +28,24 @@ fn slug(raw: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
-fn profile(raw: &str) -> bool {
+pub(super) fn profile(raw: &str) -> bool {
     slug(raw)
         && !matches!(
             raw,
-            "search" | "discover" | "pages" | "tags" | "you" | "tracks" | "charts" | "settings"
+            "search"
+                | "discover"
+                | "pages"
+                | "tags"
+                | "you"
+                | "tracks"
+                | "charts"
+                | "settings"
+                | "upload"
+                | "stream"
+                | "terms-of-use"
+                | "privacy"
+                | "signin"
+                | "messages"
         )
 }
 

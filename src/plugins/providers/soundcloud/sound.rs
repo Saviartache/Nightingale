@@ -1,4 +1,4 @@
-use super::{INCOMPLETE, UNAVAILABLE, feed::Media, links};
+use super::{INCOMPLETE, UNAVAILABLE, feed::Media, links, public};
 use crate::core::Track;
 use reqwest::Url;
 use serde::Deserialize;
@@ -20,6 +20,8 @@ pub(super) struct Sound {
     duration: Option<u64>,
     full_duration: Option<u64>,
     artwork_url: Option<String>,
+    track_authorization: Option<String>,
+    media: Option<public::Streams>,
 }
 
 #[derive(Deserialize)]
@@ -27,7 +29,7 @@ struct Publisher {
     album_title: Option<String>,
 }
 
-fn label(raw: &str) -> Option<&str> {
+pub(super) fn label(raw: &str) -> Option<&str> {
     let raw = raw.trim();
     (!raw.is_empty() && raw.len() <= 1024 && !raw.chars().any(char::is_control)).then_some(raw)
 }
@@ -68,7 +70,12 @@ impl Sound {
         self.full_duration.or(self.duration).unwrap_or_default()
     }
 
-    pub(super) fn media(&self, urn: &str, id: &str) -> Result<Media, String> {
+    pub(super) fn media(
+        &self,
+        urn: &str,
+        id: &str,
+        client_id: Option<&str>,
+    ) -> Result<Media, String> {
         let url = self.public_url(urn)?;
         if !links::track(id)
             || links::path(&url) != Some(id)
@@ -81,10 +88,21 @@ impl Sound {
             return Err(UNAVAILABLE.into());
         }
         let user = self.user.as_deref().ok_or(INCOMPLETE)?;
+        let track = numeric_id(urn, "soundcloud:tracks:").ok_or(INCOMPLETE)?;
+        let duration_ms = self.duration_ms();
+        let variants = self.media.as_ref().map_or_else(Vec::new, |streams| {
+            streams.variants(
+                track,
+                duration_ms,
+                client_id,
+                self.track_authorization.as_deref(),
+            )
+        });
         Ok(Media {
-            track: numeric_id(urn, "soundcloud:tracks:").ok_or(INCOMPLETE)?,
+            track,
             user: numeric_id(user, "soundcloud:users:").ok_or(INCOMPLETE)?,
-            duration_ms: self.duration_ms(),
+            duration_ms,
+            variants,
         })
     }
 

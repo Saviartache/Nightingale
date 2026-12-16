@@ -82,6 +82,24 @@ pub(super) async fn check(mut probe: Probe) -> Result<(), Box<dyn Error>> {
             return Err("Spotify returned no search results".into());
         }
         probe.play(track, false).await?;
+        if id == "soundcloud" {
+            let link = "https://soundcloud.com/forss/flickermood";
+            let track = provider
+                .metadata(probe.registry.track_link(link)?.id)
+                .await?;
+            probe.play(track, false).await?;
+            println!("SoundCloud playback without RSS verified");
+            use nightingale::plugins::providers::CatalogKind;
+            for kind in [CatalogKind::Artist, CatalogKind::Album] {
+                let results = provider.search_catalog(kind, "Forss".into(), 0, 10).await?;
+                let item = results.first().ok_or("Missing SoundCloud result")?;
+                let page = provider.browse(item.clone()).await?;
+                if page.tracks.is_empty() || page.title.is_empty() {
+                    return Err("Missing SoundCloud catalog data".into());
+                }
+                println!("SoundCloud {kind:?} verified");
+            }
+        }
         if let Some(account) = provider.account() {
             account.sign_out();
             if probe.registry.find(id).is_some() {

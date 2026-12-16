@@ -1,3 +1,5 @@
+mod catalog;
+
 use super::{INCOMPLETE, SEARCH_SIZE, UNAVAILABLE, feed::Media, links, sound::Sound};
 use crate::core::Track;
 use reqwest::Url;
@@ -10,6 +12,14 @@ const SET_LIMIT: usize = 20;
 #[derive(Deserialize)]
 struct NextData {
     props: Props,
+    #[serde(rename = "runtimeConfig")]
+    runtime: Option<Runtime>,
+}
+
+#[derive(Deserialize)]
+struct Runtime {
+    #[serde(rename = "clientId")]
+    client_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -21,6 +31,9 @@ struct Props {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Page {
+    #[serde(skip)]
+    client_id: Option<String>,
+    user_urn: Option<String>,
     track_urn: Option<String>,
     playlist_urn: Option<String>,
     system_playlist_urn: Option<String>,
@@ -43,6 +56,10 @@ struct Entities {
     system_playlists: Records<Chart>,
     #[serde(default)]
     search_results_collections: Records<Results>,
+    #[serde(default)]
+    albums_collections: Records<Collection>,
+    #[serde(default)]
+    tracks_collections: Records<Collection>,
 }
 
 type Records<T> = HashMap<String, Record<T>>;
@@ -65,6 +82,11 @@ struct Results {
 }
 
 #[derive(Deserialize)]
+struct Collection {
+    collection: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct Hit {
     schema: String,
     id: String,
@@ -72,6 +94,8 @@ struct Hit {
 
 #[derive(Deserialize)]
 struct Playlist {
+    title: Option<String>,
+    user: Option<String>,
     kind: String,
     urn: String,
     permalink_url: String,
@@ -91,6 +115,8 @@ struct Chart {
 
 #[derive(Deserialize)]
 struct User {
+    urn: Option<String>,
+    permalink_url: Option<String>,
     username: Option<String>,
 }
 
@@ -110,9 +136,10 @@ impl Page {
             .and_then(|(_, body)| body.split_once("</script>"))
             .ok_or(INCOMPLETE)?
             .0;
-        serde_json::from_str::<NextData>(data)
-            .map(|data| data.props.page)
-            .map_err(|_| INCOMPLETE.into())
+        let data = serde_json::from_str::<NextData>(data).map_err(|_| INCOMPLETE)?;
+        let mut page = data.props.page;
+        page.client_id = data.runtime.and_then(|runtime| runtime.client_id);
+        Ok(page)
     }
 
     pub(super) fn metadata(&self, id: &str) -> Result<Track, String> {
@@ -126,7 +153,8 @@ impl Page {
 
     pub(super) fn media(&self, id: &str) -> Result<Media, String> {
         let urn = self.track_urn.as_deref().ok_or(UNAVAILABLE)?;
-        lookup(&self.initial_store_state.entities.tracks, urn)?.media(urn, id)
+        let track = lookup(&self.initial_store_state.entities.tracks, urn)?;
+        track.media(urn, id, self.client_id.as_deref())
     }
 
     pub(super) fn search(
@@ -140,15 +168,16 @@ impl Page {
             &entities.search_results_collections,
             &format!("sounds:{query}"),
         )?;
-        results
+        let tracks = results
             .collection
             .iter()
             .filter(|item| item.schema == "track")
             .take(SEARCH_SIZE)
             .skip(offset)
             .take(limit)
-            .map(|item| entities.track(&item.id))
-            .collect()
+            .filter_map(|item| entities.track(&item.id).ok())
+            .collect();
+        Ok(tracks)
     }
 
     pub(super) fn playlist(&self, id: &str) -> Result<Vec<Track>, String> {
@@ -183,11 +212,12 @@ impl Page {
         {
             return Err(INCOMPLETE.into());
         }
-        chart
+        let tracks = chart
             .collection
             .iter()
             .take(SET_LIMIT)
-            .map(|id| entities.track(id))
-            .collect()
+            .filter_map(|id| entities.track(id).ok())
+            .collect();
+        Ok(tracks)
     }
 }

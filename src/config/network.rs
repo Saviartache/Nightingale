@@ -73,6 +73,8 @@ pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     #[cfg(feature = "soundcloud")]
     "m.soundcloud.com",
     #[cfg(feature = "soundcloud")]
+    "api-mobi.soundcloud.com",
+    #[cfg(feature = "soundcloud")]
     "feeds.soundcloud.com",
     #[cfg(feature = "soundcloud")]
     "cf-media.sndcdn.com",

@@ -27,7 +27,7 @@ Nightingale поддерживает MP3, FLAC, WAV, M4A, Ogg Vorbis и AIFF. П
 
 ## Возможности
 
-**Audius** и **Internet Archive** воспроизводят доступные MP3 в плеере. [SoundCloud](docs/PROVIDERS.md#soundcloud) играет открытые MP3 из RSS авторов без ключей и потоки AAC при подключённом API. После входа в [Spotify Premium](docs/PROVIDERS.md#spotify) можно искать музыку и слушать доступные треки прямо в Nightingale.
+**Audius** и **Internet Archive** воспроизводят доступные MP3 в плеере. [SoundCloud](docs/PROVIDERS.md#soundcloud) играет публичные потоки AAC без обязательной RSS-ленты автора или настройки API. После входа в [Spotify Premium](docs/PROVIDERS.md#spotify) можно искать музыку и слушать доступные треки прямо в Nightingale.
 
 В одном плейлисте можно собрать треки с компьютера, из [Hitmo](docs/PROVIDERS.md#hitmo), YouTube Music и по прямым HTTPS-ссылкам. Избранное, плейлисты и история хранятся на устройстве. Импортированную и скачанную музыку можно слушать без интернета.
 

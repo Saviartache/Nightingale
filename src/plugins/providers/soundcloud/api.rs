@@ -130,7 +130,7 @@ fn redirect_allowed(url: &Url, endpoint: &Url) -> bool {
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
-fn playlist(raw: &str) -> Result<Url, String> {
+pub(super) fn playlist(raw: &str) -> Result<Url, String> {
     parse_url(raw)
         .filter(|url| {
             url.fragment().is_none()

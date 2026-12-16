@@ -2,12 +2,9 @@ use super::{AudioSource, SoundCloudProvider, UNAVAILABLE, feed, hls};
 use crate::core::PlaybackSource;
 use reqwest::Url;
 
-const ACCESS: &str =
-    "У автора нет этой записи в RSS. Для прослушивания нужен доступ к API SoundCloud";
-
 impl SoundCloudProvider {
     pub(super) async fn audio(&self, media: &feed::Media, id: &str) -> Result<AudioSource, String> {
-        let failed = if self.api.configured() {
+        let mut failed = if self.api.configured() {
             match self.aac(media).await {
                 Ok(source) => return Ok(source),
                 Err(error) => Some(error),
@@ -15,10 +12,19 @@ impl SoundCloudProvider {
         } else {
             None
         };
+        for variant in &media.variants {
+            let result = async {
+                let url = variant.playlist(&self.client).await?;
+                self.hls(url, variant.rate, media.duration_ms).await
+            };
+            match result.await {
+                Ok(source) => return Ok(source),
+                Err(error) => failed = Some(error),
+            }
+        }
         match feed::resolve(&self.client, media, id).await {
             Ok(Some(url)) => Ok(mp3(url)),
-            Ok(None) => Err(failed.unwrap_or_else(|| ACCESS.into())),
-            Err(error) => Err(failed.unwrap_or(error)),
+            Ok(None) | Err(_) => Err(failed.unwrap_or_else(|| UNAVAILABLE.into())),
         }
     }
 
@@ -26,19 +32,21 @@ impl SoundCloudProvider {
         let variants = self.api.streams(&self.client, media.track).await?;
         let mut failure = None;
         for (url, rate) in variants {
-            match hls::source(&self.client, url, media.duration_ms).await {
-                Ok(playback) => {
-                    return Ok(AudioSource {
-                        playback,
-                        format: "m4a".into(),
-                        quality: format!("{rate} кбит/с"),
-                        download: None,
-                    });
-                }
+            match self.hls(url, rate, media.duration_ms).await {
+                Ok(source) => return Ok(source),
                 Err(error) => failure = Some(error),
             }
         }
         Err(failure.unwrap_or_else(|| UNAVAILABLE.into()))
+    }
+
+    async fn hls(&self, url: Url, rate: u16, duration: u64) -> Result<AudioSource, String> {
+        Ok(AudioSource {
+            playback: hls::source(&self.client, url, duration).await?,
+            format: "m4a".into(),
+            quality: format!("{rate} кбит/с"),
+            download: None,
+        })
     }
 }
 

@@ -16,6 +16,7 @@ pub(super) struct Media {
     pub(super) track: u64,
     pub(super) user: u64,
     pub(super) duration_ms: u64,
+    pub(super) variants: Vec<super::public::Variant>,
 }
 
 pub(super) async fn resolve(

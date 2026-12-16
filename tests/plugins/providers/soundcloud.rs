@@ -43,7 +43,7 @@ fn entities() -> Value {
 
 fn page(entities: Value) -> Page {
     let data = json!({ "props": { "pageProps": {
-        "trackUrn": SONG, "playlistUrn": SET, "systemPlaylistUrn": CHART,
+        "trackUrn": SONG, "playlistUrn": SET, "systemPlaylistUrn": CHART, "userUrn": USER,
         "initialStoreState": { "entities": entities }
     } } });
     Page::parse(&format!(
@@ -113,6 +113,44 @@ fn search_uses_ranked_ids_and_only_the_requested_window() {
         page.trending().unwrap(),
         [next[0].clone(), found[0].clone()]
     );
+}
+
+#[test]
+fn missing_search_entities_do_not_hide_the_rest_of_a_page() {
+    let mut data = entities();
+    data["tracks"][OTHER]["data"] = Value::Null;
+    let results = page(data).search("Forss", 0, 10).unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].source_id, "forss/flickermood");
+}
+
+#[test]
+fn artist_and_album_pages_use_canonical_identifiers() {
+    use super::CatalogKind;
+    let mut data = entities();
+    data["users"][USER]["data"]["urn"] = json!(USER);
+    data["users"][USER]["data"]["permalink_url"] = json!("https://soundcloud.com/forss");
+    data["playlists"][SET]["data"]["user"] = json!(USER);
+    data["playlists"][SET]["data"]["title"] = json!("Soulhack");
+    data["albumsCollections"] = json!({ (USER): {"data":{"collection":[SET]}} });
+    data["tracksCollections"] = json!({ (USER): {"data":{"collection":[OTHER, SONG]}} });
+    data["searchResultsCollections"]["people:Forss"] =
+        json!({"data":{"collection":[{"id":USER,"schema":"user"}]}});
+    let page = page(data);
+    let results = page
+        .items("people:Forss", CatalogKind::Artist, 0, 10)
+        .unwrap();
+    assert_eq!(results[0].id, "forss");
+    let artist = page.artist(&results[0].id).unwrap();
+    assert_eq!(artist.tracks.len(), 2);
+    assert_eq!(artist.items[0].title, "Soulhack");
+    let album = page.album(&artist.items[0].id).unwrap();
+    assert_eq!(album.subtitle, "Forss");
+    assert_eq!(album.tracks.len(), 3);
+    assert!(page.album("forss/sets/fake").is_err());
+    assert!(page.artist("other").is_err());
+    let profile = Url::parse("https://soundcloud.com/forss/albums?si=tracking").unwrap();
+    assert_eq!(provider().catalog_link(&profile).unwrap().id, "forss");
 }
 
 #[test]
