@@ -16,7 +16,7 @@ use uikit::control::CONTROL_HEIGHT;
 
 const COVER: f32 = 40.0;
 const DURATION_WIDTH: f32 = 48.0;
-pub(super) const TRACK_CONTENT_HEIGHT: f32 = 50.0;
+const TRACK_CONTENT_HEIGHT: f32 = 50.0;
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let catalog = &model.catalog;

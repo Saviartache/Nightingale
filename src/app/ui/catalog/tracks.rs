@@ -65,39 +65,28 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
     } else {
         player.queue.current().is_some_and(|t| t.id == track.id)
     };
-    let toggle = current && (queue || player.active || player.starting());
     let external = model.providers.external_only(track);
-    let action = if external {
-        bookmark_action(model, track, index)
+    let (play, bookmark) = if external {
+        (None, bookmark_action(model, track, index))
     } else {
-        let play = if toggle {
+        let play = if current && (queue || player.active || player.starting()) {
             Player::Key(MediaKey::Toggle)
         } else {
             Player::Play(index)
         };
-        let symbol = if toggle {
-            player::play_icon(model)
-        } else {
-            icons::PLAY.into()
-        };
-        icons::button(symbol)
-            .variant(selected(current))
-            .on_press(Msg::Player(play))
+        (Some(Msg::Player(play)), None)
     };
-    let duration = if track.duration_ms == 0 {
-        "—".into()
-    } else {
-        time(track.duration_ms)
-    };
-    let line = row![
-        action,
-        cover(model, Some(track), COVER),
-        title(model, track, index, current),
-        text(duration)
-            .font(font::MONO)
-            .size(size::LEAD)
-            .width(DURATION_WIDTH)
-            .align_x(Center),
+    let content = Button::new(track_content(model, track, current))
+        .height(TRACK_CONTENT_HEIGHT)
+        .width(Fill)
+        .padding(iced::padding::right(gap::SM))
+        .on_press_maybe(play)
+        .build()
+        .style(uikit::button::tab(false));
+    let lang = model.config.language;
+    let actions = row![
+        action(glyph::INFO_CIRCLE, lang.track_info(), Msg::Details(index)),
+        bookmark,
         icons::button(icons::STAR)
             .variant(selected(track.favorite))
             .on_press(Msg::Library(Library::Favorite(index))),
@@ -107,61 +96,61 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
                 .on_press(Msg::Transfer(Transfer::Queue(Some(index))))
         }),
         icons::button(icons::PLAYLIST_PLUS).on_press(Msg::Library(Library::ChoosePlaylist(index))),
-        (queue || !external).then(|| queue_tools(model.config.language, queue, index)),
-    ];
-    container(line.align_y(Center).spacing(gap::SM))
+        (queue || !external).then(|| queue_tools(lang, queue, index)),
+    ]
+    .spacing(gap::SM);
+    container(row![content, actions].align_y(Center))
         .height(TRACK_ROW)
         .into()
 }
 
-fn bookmark_action(model: &Model, track: &Track, index: usize) -> Button<'static, Msg> {
-    let Some(service) = model.providers.find(&track.provider) else {
-        return icons::button(icons::MUSIC_NOTE)
-            .variant(ButtonVariant::Neutral)
-            .on_press(Msg::Details(index));
-    };
-    if let Some(url) = service.collection_link(track) {
+fn bookmark_action(model: &Model, track: &Track, index: usize) -> Option<Button<'static, Msg>> {
+    let service = model.providers.find(&track.provider)?;
+    let button = if let Some(url) = service.collection_link(track) {
         let page = Page::from_link(&model.providers, url.as_str());
         let icon = if page.as_ref().is_some_and(Page::is_album) {
             icons::ALBUM
         } else {
             icons::PLAYLIST_MUSIC
         };
-        return icons::button(icon)
-            .variant(ButtonVariant::Neutral)
-            .on_press_maybe(page.map(Msg::Navigate));
-    }
-    icons::button(glyph::EXTERNAL_LINK)
-        .variant(ButtonVariant::Neutral)
-        .on_press(Msg::Library(Library::OriginalAt(index)))
+        icons::button(icon).on_press_maybe(page.map(Msg::Navigate))
+    } else {
+        icons::button(glyph::EXTERNAL_LINK).on_press(Msg::Library(Library::OriginalAt(index)))
+    };
+    Some(button.variant(ButtonVariant::Neutral))
+}
+
+fn action(symbol: char, label: &'static str, message: Msg) -> View<'static> {
+    tooltip(tool(symbol, message), label, tooltip::Position::Top)
+        .style(uikit::container::card)
+        .padding(gap::SM)
+        .into()
 }
 
 fn queue_tools(lang: Language, queue: bool, index: usize) -> View<'static> {
-    let action = |symbol, label: &'static str, action| {
-        tooltip(
-            tool(symbol, Msg::Player(action)),
-            label,
-            tooltip::Position::Top,
-        )
-        .style(uikit::container::card)
-        .padding(gap::SM)
-    };
     if queue {
         return action(
             glyph::MINUS,
             lang.remove_from_queue(),
-            Player::Remove(index),
-        )
-        .into();
+            Msg::Player(Player::Remove(index)),
+        );
     }
     row![
-        action(icons::PLAYLIST_PLAY, lang.play_next(), Player::Next(index)),
-        action(glyph::PLUS, lang.append_queue(), Player::Append(index)),
+        action(
+            icons::PLAYLIST_PLAY,
+            lang.play_next(),
+            Msg::Player(Player::Next(index))
+        ),
+        action(
+            glyph::PLUS,
+            lang.append_queue(),
+            Msg::Player(Player::Append(index))
+        ),
     ]
     .into()
 }
 
-fn title<'a>(model: &'a Model, track: &'a Track, index: usize, current: bool) -> View<'a> {
+fn track_content<'a>(model: &'a Model, track: &'a Track, current: bool) -> Row<'a, Msg> {
     let tone = if current {
         LabelTone::Accent
     } else {
@@ -169,7 +158,7 @@ fn title<'a>(model: &'a Model, track: &'a Track, index: usize, current: bool) ->
     };
     let badge = model.providers.badge(track);
     let artist = track.artist.trim();
-    let artist = (!artist.is_empty()).then(|| artist_link(artist, size::LEAD, LabelTone::Muted));
+    let artist = (!artist.is_empty()).then(|| label(artist, size::LEAD, LabelTone::Muted));
     let title = column![
         label(&track.title, size::TITLE, tone),
         row![
@@ -180,12 +169,20 @@ fn title<'a>(model: &'a Model, track: &'a Track, index: usize, current: bool) ->
         .spacing(gap::SM),
     ]
     .spacing(gap::XS);
-    Button::new(container(title).clip(true).width(Fill))
-        .height(TRACK_CONTENT_HEIGHT)
-        .padding([0.0, gap::XS])
-        .width(Fill)
-        .on_press(Msg::Details(index))
-        .build()
-        .style(uikit::button::tab(false))
-        .into()
+    let duration = if track.duration_ms == 0 {
+        "—".into()
+    } else {
+        time(track.duration_ms)
+    };
+    row![
+        cover(model, Some(track), COVER),
+        container(title).clip(true).width(Fill),
+        text(duration)
+            .font(font::MONO)
+            .size(size::LEAD)
+            .width(DURATION_WIDTH)
+            .align_x(Center),
+    ]
+    .align_y(Center)
+    .spacing(gap::SM)
 }

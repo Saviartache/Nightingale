@@ -22,6 +22,7 @@ const ACTIONS: &[char] = &[
     glyph::TRASH,
     glyph::COPY,
     glyph::PAPERCLIP,
+    glyph::INFO_CIRCLE,
 ];
 
 fn ink(frame: &image::RgbaImage, slot: u32) -> (u32, f32) {

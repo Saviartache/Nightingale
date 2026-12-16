@@ -144,6 +144,49 @@ async fn playlist_rows_reach_both_edges_of_the_catalog() {
 }
 
 #[tokio::test]
+async fn track_playback_reaches_from_the_cover_to_the_details_button() {
+    use uikit::control::CONTROL_HEIGHT;
+
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.catalog.tracks = vec![remote_track(); 2];
+    model.catalog.tracks[1].duration_ms = 188_000;
+    for width in [640.0, AREA.width] {
+        let area = Size::new(width, AREA.height);
+        let labels = render::labels(&renderer, catalog::view(&model), area);
+        let bounds = |label: &str| labels.0.iter().rfind(|(s, _)| s == label).unwrap().1;
+        let duration = bounds("3:08");
+        let info = bounds(&glyph::INFO_CIRCLE.to_string());
+        assert!(info.x > duration.x && info.center_y() == duration.center_y());
+        let play = icons::PLAY.to_string();
+        assert_eq!(labels.0.iter().filter(|(s, _)| *s == play).count(), 1);
+        let press = |x| {
+            let point = Point::new(x, duration.center_y());
+            interact(
+                &renderer,
+                catalog::view(&model),
+                Target("second track", Some(point)),
+                Button::Left,
+                area,
+            )
+            .2
+        };
+        let edge = info.center_x() - CONTROL_HEIGHT / 2.0;
+        for x in [1.0, width / 2.0, duration.center_x(), edge - 1.0] {
+            assert!(matches!(
+                press(x).as_slice(),
+                [Msg::Player(Player::Play(1))]
+            ));
+        }
+        assert!(matches!(press(edge).as_slice(), [Msg::Details(1)]));
+        assert!(matches!(
+            press(bounds(&icons::STAR.to_string()).center_x()).as_slice(),
+            [Msg::Library(Library::Favorite(1))]
+        ));
+    }
+}
+
+#[tokio::test]
 async fn queue_rows_match_the_divider_with_or_without_a_scrollbar() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();

@@ -23,8 +23,12 @@ async fn pending_track_can_be_cancelled_from_the_bar_and_the_catalog() {
         Button::Left,
         AREA,
     );
-    for view in [player::bar(&model), catalog::view(&model)] {
-        let (_, actions) = click(&renderer, view, &glyph::STOP.to_string(), Button::Left);
+    let stop = glyph::STOP.to_string();
+    for (view, target) in [
+        (player::bar(&model), stop.as_str()),
+        (catalog::view(&model), &model.catalog.tracks[0].title),
+    ] {
+        let (_, actions) = click(&renderer, view, target, Button::Left);
         assert!(matches!(
             actions.as_slice(),
             [Msg::Player(Player::Key(MediaKey::Toggle))]

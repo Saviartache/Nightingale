@@ -31,26 +31,20 @@ fn press(renderer: &Renderer, model: &Model, label: &str) -> Msg {
 }
 
 #[tokio::test]
-async fn clicking_a_track_artist_searches_home_and_keeps_the_title_for_details() {
+async fn title_artist_and_duration_play_the_same_track() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
     model.catalog.page = Page::Service("hitmo");
-    model.catalog.query = "черновик".into();
-    model.catalog.search_kind = Some(CatalogKind::Album);
     model.catalog.tracks = songs();
     model.catalog.tracks[1].artist = "  Луна  ".into();
+    model.catalog.tracks[1].duration_ms = 188_000;
 
-    assert!(matches!(
-        press(&renderer, &model, "Вторая"),
-        Msg::Details(1)
-    ));
-    let action = press(&renderer, &model, "Луна");
-    let _ = model.update(action);
-    assert!(model.dialog.is_none());
-    assert_eq!(model.catalog.query, "Луна");
-    assert_eq!(model.catalog.search_kind, None);
-    assert!(model.catalog.target() == &Page::Search("Луна".into()));
-    assert!(model.catalog.request.is_some());
+    for label in ["Вторая", "Луна", "3:08"] {
+        assert!(matches!(
+            press(&renderer, &model, label),
+            Msg::Player(Player::Play(1))
+        ));
+    }
 }
 
 #[tokio::test]
@@ -60,10 +54,15 @@ async fn clicking_the_artist_heading_searches_across_services() {
     let artist = item(CatalogKind::Artist, "42", "Луна", "Поп");
     for page in [Page::Artist("Луна".into()), Page::Browse("hitmo", artist)] {
         model.catalog.page = page;
+        model.catalog.query = "черновик".into();
+        model.catalog.search_kind = Some(CatalogKind::Album);
         let action = press(&renderer, &model, "Луна");
         let _ = model.update(action);
+        assert!(model.dialog.is_none());
         assert_eq!(model.catalog.query, "Луна");
+        assert_eq!(model.catalog.search_kind, None);
         assert!(model.catalog.target() == &Page::Search("Луна".into()));
+        assert!(model.catalog.request.is_some());
     }
 }
 
@@ -130,7 +129,7 @@ async fn artist_switches_between_tracks_and_clickable_releases() {
     let _ = model.update(tracks);
     assert!(matches!(
         press(&renderer, &model, "Вторая"),
-        Msg::Details(1)
+        Msg::Player(Player::Play(1))
     ));
     let releases = press(&renderer, &model, "Альбомы · 1");
     assert!(matches!(releases, Msg::ShowTracks(false)));

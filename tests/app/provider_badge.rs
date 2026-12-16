@@ -1,5 +1,5 @@
 use super::super::buttons::{click, model, renderer};
-use super::super::{Msg, TRACK_ROW, Track, catalog};
+use super::super::{Msg, Player, TRACK_ROW, Track, catalog};
 use super::*;
 use iced::Background;
 use iced::mouse::Button;
@@ -32,7 +32,7 @@ async fn badge_text_has_contrast_in_every_theme() {
 }
 
 #[tokio::test]
-async fn badges_preserve_case_row_spacing_and_the_details_action() {
+async fn badges_preserve_case_row_spacing_and_play_their_track() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
     let tracks = [
@@ -50,7 +50,7 @@ async fn badges_preserve_case_row_spacing_and_the_details_action() {
             ..Track::default()
         });
         let (point, messages) = click(&renderer, catalog::view(&model), caption, Button::Left);
-        assert!(matches!(messages.as_slice(), [Msg::Details(i)] if *i == index));
+        assert!(matches!(messages.as_slice(), [Msg::Player(Player::Play(i))] if *i == index));
         if let Some(y) = previous {
             assert!((point.y - y - TRACK_ROW).abs() < 0.01);
         }
