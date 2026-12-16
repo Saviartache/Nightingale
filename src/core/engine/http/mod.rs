@@ -12,7 +12,7 @@ pub(super) use buffer::Session;
 use buffer::Transfer;
 use cache::{Cache, Clip, MIN_CAPTURE, PREFIX, Prepared, Slot, Staged};
 use reader::HttpReader;
-use reqwest::{Client, Response, Url, header};
+use reqwest::{Client, Response, Url};
 use response::Meta;
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::Duration;
@@ -174,22 +174,18 @@ impl Remote {
         let stream = match staged {
             Some(stream) => stream,
             None => Staged {
-                response: interrupt.wait(self.request(slot.url()))??,
+                response: interrupt.wait(self.request(&slot))??,
                 pending: Vec::new(),
             },
         };
         HttpReader::from_response(interrupt, client, slot, stream, failed)
     }
 
-    async fn request(&self, url: &Url) -> Result<Response, String> {
-        let request = self
-            .client
-            .get(url.clone())
-            .header(header::ACCEPT_ENCODING, "identity");
-        let response = network::get(request)
+    async fn request(&self, slot: &Slot) -> Result<Response, String> {
+        let response = response::get(&self.client, slot, None)
             .await
             .map_err(|_| "Не удалось открыть аудиопоток")?;
-        if response.url() != url {
+        if response.url() != slot.url() {
             return Err("Перенаправление потока запрещено".into());
         }
         Ok(response)
@@ -217,7 +213,7 @@ impl Remote {
         if let Some(transfer) = slot.loading() {
             return transfer.finished().await;
         }
-        let response = self.request(slot.url()).await?;
+        let response = self.request(&slot).await?;
         let meta = Meta::read(&response)?;
         if let Some(len) = meta.recording_len() {
             let transfer = Transfer::start(

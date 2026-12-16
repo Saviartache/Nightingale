@@ -1,4 +1,4 @@
-use super::transfer;
+use super::{stream::Recording, transfer};
 use crate::core::{Chunk, PlaybackSource, SegmentError, SegmentSource, Segments};
 use futures::future::BoxFuture;
 use reqwest::{Client, Response, StatusCode, Url, header};
@@ -21,6 +21,7 @@ struct Audio {
     url: Url,
     size: u64,
     duration: Option<u64>,
+    recording: Option<Recording>,
     prefix: OnceCell<Chunk>,
 }
 
@@ -29,12 +30,14 @@ pub(super) fn playback(
     url: Url,
     size: u64,
     duration: Option<u64>,
+    recording: Option<Recording>,
 ) -> PlaybackSource {
     PlaybackSource::Segments(Segments(Arc::new(Audio {
         client: client.clone(),
         url,
         size,
         duration,
+        recording,
         prefix: OnceCell::new(),
     })))
 }
@@ -153,6 +156,15 @@ impl SegmentSource for Audio {
 
     fn duration_ms(&self) -> Option<u64> {
         self.duration
+    }
+
+    fn version(&self) -> Option<&str> {
+        Some(&self.recording.as_ref()?.version)
+    }
+
+    fn refresh(&self) -> Option<BoxFuture<'_, Result<Segments, String>>> {
+        let recording = self.recording.as_ref()?;
+        Some(Box::pin(recording.refresh(&self.client, self)))
     }
 
     fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {

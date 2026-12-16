@@ -1,8 +1,9 @@
 use futures::future::BoxFuture;
-use std::{fmt, sync::Arc};
+use std::{fmt, sync::Arc, time::Duration};
 
 #[derive(Clone, Debug)]
 pub enum SegmentError {
+    Forbidden(Option<Duration>),
     Interrupted(String),
     Invalid(String),
 }
@@ -22,6 +23,7 @@ impl From<&str> for SegmentError {
 impl From<SegmentError> for String {
     fn from(error: SegmentError) -> Self {
         match error {
+            SegmentError::Forbidden(_) => error.to_string(),
             SegmentError::Invalid(message) | SegmentError::Interrupted(message) => message,
         }
     }
@@ -30,6 +32,7 @@ impl From<SegmentError> for String {
 impl fmt::Display for SegmentError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Forbidden(_) => f.write_str("YouTube отклонил запрос аудио · HTTP 403"),
             Self::Invalid(message) | Self::Interrupted(message) => f.write_str(message),
         }
     }
@@ -66,6 +69,15 @@ pub trait SegmentSource: Send + Sync {
         None
     }
 
+    /// Opaque identifier of a byte-identical rendition across temporary URLs.
+    fn version(&self) -> Option<&str> {
+        None
+    }
+
+    fn refresh(&self) -> Option<BoxFuture<'_, Result<Segments, String>>> {
+        None
+    }
+
     /// Distinct bytes retained across reads, if this source supports full buffering.
     fn buffered_bytes(&self) -> Option<u64> {
         None
@@ -93,9 +105,21 @@ impl PartialEq for Segments {
 impl Eq for Segments {}
 
 impl Segments {
+    pub(crate) fn matches_recording(&self, source: &dyn SegmentSource) -> bool {
+        self.0.provider() == source.provider()
+            && self
+                .0
+                .version()
+                .is_some_and(|v| !v.is_empty() && Some(v) == source.version())
+            && self.0.size() == source.size()
+            && self.0.duration_ms() == source.duration_ms()
+    }
+
     pub(crate) async fn read(&self, position: u64) -> Result<Chunk, SegmentError> {
         self.0.chunk(position).await.map_err(|failure| {
-            let (SegmentError::Invalid(error) | SegmentError::Interrupted(error)) = &failure;
+            let (SegmentError::Invalid(error) | SegmentError::Interrupted(error)) = &failure else {
+                return failure;
+            };
             if error.is_empty()
                 || error.len() > 512
                 || error.contains(['/', '\\', '?', '%', '='])

@@ -8,6 +8,9 @@ use tokio::net::TcpListener;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
+#[path = "http/retry.rs"]
+mod retry;
+
 const LIMIT: Duration = Duration::from_secs(5);
 
 fn data() -> Vec<u8> {

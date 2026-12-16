@@ -1,4 +1,4 @@
-use super::{AudioInput, Client, Clip, Interrupt, Meta, Response, Slot, network};
+use super::{AudioInput, Client, Clip, Interrupt, Meta, Response, Slot, response};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -92,8 +92,7 @@ async fn receive(
             retries += 1;
             resume_after = start + 256 * 1024;
             tokio::time::sleep(std::time::Duration::from_millis(150 * retries)).await;
-            let request = meta.range(&client, slot.url(), start as u64);
-            let Ok(tail) = network::get(request).await else {
+            let Ok(tail) = response::get(&client, &slot, Some((start as u64, &meta))).await else {
                 return;
             };
             if tail.url() != slot.url() || !meta.valid_range(&tail, start as u64, length as u64) {

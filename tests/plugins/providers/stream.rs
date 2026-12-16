@@ -121,8 +121,50 @@ fn sized_aac_uses_bounded_ranges_and_reports_duration() {
     assert_eq!(stream.0.size(), 10271496);
     assert_eq!(stream.0.duration_ms(), Some(634624));
     assert_eq!(stream.0.url(), URL);
+    assert!(stream.0.version().is_none());
+    assert!(stream.0.refresh().is_none());
     assert_eq!(streams[0].download.as_deref(), Some(URL));
     assert!(!format!("{streams:?}").contains("expire"));
+}
+
+#[test]
+fn renewed_audio_requires_the_same_video_representation_and_boundaries() {
+    let mut format = audio(128000);
+    format["itag"] = json!(140);
+    format["lastModified"] = json!("12345678");
+    format["audioTrack"] = json!({"id":"en.4"});
+    format["contentLength"] = json!("1024");
+    format["approxDurationMs"] = json!("60000");
+    let data = response(vec![format.clone()]);
+    let original = parse(&data, ID).unwrap();
+    let PlaybackSource::Segments(stream) = &original[0].playback else {
+        panic!("expected a ranged source");
+    };
+    assert!(stream.0.refresh().is_some());
+    let version = stream.0.version().unwrap();
+    assert!(!version.contains(ID));
+    assert!(!version.contains("expire"));
+    let select = |tracks| super::matching(stream.0.as_ref(), tracks);
+    let mut other = data;
+    other["videoDetails"]["videoId"] = json!("abcd1234XYZ");
+    assert!(select(parse(&other, "abcd1234XYZ").unwrap()).is_err());
+    for (field, value) in [
+        ("itag", json!(139)),
+        ("lastModified", json!("12345679")),
+        ("lastModified", json!("bad")),
+        ("audioTrack", json!({"id":"fr.4"})),
+        ("contentLength", json!("1023")),
+        ("approxDurationMs", json!("60001")),
+    ] {
+        let mut changed = format.clone();
+        changed[field] = value;
+        assert!(select(parse(&response(vec![changed]), ID).unwrap()).is_err());
+    }
+    let renewed = "https://rr2.googlevideo.com/videoplayback?itag=140&expire=2345";
+    format["url"] = json!(renewed);
+    format["lastModified"] = json!(12345678);
+    let tracks = parse(&response(vec![audio(192000), format]), ID).unwrap();
+    assert_eq!(select(tracks).unwrap().0.url(), renewed);
 }
 
 #[test]
@@ -172,9 +214,9 @@ fn audio_requires_a_valid_cdn_and_supported_codec() {
     ] {
         let mut item = audio(128000);
         item["url"] = json!(address);
-        assert!(source(&item, &Client::new()).is_none());
+        assert!(source(&item, &Client::new(), ID).is_none());
     }
     let mut item = audio(128000);
     item["mimeType"] = json!("audio/webm");
-    assert!(source(&item, &Client::new()).is_none());
+    assert!(source(&item, &Client::new(), ID).is_none());
 }

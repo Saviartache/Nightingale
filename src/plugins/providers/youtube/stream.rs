@@ -1,8 +1,10 @@
 use super::{AudioSource, bookmark, guest, page, ranges, sabr, valid_id};
-use crate::core::{PlaybackSource, Track};
+use crate::core::{PlaybackSource, SegmentSource, Segments, Track};
 use crate::network::stream_url;
+use crate::storage::hex;
 use reqwest::{Client, Url};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::cmp::Reverse;
 
 #[cfg(test)]
@@ -101,7 +103,10 @@ pub(super) fn streaming_data(data: &Value) -> Result<&Value, String> {
 
 fn sources(data: &Value, html: &str, client: Client) -> Result<Selection, String> {
     let streams = streaming_data(data)?;
-    let tracks = direct(streams, &client);
+    let id = data["videoDetails"]["videoId"]
+        .as_str()
+        .ok_or("Неверный ID видео")?;
+    let tracks = direct(streams, &client, id);
     if !tracks.is_empty() {
         return Ok(Selection::Ready(tracks));
     }
@@ -132,20 +137,20 @@ fn guest_audio(
         Err(guest::Error::Player(message)) => return Err(message),
     };
     validate(&data, id)?;
-    let tracks = direct(streaming_data(&data)?, client);
+    let tracks = direct(streaming_data(&data)?, client, id);
     if tracks.is_empty() {
         return fallback;
     }
     Ok(tracks)
 }
 
-fn direct(streams: &Value, client: &Client) -> Vec<AudioSource> {
+fn direct(streams: &Value, client: &Client, id: &str) -> Vec<AudioSource> {
     let choices: Vec<_> = streams["adaptiveFormats"]
         .as_array()
         .into_iter()
         .flatten()
         .take(256)
-        .filter_map(|format| source(format, client))
+        .filter_map(|format| source(format, client, id))
         .collect();
     ranked(choices)
 }
@@ -201,7 +206,7 @@ fn number(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| value.as_str()?.parse().ok())
 }
 
-fn source(format: &Value, client: &Client) -> Option<(u64, AudioSource)> {
+fn source(format: &Value, client: &Client, id: &str) -> Option<(u64, AudioSource)> {
     if !aac(format) {
         return None;
     }
@@ -212,7 +217,8 @@ fn source(format: &Value, client: &Client) -> Option<(u64, AudioSource)> {
         let size = number(size).filter(|n| (1..=crate::storage::MAX_BYTES).contains(n))?;
         let duration =
             number(&format["approxDurationMs"]).filter(|n| *n > 0 && *n <= i64::MAX as u64);
-        ranges::playback(client, url, size, duration)
+        let recording = Recording::new(id, format, b"ranges");
+        ranges::playback(client, url, size, duration, recording)
     } else {
         PlaybackSource::Direct("youtube", url.into())
     };
@@ -225,4 +231,54 @@ fn source(format: &Value, client: &Client) -> Option<(u64, AudioSource)> {
             download: Some(download),
         },
     ))
+}
+
+pub(super) struct Recording {
+    pub video: String,
+    pub version: String,
+}
+
+impl Recording {
+    pub fn new(video: &str, format: &Value, delivery: &[u8]) -> Option<Self> {
+        if !valid_id(video) {
+            return None;
+        }
+        let itag = number(&format["itag"]).filter(|n| *n > 0)?;
+        let modified = number(&format["lastModified"]).filter(|n| *n > 0)?;
+        let track = match format["audioTrack"].get("id") {
+            Some(id) => id.as_str().filter(|s| (1..=256).contains(&s.len()))?,
+            None => "",
+        };
+        // Signed URLs change independently of the encoded audio.
+        let digest = Sha256::new()
+            .chain_update(delivery)
+            .chain_update(video)
+            .chain_update(itag.to_be_bytes())
+            .chain_update(modified.to_be_bytes())
+            .chain_update(track)
+            .finalize();
+        Some(Self {
+            video: video.to_owned(),
+            version: hex(&digest),
+        })
+    }
+
+    pub async fn refresh(
+        &self,
+        client: &Client,
+        source: &dyn SegmentSource,
+    ) -> Result<Segments, String> {
+        matching(source, audio(client, &self.video).await?)
+    }
+}
+
+fn matching(source: &dyn SegmentSource, tracks: Vec<AudioSource>) -> Result<Segments, String> {
+    for track in tracks {
+        if let PlaybackSource::Segments(stream) = track.playback
+            && stream.matches_recording(source)
+        {
+            return Ok(stream);
+        }
+    }
+    Err("YouTube не предоставил ту же версию аудиодорожки".into())
 }

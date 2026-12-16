@@ -1,5 +1,5 @@
 use super::{
-    Client, Clip, Interrupt, MIN_CAPTURE, Meta, Response, Slot, Staged, Transfer, network,
+    Client, Clip, Interrupt, MIN_CAPTURE, Meta, Response, Slot, Staged, Transfer, response,
 };
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{
@@ -9,6 +9,7 @@ use std::sync::{
 
 const SMALL_CLIP: u64 = 256 * 1024;
 const RESUME_AHEAD: usize = 32 * 1024;
+const YOUTUBE_RESUME_AHEAD: usize = 128 * 1024;
 
 struct Continuation(tokio::task::JoinHandle<reqwest::Result<Response>>);
 
@@ -189,10 +190,6 @@ impl HttpReader {
         }
     }
 
-    fn range(&self, start: u64) -> reqwest::RequestBuilder {
-        self.meta.range(&self.client, self.slot.url(), start)
-    }
-
     fn change_range(&mut self, start: u64) -> io::Result<()> {
         let length = self.seekable_len().ok_or(io::ErrorKind::Unsupported)?;
         let response = if let Some(mut pending) = self.continuation.take() {
@@ -201,9 +198,8 @@ impl HttpReader {
                 .map_err(io::Error::other)?
                 .map_err(|_| io::Error::other("Прервана докачка потока"))?
         } else {
-            self.interrupt
-                .wait(network::get(self.range(start)))
-                .map_err(io::Error::other)?
+            let request = response::get(&self.client, &self.slot, Some((start, &self.meta)));
+            self.interrupt.wait(request).map_err(io::Error::other)?
         }
         .map_err(|_| io::Error::other("Не удалось перемотать поток"))?;
         if response.url() != self.slot.url() || !self.meta.valid_range(&response, start, length) {
@@ -212,6 +208,26 @@ impl HttpReader {
         }
         self.response = Some(response);
         Ok(())
+    }
+
+    fn read_ahead(&mut self, start: u64, remaining: usize) {
+        // Leave time for YouTube retries without idling a socket for the entire prefix.
+        let ahead = if self.slot.provider() == "youtube" {
+            YOUTUBE_RESUME_AHEAD
+        } else {
+            RESUME_AHEAD
+        };
+        if remaining > ahead
+            || self.continuation.is_some()
+            || self.meta.length.is_none_or(|n| n <= start)
+        {
+            return;
+        }
+        let client = self.client.clone();
+        let slot = self.slot.clone();
+        let meta = self.meta.clone();
+        let load = async move { response::get(&client, &slot, Some((start, &meta))).await };
+        self.continuation = Some(Continuation(self.interrupt.runtime.spawn(load)));
     }
 
     fn capture(&mut self, bytes: &[u8]) {
@@ -254,17 +270,7 @@ impl Read for HttpReader {
             let len = buf.len().min(bytes.len());
             buf[..len].copy_from_slice(&bytes[..len]);
             self.position += len as u64;
-            // Hide connection latency behind the last buffered frames, without
-            // idling a socket for the entire duration of the cached prefix.
-            if bytes.len() - len <= RESUME_AHEAD
-                && self.continuation.is_none()
-                && self.meta.length.is_some_and(|n| n > prefix.len() as u64)
-            {
-                let request = self.range(prefix.len() as u64);
-                self.continuation = Some(Continuation(
-                    self.interrupt.runtime.spawn(network::get(request)),
-                ));
-            }
+            self.read_ahead(prefix.len() as u64, bytes.len() - len);
             return Ok(len);
         }
         if self.offset == self.pending.len()

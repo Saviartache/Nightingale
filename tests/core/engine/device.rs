@@ -1,3 +1,6 @@
+#[path = "device/youtube.rs"]
+mod youtube;
+
 use futures::{StreamExt, future::BoxFuture, stream::BoxStream};
 use nightingale::core::engine::{Control, NativePlaybackEngine, PlaybackEngine, PlaybackEvent};
 use nightingale::core::equalizer::{Equalizer, Preset};
@@ -243,6 +246,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     player.control(Control::Speed(100))?;
+    youtube::retry(&player, &mut events, &wav).await?;
     interruption(&player, &mut events, &wav).await?;
     let recording = Arc::new(SegmentedWav::new(&wav));
     let segmented = PlaybackSource::Segments(Segments(recording.clone()));

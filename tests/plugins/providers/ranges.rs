@@ -44,6 +44,7 @@ async fn server(response: &'static [u8]) -> (Audio, tokio::task::JoinHandle<Stri
         url,
         size: 12,
         duration: None,
+        recording: None,
         prefix: OnceCell::new(),
     };
     (audio, task)
@@ -98,6 +99,7 @@ async fn interrupted_body_retries_the_exact_range_without_mixing_bytes() {
         url,
         size: 12,
         duration: None,
+        recording: None,
         prefix: OnceCell::new(),
     };
     let chunk = audio.fetch(8..12).await.unwrap();
@@ -152,9 +154,17 @@ async fn mismatched_ranges_truncation_and_http_errors_are_not_audio() {
     }
     let (audio, task) = server(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n").await;
     let error = audio.chunk(0).await.err().unwrap();
-    assert!(matches!(error, SegmentError::Invalid(_)));
+    assert!(matches!(error, SegmentError::Forbidden(None)));
     let error = error.to_string();
     assert!(error.contains("403"));
     assert!(!error.contains("http:"));
+    task.await.unwrap();
+
+    let (audio, task) =
+        server(b"HTTP/1.1 403 Forbidden\r\nRetry-After: 30\r\nContent-Length: 0\r\n\r\n").await;
+    assert!(matches!(
+        audio.chunk(0).await,
+        Err(SegmentError::Forbidden(Some(delay))) if delay == Duration::from_secs(30)
+    ));
     task.await.unwrap();
 }

@@ -1,6 +1,7 @@
 mod bank;
 pub(super) mod buffer;
 mod index;
+mod transfer;
 
 pub(super) use bank::Bank;
 pub(super) use buffer::complete;
@@ -35,9 +36,12 @@ async fn fetch(
     position: u64,
     timeout: Duration,
 ) -> Result<(Chunk, usize), SegmentError> {
-    let chunk = tokio::time::timeout(timeout, source.read(position))
-        .await
-        .map_err(|_| SegmentError::Interrupted("Истекло время ожидания аудиоданных".into()))??;
+    // Buffered readers share the producer's retries. Only time out an actual transfer.
+    let chunk = if source.0.provider() == "youtube" && source.0.buffered_bytes().is_some() {
+        source.read(position).await?
+    } else {
+        transfer::attempt(source, position, timeout).await?
+    };
     let start = chunk
         .index(position, length)
         .ok_or("Неверные границы фрагмента аудиозаписи")?;
@@ -193,7 +197,7 @@ impl Reader {
     }
 
     fn read_ahead(&mut self, next: u64) {
-        // A failed speculative transfer falls back to on-demand range reads.
+        // Keep only one request ahead of the decoder if the full preload is unavailable.
         if self.pending.is_some()
             || next >= self.length
             || self
@@ -242,7 +246,10 @@ impl Read for Reader {
         buf[..count].copy_from_slice(&bytes[..count]);
         self.position += count as u64;
         let left = bytes.len() - count;
-        if !self.cache_only && chunk.data.len() >= 32 * 1024 && left <= READ_AHEAD {
+        if !self.cache_only
+            && (self.source.0.provider() == "youtube"
+                || chunk.data.len() >= 32 * 1024 && left <= READ_AHEAD)
+        {
             self.read_ahead(self.position + left as u64);
         }
         Ok(count)

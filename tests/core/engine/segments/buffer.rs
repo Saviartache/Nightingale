@@ -3,6 +3,10 @@ use crate::core::SegmentError;
 use futures::{FutureExt, poll};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+fn buffered(source: Segments) -> Segments {
+    super::super::Bank::default().activate(source)
+}
+
 struct Audio {
     size: u64,
     calls: AtomicUsize,

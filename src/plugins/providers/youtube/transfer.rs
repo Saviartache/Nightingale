@@ -1,4 +1,5 @@
 use crate::core::SegmentError;
+use crate::core::engine::retry::retry_after;
 use reqwest::{RequestBuilder, Response, StatusCode, header};
 use std::time::Duration;
 
@@ -21,6 +22,9 @@ pub(super) async fn send(request: RequestBuilder) -> Result<Response, SegmentErr
     let status = response.status();
     if status.is_success() {
         return Ok(response);
+    }
+    if status == StatusCode::FORBIDDEN {
+        return Err(SegmentError::Forbidden(retry_after(&response)));
     }
     let message = format!("YouTube отклонил запрос аудио · HTTP {}", status.as_u16());
     if matches!(

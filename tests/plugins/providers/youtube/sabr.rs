@@ -86,6 +86,18 @@ async fn public_sabr_metadata_yields_one_bounded_opaque_stream() {
     assert_eq!(stream.0.duration_ms(), Some(32_500));
     assert_eq!(stream.0.provider(), "youtube");
     assert_eq!(stream.0.url(), URL);
+    assert!(stream.0.refresh().is_some());
+    let version = stream.0.version().unwrap();
+    let mut data = response();
+    data["streamingData"]["serverAbrStreamingUrl"] =
+        json!("https://rr2.googlevideo.com/videoplayback?expire=4321");
+    let PlaybackSource::Segments(new) = source(Client::new(), &data).unwrap().playback else {
+        panic!("expected segmented media");
+    };
+    assert_eq!(new.0.version(), Some(version));
+    let format = &data["streamingData"]["adaptiveFormats"][0];
+    let ranged = super::stream::Recording::new("abcdefghijk", format, b"ranges").unwrap();
+    assert_ne!(ranged.version, version);
     assert!(stream.0.chunk(500).await.is_err());
 }
 

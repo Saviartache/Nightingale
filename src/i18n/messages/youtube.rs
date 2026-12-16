@@ -38,6 +38,7 @@ translations! {
     "Плейлист не найден или недоступен" => "Playlist not found or unavailable",
     "Неверный идентификатор плейлиста" => "Invalid playlist ID",
     "YouTube вернул неверный фрагмент аудиодорожки" => "YouTube returned an invalid audio segment",
+    "YouTube не предоставил ту же версию аудиодорожки" => "YouTube didn’t return the same version of the audio track",
     "YouTube не предоставил параметры аудиопотока SABR" => "YouTube didn’t provide SABR audio stream settings",
     "Сервер YouTube не предоставил запрошенный фрагмент аудио" => "The YouTube server didn’t return the requested audio segment",
     "YouTube вернул несогласованные фрагменты аудио" => "YouTube returned inconsistent audio segments",

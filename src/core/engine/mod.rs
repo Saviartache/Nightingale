@@ -6,6 +6,7 @@ mod meter;
 mod native;
 mod output;
 mod preview;
+pub(crate) mod retry;
 mod segments;
 mod stream;
 mod waveform;

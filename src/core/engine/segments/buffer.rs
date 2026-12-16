@@ -1,3 +1,4 @@
+use super::{Remote, transfer};
 use crate::core::{Chunk, SegmentError, SegmentSource, Segments};
 use futures::future::BoxFuture;
 use std::collections::BTreeMap;
@@ -21,15 +22,16 @@ pub(super) fn supported(source: &Segments) -> bool {
     eligible(source) && source.0.buffered_bytes().is_some()
 }
 
-pub(super) fn buffered(source: Segments) -> Segments {
-    if !eligible(&source) || source.0.buffered_bytes().is_some() {
+pub(super) fn buffered(source: Segments, remote: &Remote) -> Segments {
+    if source.0.buffered_bytes().is_some() {
         return source;
     }
     Segments(Arc::new(Buffered {
+        remote: remote.clone(),
+        fetch: AsyncMutex::new(source.clone()),
         source,
         chunks: Mutex::default(),
         bytes: AtomicU64::default(),
-        fetch: AsyncMutex::default(),
         arrived: Notify::new(),
     }))
 }
@@ -71,7 +73,8 @@ struct Buffered {
     source: Segments,
     chunks: Mutex<BTreeMap<u64, Chunk>>,
     bytes: AtomicU64,
-    fetch: AsyncMutex<()>,
+    fetch: AsyncMutex<Segments>,
+    remote: Remote,
     arrived: Notify,
 }
 
@@ -108,17 +111,26 @@ impl Buffered {
 
     async fn read(&self, position: u64) -> Result<Chunk, SegmentError> {
         let size = self.size();
-        if position >= size || size > MAX_BYTES {
+        if position >= size {
             return Err(INVALID.into());
         }
+        // A large recording shares the current address but retains no extra chunks.
+        if size > MAX_BYTES {
+            let mut active = self.fetch.lock().await;
+            return transfer::read(&self.remote, &mut active, position).await;
+        }
         if let Some(chunk) = self.cached(position, size) {
             return Ok(chunk);
         }
-        let _fetch = self.fetch.lock().await;
+        let mut active = self.fetch.lock().await;
         if let Some(chunk) = self.cached(position, size) {
             return Ok(chunk);
         }
-        let chunk = self.source.read(position).await?;
+        let chunk = if active.0.provider() == "youtube" {
+            transfer::read(&self.remote, &mut active, position).await?
+        } else {
+            active.read(position).await?
+        };
         chunk.index(position, size).ok_or(INVALID)?;
         self.remember(&chunk);
         Ok(chunk)
@@ -149,7 +161,7 @@ impl SegmentSource for Buffered {
     fn buffered_chunk(&self, position: u64) -> BoxFuture<'_, Option<Chunk>> {
         Box::pin(async move {
             let size = self.size();
-            if position >= size {
+            if position >= size || size > MAX_BYTES {
                 return None;
             }
             loop {

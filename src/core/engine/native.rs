@@ -144,8 +144,8 @@ impl NativePlaybackEngine {
             commands,
             sample_rate,
             thread: Some(thread),
+            segments: segments::Bank::new(remote.clone()),
             remote,
-            segments: segments::Bank::default(),
         };
         let filtered = receiver.filter_map(move |(revision, event)| {
             ready((latest.borrow().revision == revision).then_some((revision, event)))

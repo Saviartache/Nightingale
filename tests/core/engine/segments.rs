@@ -10,8 +10,12 @@ use tokio::{runtime::Handle, task::spawn_blocking};
 
 #[path = "segments/preload.rs"]
 mod preload_tests;
+#[path = "segments/renewal.rs"]
+mod renewal_tests;
 #[path = "segments/resume.rs"]
 mod resume_tests;
+#[path = "segments/retry.rs"]
+mod retry_tests;
 
 const URL: &str = "https://example.org/private/stream";
 

@@ -1,5 +1,35 @@
-use super::{PREFIX, network};
-use reqwest::{Client, RequestBuilder, Response, StatusCode, Url, header};
+use super::{PREFIX, Slot, network};
+use crate::core::engine::retry::{Forbidden, retry_after};
+use reqwest::{Client, Response, StatusCode, header};
+
+pub(super) async fn get(
+    client: &Client,
+    slot: &Slot,
+    range: Option<(u64, &Meta)>,
+) -> reqwest::Result<Response> {
+    let mut retry = Forbidden::default();
+    loop {
+        let mut request = client
+            .get(slot.url().clone())
+            .header(header::ACCEPT_ENCODING, "identity");
+        if let Some((start, meta)) = range {
+            request = request.header(header::RANGE, format!("bytes={start}-"));
+            if let Some(tag) = &meta.validator {
+                request = request.header(header::IF_RANGE, tag.clone());
+            }
+        }
+        let response = network::get(request).await?;
+        if response.status() != StatusCode::FORBIDDEN
+            || slot.provider() != "youtube"
+            || response.url() != slot.url()
+        {
+            return Ok(response);
+        }
+        let delay = retry_after(&response);
+        drop(response);
+        retry.wait(delay).await;
+    }
+}
 
 #[derive(Clone)]
 pub(super) struct Meta {
@@ -44,17 +74,6 @@ impl Meta {
 
     pub fn resumable(&self) -> bool {
         self.seekable && self.validator.is_some()
-    }
-
-    pub fn range(&self, client: &Client, url: &Url, start: u64) -> RequestBuilder {
-        let mut request = client
-            .get(url.clone())
-            .header(header::ACCEPT_ENCODING, "identity")
-            .header(header::RANGE, format!("bytes={start}-"));
-        if let Some(tag) = &self.validator {
-            request = request.header(header::IF_RANGE, tag.clone());
-        }
-        request
     }
 
     pub fn recording_len(&self) -> Option<usize> {

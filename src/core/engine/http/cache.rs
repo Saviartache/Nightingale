@@ -161,6 +161,10 @@ impl Cache {
 }
 
 impl Slot {
+    pub fn provider(&self) -> &'static str {
+        self.key.provider
+    }
+
     pub fn url(&self) -> &Url {
         &self.key.url
     }

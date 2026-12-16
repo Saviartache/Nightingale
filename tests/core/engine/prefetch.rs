@@ -44,7 +44,7 @@ fn read(remote: &Remote, url: &Url) -> Vec<u8> {
 }
 
 async fn warm_prefix(remote: &Remote, slot: Slot) -> Result<(), String> {
-    let response = remote.request(slot.url()).await?;
+    let response = remote.request(&slot).await?;
     let meta = Meta::read(&response)?;
     remote.prefix(slot, response, meta).await
 }

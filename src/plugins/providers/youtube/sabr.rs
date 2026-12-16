@@ -32,8 +32,8 @@ fn is_ump(content_type: &str) -> bool {
 struct Audio {
     client: Client,
     url: Url,
-    video: String,
-    version: String,
+    recording: stream::Recording,
+    client_version: String,
     modified: u64,
     config: Vec<u8>,
     size: u64,
@@ -76,12 +76,13 @@ pub(super) fn source(client: Client, data: &Value) -> Result<AudioSource, String
     let audio = Audio {
         client,
         url,
-        video: data["videoDetails"]["videoId"]
-            .as_str()
-            .filter(|id| super::valid_id(id))
-            .ok_or(INVALID)?
-            .to_owned(),
-        version: page::version(data).ok_or(INVALID)?.to_owned(),
+        recording: stream::Recording::new(
+            data["videoDetails"]["videoId"].as_str().ok_or(INVALID)?,
+            format,
+            b"sabr",
+        )
+        .ok_or(INVALID)?,
+        client_version: page::version(data).ok_or(INVALID)?.to_owned(),
         config: config(data).ok_or(INVALID)?,
         modified: number("lastModified").ok_or(INVALID)?,
         size: number("contentLength")
@@ -107,7 +108,7 @@ impl Audio {
             AAC,
             self.modified,
             WEB,
-            &self.version,
+            &self.client_version,
             ms,
             &self.config,
             state,
@@ -137,7 +138,7 @@ impl Audio {
             {
                 return Err(UNAVAILABLE.into());
             }
-            let mut parser = ump::Parser::for_track(&self.video, self.modified);
+            let mut parser = ump::Parser::for_track(&self.recording.video, self.modified);
             let mut bytes = 0;
             let mut segments = Vec::new();
             while let Some(chunk) = response.chunk().await.map_err(transfer::transport)? {
@@ -195,6 +196,14 @@ impl SegmentSource for Audio {
 
     fn duration_ms(&self) -> Option<u64> {
         Some(self.duration)
+    }
+
+    fn version(&self) -> Option<&str> {
+        Some(&self.recording.version)
+    }
+
+    fn refresh(&self) -> Option<BoxFuture<'_, Result<Segments, String>>> {
+        Some(Box::pin(self.recording.refresh(&self.client, self)))
     }
 
     fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
