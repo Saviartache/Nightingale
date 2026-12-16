@@ -43,8 +43,8 @@ jobs:
           gradle-version: '9.9.4'
       - name: Install build tools
         run: |
-          if [[ ! -d "$ANDROID_HOME/platforms/android-37.0" || ! -d "$ANDROID_HOME/ndk/30.0.16248370" || ! -d "$ANDROID_HOME/build-tools/36.0.0" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0" "ndk;30.0.16248370"
+          if [[ ! -d "$ANDROID_HOME/platforms/android-37.2" || ! -d "$ANDROID_HOME/ndk/30.0.16248370" || ! -d "$ANDROID_HOME/build-tools/36.0.0" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0" "ndk;30.0.16248370"
           fi
           rustup toolchain install
           rustup target add ${{ matrix.target }}

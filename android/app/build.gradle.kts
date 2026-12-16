@@ -15,6 +15,7 @@ val appVersion = repo.resolve("Cargo.toml").useLines { lines ->
 android {
     namespace = "io.github.saviartache.nightingale"
     compileSdk = 37
+    compileSdkMinor = 2
     ndkVersion = ndkRevision
     defaultConfig {
         applicationId = "io.github.saviartache.nightingale"
