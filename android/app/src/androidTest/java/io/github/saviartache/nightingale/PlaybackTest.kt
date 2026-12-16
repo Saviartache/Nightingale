@@ -7,11 +7,11 @@ import android.content.Intent
 import android.media.AudioManager
 import android.os.Looper
 import android.provider.MediaStore
-import androidx.annotation.RequiresApi
 import androidx.lifecycle.Lifecycle
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.saviartache.nightingale.playback.PlaybackService
 import java.io.OutputStream
@@ -28,7 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.junit.Test
 
-@RequiresApi(29)
+@SdkSuppress(minSdkVersion = 29)
 @RunWith(AndroidJUnit4::class)
 class PlaybackTest {
     private val device = InstrumentationRegistry.getInstrumentation()
