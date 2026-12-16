@@ -68,6 +68,34 @@ fn client_persists_equalizer_and_rejects_bad_speed_without_audio_device() {
 }
 
 #[tokio::test]
+async fn failed_checkpoint_retries_the_same_position_without_writing_on_every_tick() {
+    let dir = tempfile::tempdir().unwrap();
+    let (events, mut receiver) = mpsc::channel(16);
+    let services = Services::new(dir.path().into(), events).unwrap();
+    let mut player = Player::open(services.clone()).await.unwrap();
+    let track = DirectProvider::track("https://example.net/retry.wav").unwrap();
+    player.queue = Queue::restore(vec![track.clone()], 0);
+
+    // The slot has not been persisted yet. SQLite will reject a position-only update.
+    player.progress(10_000).await;
+    player.progress(10_250).await;
+    let mut failures = 0;
+    while let Ok(event) = receiver.try_recv() {
+        let data: serde_json::Value = serde_json::from_str(&event).unwrap();
+        failures += usize::from(data["type"] == "message");
+    }
+    assert_eq!(failures, 1);
+    assert!(player.checkpoint().await.is_err());
+    services
+        .db
+        .save_playback(Queue::restore(vec![track], 0), 0)
+        .await
+        .unwrap();
+    player.checkpoint().await.unwrap();
+    assert_eq!(services.db.playback(false).await.unwrap().1, 10_250);
+}
+
+#[tokio::test]
 async fn player_waits_for_focus_cancels_pending_play_and_restores_queue_paused() {
     let dir = tempfile::tempdir().unwrap();
     let (events, _receiver) = mpsc::channel(16);

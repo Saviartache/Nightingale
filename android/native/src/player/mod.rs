@@ -36,7 +36,8 @@ pub(super) struct Player {
     config: Config,
     phase: Phase,
     position: u64,
-    saved_at: u64,
+    saved_at: Option<u64>,
+    last_save_attempt: u64,
     duration: u64,
     recorded: bool,
     speed: u16,
@@ -67,7 +68,8 @@ impl Player {
             config,
             phase: Phase::Idle,
             position,
-            saved_at: position,
+            saved_at: Some(position),
+            last_save_attempt: position,
             duration: 0,
             recorded: false,
             speed: 100,
@@ -161,12 +163,13 @@ impl Player {
                 self.phase = Phase::Playing;
                 self.duration = duration;
                 self.queue.mark_played();
-                if !self.recorded && self.config.record_history {
+                if !self.recorded
+                    && self.config.record_history
+                    && let Some(item) = self.queue.current()
+                {
+                    let row = self.services.providers.bookmark(item);
+                    self.services.db.record_playback(row).await?;
                     self.recorded = true;
-                    if let Some(item) = self.queue.current() {
-                        let row = self.services.providers.bookmark(item);
-                        self.services.db.record_playback(row).await?;
-                    }
                 }
             }
             PlaybackEvent::Failed(error) => {

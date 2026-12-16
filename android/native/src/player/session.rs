@@ -28,7 +28,7 @@ impl Player {
         self.services
             .emit(json!({"type":"position", "position":position}))
             .await;
-        if self.saved_at.abs_diff(position) >= 10_000
+        if self.last_save_attempt.abs_diff(position) >= 10_000
             && let Err(error) = self.checkpoint().await
         {
             self.services.error(error).await;
@@ -36,12 +36,17 @@ impl Player {
     }
 
     pub(super) async fn checkpoint(&mut self) -> Result<(), String> {
-        if self.queue.current().is_some() && self.position != self.saved_at {
-            self.saved_at = self.position;
+        // A failed full save leaves the database pointing at the previous queue.
+        let Some(saved) = self.saved_at else {
+            return self.save_queue().await;
+        };
+        if self.queue.current().is_some() && self.position != saved {
+            self.last_save_attempt = self.position;
             self.services
                 .db
                 .checkpoint(self.queue.index, self.position)
                 .await?;
+            self.saved_at = Some(self.position);
         }
         Ok(())
     }
@@ -49,8 +54,10 @@ impl Player {
     pub(super) async fn save_queue(&mut self) -> Result<(), String> {
         self.publish_queue().await;
         let queue = self.queue.snapshot(|t| self.services.providers.bookmark(t));
+        self.saved_at = None;
+        self.last_save_attempt = self.position;
         self.services.db.save_playback(queue, self.position).await?;
-        self.saved_at = self.position;
+        self.saved_at = Some(self.position);
         Ok(())
     }
 
