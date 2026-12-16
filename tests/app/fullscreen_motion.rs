@@ -10,6 +10,8 @@ const BOUNDS: Rectangle = Rectangle {
 
 fn grid() -> Grid {
     Grid {
+        cover: None,
+        slot: album::Slot::default(),
         levels: Levels::default(),
         revision: 1,
         accent: None,
@@ -34,7 +36,7 @@ fn redraws_keep_their_cadence_without_a_backlog_after_a_stall() {
 }
 
 #[test]
-fn each_click_has_its_own_radius_and_clips_at_the_last_corner() {
+fn each_click_expands_and_fades_independently_for_600_ms() {
     let grid = grid();
     let mut state = Motion::default();
     let start = Instant::now();
@@ -57,13 +59,39 @@ fn each_click_has_its_own_radius_and_clips_at_the_last_corner() {
     assert!(draw(&mut state, 210));
     let frame = grid.draw(&state, Cursor::Unavailable, BOUNDS);
     assert_eq!(frame.count, 2);
-    assert_eq!(frame.ripples[0][..3], [40.0, 100.0, 90.0]);
+    assert_eq!(frame.ripples[0][..2], [40.0, 100.0]);
+    assert!((frame.ripples[0][2] - 60.0).abs() < 0.01);
+    assert!((0.7..0.8).contains(&frame.ripples[0][3]));
     assert_eq!(frame.ripples[1], [400.0, 300.0, 0.0, 1.0]);
-    assert!(draw(&mut state, 1400));
+    assert!(draw(&mut state, 609));
+    let [_, _, radius, gain] = state.ripples[0].uniform();
+    assert!((179.0..180.0).contains(&radius));
+    assert!((0.0..0.0001).contains(&gain));
+    assert!(draw(&mut state, 610));
     assert_eq!(state.ripples.len(), 1);
+    assert_eq!(state.ripples[0].uniform()[..2], [400.0, 300.0]);
     assert!(state.ripples[0].uniform()[3] < frame.ripples[0][3]);
-    assert!(!draw(&mut state, 2100));
+    assert!(!draw(&mut state, 810));
     assert!(state.ripples.is_empty());
+}
+
+#[test]
+fn compact_ripples_have_a_smaller_radius_with_the_same_fade() {
+    let now = Instant::now();
+    let bounds = Rectangle {
+        width: 540.0,
+        height: 154.0,
+        ..BOUNDS
+    };
+    let mut state = Motion::default();
+    state.drop_at(Point::new(120.0, 80.0));
+    let ring = &mut state.ripples[0];
+    assert!(ring.advance(now, bounds));
+    assert!(ring.advance(now + Duration::from_millis(300), bounds));
+    let [_, _, radius, gain] = ring.uniform();
+    assert!((24.0..25.0).contains(&radius));
+    assert!((gain - 0.5).abs() < 0.01);
+    assert!(!ring.advance(now + Duration::from_millis(600), bounds));
 }
 
 #[test]

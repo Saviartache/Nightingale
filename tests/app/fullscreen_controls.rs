@@ -6,6 +6,8 @@ use iced::Theme;
 
 #[path = "fullscreen_grid.rs"]
 mod grid;
+#[path = "fullscreen_idle.rs"]
+mod idle;
 
 const COMPACT: Size = Size::new(540.0, 154.0);
 

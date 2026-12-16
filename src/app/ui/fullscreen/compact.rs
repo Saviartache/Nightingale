@@ -3,7 +3,12 @@ use iced::widget::column;
 
 const CONTROLS_WIDTH: f32 = 336.0;
 
-pub(super) fn view<'a>(model: &'a Model, track: &'a Track, area: iced::Size) -> View<'a> {
+pub(super) fn view<'a>(
+    model: &'a Model,
+    track: &'a Track,
+    area: iced::Size,
+    slot: &album::Slot,
+) -> View<'a> {
     let portrait = area.width <= area.height && area.height >= 400.0;
     let side = (area.width - 2.0 * gap::MD).min(area.height - 180.0);
     let split = portrait && side < CONTROLS_WIDTH;
@@ -38,7 +43,7 @@ pub(super) fn view<'a>(model: &'a Model, track: &'a Track, area: iced::Size) -> 
         let album = model
             .artwork
             .get(track)
-            .map(|handle| artwork(handle, side, true));
+            .map(|handle| slot.view(handle, side));
         let body = column![
             container(header)
                 .align_top(Fill)
@@ -57,7 +62,7 @@ pub(super) fn view<'a>(model: &'a Model, track: &'a Track, area: iced::Size) -> 
         .artwork
         .get(track)
         .filter(|_| model.notice.is_none() && width >= 44.0)
-        .map(|handle| artwork(handle, width.min(area.height - 2.0 * gap::SM), true));
+        .map(|handle| slot.view(handle, width.min(area.height - 2.0 * gap::SM)));
     let body = column![header, container(content).center_y(Fill)]
         .spacing(gap::SM)
         .width(Fill);

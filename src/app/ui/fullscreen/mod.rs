@@ -1,13 +1,15 @@
+mod album;
 mod compact;
 mod controls;
 mod grid;
+mod idle;
 mod queue;
 
 use super::*;
 use crate::app::fullscreen::Action;
 pub(super) use controls::control;
-use iced::widget::{column, image, responsive, stack, themer};
-use iced::{Color, ContentFit, Shadow, Theme, Vector, color};
+use iced::widget::{column, responsive, stack, themer};
+use iced::{Color, Theme, color};
 use std::sync::LazyLock;
 use uikit::color::{mix, with_alpha};
 
@@ -42,6 +44,9 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
         return container(heading("Нет трека")).center(Fill).into();
     };
     let accent = model.artwork.accent(track);
+    let slot = album::Slot::default();
+    let pixels = grid::view(model, corner, accent, slot.clone());
+    let layout = slot.clone();
     let wash = match accent {
         Some(color) => with_alpha(mix(NIGHT, color, 0.42), 0.22),
         None => with_alpha(NIGHT, 0.06),
@@ -53,11 +58,11 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
     });
     let body = responsive(move |area| {
         if area.height < 330.0 || area.width < 720.0 {
-            return compact::view(model, track, area);
+            return compact::view(model, track, area, &slot);
         }
         let small = area.height < 720.0 || area.width < 1000.0;
         let spacing = if small { gap::MD } else { gap::XL };
-        let display = column![header(model, track), stage(model, track)]
+        let display = column![header(model, track), stage(model, track, slot.clone())]
             .spacing(spacing)
             .width(Fill)
             .height(Fill);
@@ -79,7 +84,9 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
         Some(color) => themer(Some(artwork_theme(color)), body).into(),
         None => body.into(),
     };
-    stack![backdrop, grid::view(model, corner, accent), body].into()
+    let pinned =
+        model.fullscreen.queue_open || model.equalizer_focus.is_some() || model.notice.is_some();
+    stack![backdrop, pixels, idle::controls(body, pinned, layout)].into()
 }
 
 fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
@@ -95,7 +102,7 @@ fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         .into()
 }
 
-fn stage<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
+fn stage<'a>(model: &'a Model, track: &'a Track, slot: album::Slot) -> View<'a> {
     responsive(move |area| {
         let Some(handle) = model.artwork.get(track) else {
             if model.fullscreen.queue_open {
@@ -112,7 +119,7 @@ fn stage<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         if model.fullscreen.queue_open {
             let available = area.width - gap::XL - (area.width * 0.4).max(300.0);
             let side = available.min(area.height).max(0.0);
-            let pair = row![artwork(handle, side, false), queue::view(model)]
+            let pair = row![slot.view(handle, side), queue::view(model)]
                 .spacing(gap::XL)
                 .height(side)
                 .width(Fill);
@@ -120,39 +127,12 @@ fn stage<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         }
         let height = area.height - labels_height() - gap::MD;
         let side = area.width.min(height).max(0.0);
-        let album = column![artwork(handle, side, false), labels(model, track)]
+        let album = column![slot.view(handle, side), labels(model, track)]
             .width(side)
             .spacing(gap::MD);
         container(album).center(Fill).into()
     })
     .into()
-}
-
-fn artwork(handle: image::Handle, side: f32, compact: bool) -> View<'static> {
-    if side < 1.0 {
-        return Space::new().into();
-    }
-    let surface = image(handle)
-        .width(side)
-        .height(side)
-        .content_fit(ContentFit::Cover)
-        .border_radius(radius::SURFACE);
-    container(surface)
-        .style(move |theme: &Theme| container::Style {
-            shadow: if compact {
-                uikit::tokens::elevation::resting(&theme.palette())
-            } else {
-                Shadow {
-                    color: with_alpha(Color::BLACK, 0.4),
-                    offset: Vector::new(0.0, 14.0),
-                    blur_radius: 32.0,
-                }
-            },
-            border: iced::border::rounded(radius::SURFACE),
-            background: Some(NIGHT.into()),
-            ..Default::default()
-        })
-        .into()
 }
 
 fn caption<'a>(model: &'a Model, track: &'a Track) -> View<'a> {

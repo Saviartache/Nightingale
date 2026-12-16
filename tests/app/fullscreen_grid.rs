@@ -45,13 +45,14 @@ async fn animation_reaches_both_edges_but_never_paints_over_the_cover() {
         .set_test_preview(model.player.queue.current().unwrap());
     let panel = || fullscreen::view(&model, 0.0);
     let cover = measure(&renderer, panel(), AREA).cover;
-    let [(first, redraw), (next, _)] = render::snapshots(
+    let hover = Cursor::Available(cover.center());
+    let [_, (first, redraw), (next, _)] = render::snapshots(
         &mut renderer,
         panel(),
         AREA,
         &fullscreen::THEME,
         1,
-        [(0, Cursor::Unavailable), (100, Cursor::Unavailable)],
+        [(0, hover), (200, hover), (300, hover)],
     );
     assert!(matches!(redraw, RedrawRequest::At(_)));
     let center = (cover.center_x() as u32, cover.center_y() as u32);
@@ -117,13 +118,13 @@ async fn moving_the_pointer_over_the_background_never_lights_pixels() {
             (200, Cursor::Unavailable),
         ],
     );
-    assert_eq!(request, RedrawRequest::Wait);
-    assert_eq!(hover, RedrawRequest::Wait);
+    assert!(matches!(request, RedrawRequest::At(_)));
+    assert_eq!(request, hover);
     assert!(base == hovered && base == rest);
 }
 
 #[tokio::test]
-async fn one_click_sends_a_circular_ripple_across_a_static_grid_at_450_pixels_per_second() {
+async fn one_click_sends_a_small_fading_ring_across_a_static_grid() {
     let mut renderer = renderer().await;
     let (_temp, mut model) = expanded();
     model.config.pixel_grid.speed = 0.0;
@@ -138,9 +139,9 @@ async fn one_click_sends_a_circular_ripple_across_a_static_grid_at_450_pixels_pe
             (0, Cursor::Unavailable, None),
             (0, cursor, Some(Mouse::ButtonPressed(Button::Left))),
             (200, cursor, Some(Mouse::ButtonReleased(Button::Left))),
+            (400, Cursor::Unavailable, None),
+            (550, Cursor::Unavailable, None),
             (600, Cursor::Unavailable, None),
-            (1600, Cursor::Unavailable, None),
-            (1650, Cursor::Unavailable, None),
         ],
     );
     let [
@@ -148,35 +149,49 @@ async fn one_click_sends_a_circular_ripple_across_a_static_grid_at_450_pixels_pe
         (_, press),
         (near, first),
         (far, next),
-        (_, last),
+        (fading, last),
         (rest, end),
     ] = frames;
-    assert_eq!(idle, RedrawRequest::Wait);
+    assert!(matches!(idle, RedrawRequest::At(_)));
     assert_eq!(press, RedrawRequest::NextFrame);
-    // The bottom-right corner is about 733 logical pixels from the click.
     for request in [first, next, last] {
         assert!(matches!(request, RedrawRequest::At(_)));
     }
-    assert_eq!(end, RedrawRequest::Wait);
+    assert!(matches!(end, RedrawRequest::At(_)));
     assert!(base == rest);
     if renderer.name() == "wgpu" {
-        assert_ripple_radii(&base, &near, &far);
+        assert_ripple_radii(&base, &near, &far, &fading);
     }
 }
 
-fn assert_ripple_radii(base: &image::RgbaImage, near: &image::RgbaImage, far: &image::RgbaImage) {
+fn assert_ripple_radii(
+    base: &image::RgbaImage,
+    near: &image::RgbaImage,
+    far: &image::RgbaImage,
+    fading: &image::RgbaImage,
+) {
     // Search one cell around each point, allowing for the pitch of the grid.
-    let lit = |frame: &image::RgbaImage, x: u32, y: u32| {
-        let brighter = |p: (u32, u32)| frame[p][2].saturating_sub(base[p][2]) > 32;
-        (x - 6..=x + 6).any(|x| (y - 6..=y + 6).any(|y| brighter((x, y))))
+    let peak = |frame: &image::RgbaImage, x: u32, y: u32| {
+        (x - 6..=x + 6)
+            .flat_map(|x| (y - 6..=y + 6).map(move |y| (x, y)))
+            .map(|p| frame[p][2].saturating_sub(base[p][2]))
+            .max()
+            .unwrap()
     };
-    for (x, y) in [(45, 200), (225, 200), (135, 110), (135, 290), (189, 272)] {
-        assert!(lit(near, x, y) && !lit(far, x, y), "90 px at {x},{y}");
+    for (x, y) in [(75, 200), (195, 200), (135, 140), (135, 260), (171, 248)] {
+        assert!(
+            peak(near, x, y) > 32 && peak(far, x, y) == 0,
+            "60 px at {x},{y}"
+        );
     }
-    for (x, y) in [(405, 200), (135, 470), (351, 362)] {
-        assert!(lit(far, x, y) && !lit(near, x, y), "270 px at {x},{y}");
+    for (x, y) in [(255, 200), (135, 320), (207, 296)] {
+        assert!(
+            peak(far, x, y) > 24 && peak(near, x, y) == 0,
+            "120 px at {x},{y}"
+        );
     }
-    assert!(!lit(far, 405, 470));
+    assert!(peak(far, 255, 320) <= 1);
+    assert!((1..24).contains(&peak(fading, 300, 200)));
 }
 
 #[tokio::test]
@@ -185,9 +200,9 @@ async fn intersecting_crests_reinforce_and_a_trailing_trough_weakens_the_same_pi
     let (_temp, mut model) = expanded();
     model.config.pixel_grid.speed = 0.0;
     let press = Some(Mouse::ButtonPressed(Button::Left));
-    let left = Cursor::Available(Point::new(201.5, 113.5));
-    let right = Cursor::Available(Point::new(561.5, 113.5));
-    // At 400 ms both crests reach the same cell. A 36 ms head start puts
+    let left = Cursor::Available(Point::new(261.5, 113.5));
+    let right = Cursor::Available(Point::new(501.5, 113.5));
+    // At 400 ms both crests reach the same cell. A 54 ms head start puts
     // the first ring's trough there instead, 16 logical pixels behind it.
     let mut brightness = |lead, first| {
         let [_, _, (frame, request)] = render::snapshots_with_mouse(
@@ -203,11 +218,15 @@ async fn intersecting_crests_reinforce_and_a_trailing_trough_weakens_the_same_pi
             ],
         );
         assert!(matches!(request, RedrawRequest::At(_)));
-        frame[(381, 113)][0]
+        (378..=385)
+            .flat_map(|x| (110..=117).map(move |y| (x, y)))
+            .map(|pixel| frame[pixel][1])
+            .max()
+            .unwrap()
     };
     let single = brightness(0, None);
     let combined = brightness(0, press);
-    let opposed = brightness(36, press);
+    let opposed = brightness(54, press);
     if renderer.name() == "wgpu" {
         assert!(
             combined > single && single > opposed,

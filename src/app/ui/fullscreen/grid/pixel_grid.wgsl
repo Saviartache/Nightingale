@@ -12,10 +12,12 @@ struct Grid {
     count: f32,
     audio: vec4f, // bass, midrange, treble, attack
     accent: vec4f,
+    album: vec4f, // top left, logical side, texture side
     ripples: array<vec4f, 8>, // center, radius, amplitude
 }
 
 @group(0) @binding(0) var<uniform> grid: Grid;
+@group(0) @binding(1) var art: texture_2d<f32>;
 
 struct Vertex {
     @builtin(position) position: vec4f,
@@ -23,6 +25,7 @@ struct Vertex {
     @location(1) offset: vec2f,
     @location(2) @interpolate(flat) light: f32,
     @location(3) aura: f32,
+    @location(4) @interpolate(flat) cover: vec4f,
 }
 
 fn hash(cell: vec2f) -> f32 {
@@ -82,6 +85,18 @@ fn intensity(center: vec2f, cell: vec2f) -> vec2f {
     return saturate(vec2f(base, 0.0) + vec2f(pixels, soft + ring) * shade * contrast);
 }
 
+// Sample the thumbnail at cell centers, on the same lattice as the music.
+fn artwork(center: vec2f) -> vec4f {
+    let side = grid.album.w;
+    let offset = center - grid.album.xy;
+    let edge = min(offset, grid.album.z - offset);
+    if side < 1.0 || min(edge.x, edge.y) < 0.0 { return vec4f(0.0); }
+    let texel = min(floor(offset * (side / grid.album.z)), vec2f(side - 1.0));
+    let color = textureLoad(art, vec2i(texel), 0);
+    let opacity = smoothstep(0.0, grid.pitch * 1.7, min(edge.x, edge.y));
+    return vec4f(color.rgb, color.a * opacity);
+}
+
 @vertex
 fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index: u32) -> Vertex {
     let count = ceil(grid.size / grid.pitch);
@@ -98,6 +113,7 @@ fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index: u
     let energy = intensity(center, cell);
     out.light = energy.x;
     out.aura = energy.y;
+    out.cover = artwork(center);
     return out;
 }
 
@@ -117,7 +133,9 @@ fn fs_main(in: Vertex) -> @location(0) vec4f {
     let shadow = mix(vec3f(0.44, 0.68, 0.95), 0.16 + 0.82 * hue, weight);
     let highlight = mix(vec3f(0.98, 1.0, 1.0), 0.79 + 0.21 * hue, weight);
     let tint = mix(shadow, highlight, light);
-    let rgb = base + ambient * grid.glow * in.aura + tint * (square * light + 0.36 * glow);
+    let background = ambient * grid.glow * in.aura + tint * (square * light + 0.36 * glow);
+    let dots = in.cover.rgb * (square * 0.95 + grid.glow * (0.12 + 0.28 * halo * halo));
+    let rgb = base + mix(background, dots + 0.16 * background, in.cover.a);
     let corner = vec2f(abs(in.point.x - grid.size.x * 0.5) - grid.size.x * 0.5, in.point.y - grid.size.y);
     let arc = length(max(corner + grid.radius, vec2f(0.0)));
     let alpha = saturate((grid.radius - arc) * grid.scale + 0.5);

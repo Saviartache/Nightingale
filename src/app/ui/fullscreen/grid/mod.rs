@@ -4,44 +4,59 @@ mod pipeline;
 #[path = "../../../../../tests/app/fullscreen_motion.rs"]
 mod tests;
 
-use super::{Model, Msg, View};
+use super::{Model, Msg, View, album};
 use crate::core::engine::Levels;
 use crate::storage::PixelGrid;
 use iced::mouse::Cursor;
 use iced::time::{Duration, Instant};
-use iced::widget::shader;
+use iced::widget::{image, shader};
 use iced::{Color, Event, Fill, Point, Rectangle, mouse, touch, window};
 
 const INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const MAX_RIPPLES: usize = 8;
-const RIPPLE_SPEED: f32 = 450.0;
+const RIPPLE_LIFETIME: Duration = Duration::from_millis(600);
+const MAX_RIPPLE_RADIUS: f32 = 180.0;
 
 struct Ripple {
     origin: Point,
     start: Option<Instant>,
     radius: f32,
+    gain: f32,
 }
 
 impl Ripple {
     fn advance(&mut self, now: Instant, bounds: Rectangle) -> bool {
         let age = now.duration_since(*self.start.get_or_insert(now));
-        self.radius = age.as_secs_f32() * RIPPLE_SPEED;
-        // Each edge clips its own arc. The opposite arc keeps travelling.
-        let Point { x, y } = self.origin;
-        let dx = x.max(bounds.width - x);
-        let dy = y.max(bounds.height - y);
-        self.radius <= dx.hypot(dy)
+        if age >= RIPPLE_LIFETIME {
+            return false;
+        }
+        let progress = age.div_duration_f32(RIPPLE_LIFETIME);
+        let limit = (bounds.width.min(bounds.height) * 0.32).min(MAX_RIPPLE_RADIUS);
+        self.radius = progress * limit;
+        let remaining = 1.0 - progress;
+        self.gain = remaining * remaining * (3.0 - 2.0 * remaining);
+        true
     }
 
     fn uniform(&self) -> [f32; 4] {
-        // Cylindrical spreading distributes the energy over the circumference.
-        let gain = (140.0 / (140.0 + self.radius)).sqrt();
-        [self.origin.x, self.origin.y, self.radius, gain]
+        [self.origin.x, self.origin.y, self.radius, self.gain]
     }
 }
 
-pub(super) fn view(model: &Model, corner: f32, accent: Option<Color>) -> View<'static> {
+pub(super) fn view(
+    model: &Model,
+    corner: f32,
+    accent: Option<Color>,
+    slot: album::Slot,
+) -> View<'static> {
+    let cover = model
+        .player
+        .queue
+        .current()
+        .and_then(|track| model.artwork.thumbnail(track));
     shader(Grid {
+        cover,
+        slot,
         levels: model.native.levels(),
         revision: model.native.revision(),
         options: model.config.pixel_grid,
@@ -55,6 +70,8 @@ pub(super) fn view(model: &Model, corner: f32, accent: Option<Color>) -> View<'s
 }
 
 struct Grid {
+    cover: Option<image::Handle>,
+    slot: album::Slot,
     levels: Levels,
     revision: u64,
     options: PixelGrid,
@@ -94,6 +111,7 @@ impl Response {
 
 #[derive(Default)]
 struct Motion {
+    album: album::Placement,
     last: Option<Instant>,
     next: Option<Instant>,
     phases: [f64; 3],
@@ -136,6 +154,7 @@ impl Motion {
             origin,
             start: None,
             radius: 0.0,
+            gain: 1.0,
         });
     }
 
@@ -159,6 +178,8 @@ impl Motion {
 
 #[derive(Debug)]
 struct Frame {
+    album: Rectangle,
+    cover: Option<image::Handle>,
     options: PixelGrid,
     accent: Option<Color>,
     phases: [f32; 3],
@@ -183,8 +204,10 @@ impl shader::Program<Msg> for Grid {
     ) -> Option<shader::Action<Msg>> {
         match event {
             Event::Window(window::Event::RedrawRequested(now)) if bounds.area() > 0.0 => {
+                let centering =
+                    self.cover.is_some() && state.album.update(&self.slot, bounds, *now);
                 state.advance(*now, self, bounds);
-                (self.options.speed > 0.0 || !state.ripples.is_empty())
+                (centering || self.options.speed > 0.0 || !state.ripples.is_empty())
                     .then(|| shader::Action::request_redraw_at(state.deadline(*now)))
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
@@ -205,6 +228,8 @@ impl shader::Program<Msg> for Grid {
             *row = ring.uniform();
         }
         Frame {
+            album: state.album.rect,
+            cover: self.cover.clone(),
             options: self.options,
             accent: self.accent,
             phases: state.phases.map(|phase| phase as f32),
