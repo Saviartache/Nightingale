@@ -98,7 +98,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends acl
           sudo setfacl -m u:"$(id -un)":rw /dev/kvm
-          adb start-server
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Launch app and verify JNI on Android
         if: matrix.abi == 'x86_64'
         uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
