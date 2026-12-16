@@ -27,6 +27,19 @@ labels! {
     start_mini: "Начинать с мини-плеера", "Start in mini player mode";
     restore_queue: "Восстанавливать очередь", "Restore queue";
     show_artwork: "Загружать обложки", "Load cover art";
+    obs_widget: "Виджет для OBS", "OBS widget";
+    obs_server: "Локальный сервер", "Local server";
+    obs_hint: "Показывайте обложку, название трека, исполнителя и время воспроизведения в OBS на этом компьютере.",
+        "Show cover art, title, artist and playback time in OBS on this computer.";
+    obs_source: "Добавьте в OBS источник «Браузер» размером 800 × 200 и вставьте URL виджета.",
+        "Add an 800 × 200 Browser source in OBS and paste the widget URL.";
+    obs_starting: "Запускаем локальный сервер…", "Starting local server…";
+    obs_failed: "Не удалось запустить сервер на порту 6025.", "Couldn’t start the server on port 6025.";
+    obs_style_error: "Не удалось прочитать obs.json. Виджет использует стандартный стиль.",
+        "Couldn’t read obs.json. The widget is using the default style.";
+    obs_retry: "Повторить запуск", "Retry";
+    obs_copy: "Скопировать URL", "Copy URL";
+    obs_editor: "Редактор стилей", "Style editor";
     playback: "Воспроизведение", "Playback";
     preload_next: "Загружать следующий трек заранее", "Preload the next track";
     auto_advance: "Автопереход к следующему треку", "Play the next track automatically";

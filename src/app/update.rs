@@ -50,6 +50,7 @@ impl App {
         let Some(model) = &mut self.model else {
             return task;
         };
+        model.sync_obs();
         if visible {
             return Task::batch([task, model.sync_mini(!was_visible)]);
         }
@@ -174,6 +175,7 @@ impl Model {
             && !matches!(
                 message,
                 M::Exit(_)
+                    | M::Obs(_)
                     | M::Saved(_)
                     | M::ConfigSaved(_)
                     | M::Download(_)
@@ -240,6 +242,7 @@ impl Model {
             }
             M::HistoryChanged(Err(error)) => self.notify(Err(error)),
             M::Art(event) => return self.artwork_loaded(event),
+            M::Obs(event) => return self.obs_event(event),
             M::Screen(action) => return self.screen_action(action),
             M::Library(action) => return self.library_action(action),
             M::Attached(result) => {

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nightingale · OBS</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/editor.css">
+  <script type="module" src="/editor.js"></script>
+</head>
+<body>
+  <header>
+    <h1 data-en="OBS widget">Виджет OBS</h1>
+    <span id="feedback" role="status"></span>
+    <button id="reset" data-en="Reset all" disabled>Сбросить всё</button>
+    <button id="undo" data-en="Discard changes" disabled>Отменить правки</button>
+    <button id="save" data-en="Save" disabled>Сохранить</button>
+  </header>
+  <p id="error" role="alert" hidden></p>
+  <main hidden>
+    <section>
+      <div class="bar">
+        <h2 data-en="Preview">Предпросмотр</h2>
+        <span id="status" role="status"></span>
+        <label><input id="sample" type="checkbox"> <span data-en="Demo track">Демотрек</span></label>
+      </div>
+      <div id="stage">
+        <div id="viewport" data-bg="grid"><iframe title="OBS" tabindex="-1"></iframe></div>
+      </div>
+      <div class="bar">
+        <label for="width" data-en="Source size">Размер источника</label>
+        <input id="width" type="number" min="64" max="7680" value="800" required aria-label="Ширина" data-en-label="Width">
+        ×
+        <input id="height" type="number" min="64" max="4320" value="200" required aria-label="Высота" data-en-label="Height">
+        <select id="backdrop" aria-label="Фон предпросмотра" data-en-label="Preview background">
+          <option value="grid" data-en="Grid">Сетка</option>
+          <option value="dark" data-en="Black">Чёрный фон</option>
+          <option value="light" data-en="White">Белый фон</option>
+        </select>
+      </div>
+      <div class="bar source">
+        <label for="url" data-en="Browser source">Источник «Браузер»</label>
+        <input id="url" readonly>
+        <button id="copy" data-en="Copy URL">Копировать URL</button>
+      </div>
+      <p data-en="Use the same width and height in OBS as in the preview.">В OBS укажите ту же ширину и высоту, что в предпросмотре.</p>
+    </section>
+    <aside>
+      <nav>
+        <button data-panel="settings" data-en="Settings" aria-pressed="true">Настройки</button>
+        <button data-panel="markup" aria-pressed="false">HTML</button>
+        <button data-panel="styles" aria-pressed="false">CSS</button>
+      </nav>
+      <div id="settings" class="panel">
+        <div class="bar">
+          <label for="group" data-en="Section">Раздел</label>
+          <select id="group"></select>
+          <button id="resetGroup" data-en="Reset section">Сбросить раздел</button>
+        </div>
+        <p id="customHint" hidden data-en="Custom HTML is on. Use CSS to style your own elements.">Включена своя разметка HTML. Оформление её элементов задаётся в CSS.</p>
+        <div id="fields"></div>
+      </div>
+      <div id="markup" class="panel" hidden>
+        <div class="bar">
+          <label><input id="customHtml" type="checkbox"> <span data-en="Use custom HTML">Своя разметка HTML</span></label>
+          <button id="example" data-en="Insert example">Вставить пример</button>
+        </div>
+        <textarea id="html" aria-label="HTML" spellcheck="false" autocapitalize="off" placeholder="&lt;div&gt;{{artist}} — {{title}}&lt;/div&gt;"></textarea>
+        <details>
+          <summary data-en="Track and playback variables">Переменные трека и воспроизведения</summary>
+          <code>{{title}} {{artist}} {{album}} {{cover}} {{provider}} {{provider_id}} {{format}} {{quality}} {{favorite}} {{bitrate_kbps}} {{sample_rate_hz}}</code>
+          <code>{{state}} {{status}} {{elapsed}} {{duration}} {{remaining}} {{progress}} {{position_ms}} {{duration_ms}} {{speed}} {{volume}} {{repeat}} {{shuffle}} {{streaming}}</code>
+          <code>&lt;img src="{{cover}}" alt=""&gt;</code>
+          <code>&lt;progress max="100" value="{{progress}}"&gt;&lt;/progress&gt;</code>
+        </details>
+        <p data-en="Paste an HTML fragment. Scripts and external resources are blocked.">Вставьте фрагмент HTML. Скрипты и внешние ресурсы заблокированы.</p>
+      </div>
+      <div id="styles" class="panel" hidden>
+        <label for="css" data-en="Custom CSS">Свои стили CSS</label>
+        <textarea id="css" spellcheck="false" autocapitalize="off" placeholder="#title { letter-spacing: 1px; }"></textarea>
+        <details>
+          <summary data-en="Selectors and variables">Селекторы и переменные</summary>
+          <p data-en="Custom HTML">Своя разметка HTML</p>
+          <code>#template, var(--accent), var(--cover), var(--progress)</code>
+          <p data-en="Built-in widget">Стандартный виджет</p>
+          <code>#widget #cover #details #meta #status #provider #title #artist #album #quality #timeline #time #duration #rail #progress #fill</code>
+          <code>data-state data-layout data-provider data-favorite data-volume data-speed data-shuffle data-streaming data-repeat</code>
+          <code>#widget[data-state="paused"] { opacity: .6; }</code>
+        </details>
+        <p data-en="CSS applies to both built-in and custom HTML. External resources are blocked.">CSS действует и для стандартного виджета, и для своей разметки. Внешние ресурсы заблокированы.</p>
+      </div>
+    </aside>
+  </main>
+</body>
+</html>

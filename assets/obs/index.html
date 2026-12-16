@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nightingale · OBS</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/widget.css">
+  <style id="custom"></style>
+  <script type="module" src="/template.js"></script>
+  <script type="module" src="/widget.js"></script>
+</head>
+<body>
+  <main id="widget" hidden>
+    <div id="cover" aria-hidden="true">
+      <svg id="record" viewBox="0 0 120 120" fill="none">
+        <circle cx="60" cy="60" r="52" fill="#121324"/>
+        <g stroke="currentColor" opacity=".22" stroke-width=".8">
+          <circle cx="60" cy="60" r="47"/>
+          <circle cx="60" cy="60" r="43"/>
+          <circle cx="60" cy="60" r="38"/>
+          <circle cx="60" cy="60" r="34"/>
+          <circle cx="60" cy="60" r="29"/>
+        </g>
+        <path d="M22 24A52 52 0 0 1 43 11L77 109A52 52 0 0 0 98 96Z" fill="#fff" opacity=".08"/>
+        <circle cx="60" cy="60" r="20" fill="currentColor"/>
+        <circle cx="60" cy="60" r="5" fill="#121324"/>
+      </svg>
+      <svg id="landscape" viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1">
+            <stop stop-color="#1b205d"/>
+            <stop offset=".38" stop-color="#8f77ee"/>
+            <stop offset=".61" stop-color="#ff93ac"/>
+            <stop offset=".72" stop-color="#ffce96"/>
+            <stop offset="1" stop-color="#656ff6"/>
+          </linearGradient>
+          <linearGradient id="ridge" x2=".8" y2=".6">
+            <stop stop-color="#944896"/>
+            <stop offset="1" stop-color="#242263"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#sky)" d="M0 0h200v200H0z"/>
+        <path stroke="#fff" stroke-linecap="round" stroke-width="2"
+              d="M20 33h0m14 21h0m-6 7h0m63-31h0m33 13h0m41-33h0m-22 53h0m-94-48h0"/>
+        <circle fill="#fff3cd" cx="117" cy="95" r="36"/>
+        <path fill="#cf73b2" d="M0 85l32 11 19 13 14-7 11 3 28 20 24-9 12-9 31-12 29-20v68H0Z"/>
+        <path fill="#9750a7" d="M0 74l15 7 28 30 18-3 40 27H0Zm200 17-28 15-12-2-26 20-21 7 87 2Z"/>
+        <path fill="url(#ridge)" d="M0 103l28 12 23 19 33 4-36 4H0Zm200 1-27 21-35 5-23 13h85Z"/>
+        <path fill="#ffe2c3" d="M85 143h44l-25 2 13 2-38 4 25-4Zm-7 11h30l-52 7Zm28 3h34l-22 2Z"/>
+        <path fill="#41378d" d="M200 135l-68 14 31 5-57 14-65 32h159ZM0 141l47 5-17 4 37 4-67 15Z"/>
+        <path fill="#16194e" d="M0 150l43 16 31 2 50 23 76-29v38H0Z"/>
+      </svg>
+      <img alt="" hidden>
+    </div>
+    <div id="details">
+      <div id="meta">
+        <div id="status" class="label">
+          <i aria-hidden="true"><b></b><b></b><b></b><b></b></i>
+          <span></span>
+        </div>
+        <span id="provider" class="label"></span>
+      </div>
+      <div id="title" class="label line"><span dir="auto"></span></div>
+      <div id="artist" class="label line"><span dir="auto"></span></div>
+      <div id="album" class="label line"><span dir="auto"></span></div>
+      <div id="quality" class="label"></div>
+      <div id="timeline">
+        <span id="time" class="label"></span>
+        <div id="rail"><div id="progress"><div id="fill"></div></div></div>
+        <span id="duration" class="label"></span>
+      </div>
+    </div>
+  </main>
+  <obs-template id="markup" hidden></obs-template>
+</body>
+</html>

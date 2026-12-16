@@ -15,6 +15,16 @@ fn isolated() -> (tempfile::TempDir, Model, Task<Message>) {
     (temp, model, startup)
 }
 
+#[tokio::test]
+async fn obs_actions_do_not_use_the_local_address_until_the_server_is_running() {
+    let (_temp, mut model, _startup) = isolated();
+    assert!(!model.config.obs_enabled);
+    assert!(!model.obs.running());
+    assert_eq!(model.preference(Action::OpenObsEditor).units(), 0);
+    assert_eq!(model.preference(Action::CopyObsUrl).units(), 0);
+    assert!(!model.config.obs_enabled);
+}
+
 #[cfg(feature = "hitmo")]
 #[tokio::test]
 async fn provider_address_is_validated_applied_to_workers_and_restored_after_restart() {

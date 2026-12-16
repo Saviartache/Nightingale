@@ -140,6 +140,7 @@ pub enum Message {
     Boot(Result<Arc<Bootstrap>, (crate::i18n::Language, String)>),
     Retry,
     Handle(isize),
+    Obs(super::obs::Event),
     ShowLoading(u64),
     Close,
     Exit(Result<(), String>),

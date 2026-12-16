@@ -25,6 +25,9 @@ pub enum Action {
     RestoreQueue(bool),
     RecordHistory(bool),
     ShowArtwork(bool),
+    Obs(bool),
+    CopyObsUrl,
+    OpenObsEditor,
     PixelGrid(PixelGrid),
     SaveGrid,
     LineFocus(Option<usize>),
@@ -50,6 +53,19 @@ fn autostart(desired: Option<bool>) -> Task<Message> {
                 .map_err(|error| format!("Автозапуск недоступен · {error}"))
         },
         |result| Message::Preference(Action::Checked(result)),
+    )
+}
+
+fn open_obs_editor() -> Task<Message> {
+    Task::perform(
+        async {
+            tokio::task::spawn_blocking(|| open::that_detached(obs::EDITOR))
+                .await
+                .map_err(|_| "Сбой запуска браузера")?
+                .map(|()| String::new())
+                .map_err(|_| "Не удалось открыть системный браузер".into())
+        },
+        Message::Notice,
     )
 }
 
@@ -93,6 +109,12 @@ impl Model {
                 }
                 self.artwork.clear();
             }
+            Action::Obs(on) => return self.set_obs_enabled(on),
+            Action::CopyObsUrl if self.obs.running() => {
+                return iced::clipboard::write(obs::URL.to_owned());
+            }
+            Action::OpenObsEditor if self.obs.running() => return open_obs_editor(),
+            Action::CopyObsUrl | Action::OpenObsEditor => {}
             Action::LineFocus(index) => {
                 self.line_focus = index.filter(|&i| i < self.config.pixel_grid.effects.lines.len());
             }

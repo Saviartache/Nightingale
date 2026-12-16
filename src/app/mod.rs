@@ -14,6 +14,7 @@ mod library;
 mod message;
 mod mini;
 mod notice;
+mod obs;
 mod persistence;
 mod playback;
 mod preferences;
@@ -110,6 +111,7 @@ pub(crate) struct Model {
     equalizer_focus: Option<usize>,
     fullscreen: fullscreen::Screen,
     artwork: Artwork,
+    obs: obs::State,
     saving: Saving,
     dialog: Option<Dialog>,
     notice: Option<(bool, String)>,

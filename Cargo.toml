@@ -45,7 +45,7 @@ adblock = ["storage", "dep:adblock", "dep:flate2"]
 desktop = [
     "catalog", "dep:iced", "dep:uikit", "dep:rfd", "dep:souvlaki", "dep:nightingale-icons",
     "dep:aws-lc-rs", "dep:security-framework", "dep:zeroize",
-    "dep:base64", "dep:getrandom", "dep:httparse",
+    "dep:base64", "dep:getrandom", "dep:httparse", "dep:open", "serde/rc",
     "dep:windows", "dep:windows-registry", "dep:unicode-segmentation",
     "dep:objc2", "dep:objc2-app-kit", "dep:gtk", "dep:tray-icon",
     "objc2-app-kit/NSApplication", "objc2-app-kit/NSResponder",

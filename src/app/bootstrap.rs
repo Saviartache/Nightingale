@@ -130,6 +130,7 @@ impl Bootstrap {
             equalizer_focus: None,
             fullscreen: fullscreen::Screen::default(),
             artwork: Artwork::default(),
+            obs: obs::State::default(),
             saving: Saving::default(),
             dialog: None,
             notice: None,
@@ -144,6 +145,7 @@ impl Bootstrap {
         let tasks = Task::batch([
             model.navigate(model.start_page()),
             model.restore_accounts(saved, session.resume),
+            model.start_obs(),
             preferences::check_autostart(),
             Task::run(audio, |(revision, event)| Message::Audio(revision, event)),
             Task::run(events, |event| Message::Download(Box::new(event))),

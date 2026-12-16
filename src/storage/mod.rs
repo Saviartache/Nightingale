@@ -30,7 +30,7 @@ pub(crate) fn projects_dir() -> Result<PathBuf, String> {
     Ok(docs.join("Saviartache's Projects"))
 }
 
-fn write_json(path: &Path, value: &impl serde::Serialize) -> io::Result<()> {
+pub(crate) fn write_json(path: &Path, value: &impl serde::Serialize) -> io::Result<()> {
     let dir = path
         .parent()
         .ok_or_else(|| io::Error::other("Нет каталога"))?;
