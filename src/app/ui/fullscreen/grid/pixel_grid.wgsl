@@ -86,15 +86,19 @@ fn intensity(center: vec2f, cell: vec2f) -> vec2f {
 }
 
 // Sample the thumbnail at cell centers, on the same lattice as the music.
-fn artwork(center: vec2f) -> vec4f {
+fn artwork(center: vec2f, energy: vec2f) -> vec4f {
     let side = grid.album.w;
     let offset = center - grid.album.xy;
     let edge = min(offset, grid.album.z - offset);
     if side < 1.0 || min(edge.x, edge.y) < 0.0 { return vec4f(0.0); }
     let texel = min(floor(offset * (side / grid.album.z)), vec2f(side - 1.0));
     let color = textureLoad(art, vec2i(texel), 0);
-    let opacity = smoothstep(0.0, grid.pitch * 1.7, min(edge.x, edge.y));
-    return vec4f(color.rgb, color.a * opacity);
+    let feather = clamp(grid.album.z * 0.10, grid.pitch * 1.7, grid.pitch * 8.0);
+    let opacity = smoothstep(0.0, feather, min(edge.x, edge.y));
+    // Leave headroom for light on neutral highlights without dulling saturated colors.
+    let white = min(color.r, min(color.g, color.b));
+    let exposure = 0.76 - 0.28 * white + 0.12 * energy.x + 0.08 * energy.y;
+    return vec4f(color.rgb * exposure, color.a * opacity);
 }
 
 @vertex
@@ -113,7 +117,7 @@ fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index: u
     let energy = intensity(center, cell);
     out.light = energy.x;
     out.aura = energy.y;
-    out.cover = artwork(center);
+    out.cover = artwork(center, energy);
     return out;
 }
 
@@ -134,8 +138,11 @@ fn fs_main(in: Vertex) -> @location(0) vec4f {
     let highlight = mix(vec3f(0.98, 1.0, 1.0), 0.79 + 0.21 * hue, weight);
     let tint = mix(shadow, highlight, light);
     let background = ambient * grid.glow * in.aura + tint * (square * light + 0.36 * glow);
-    let dots = in.cover.rgb * (square * 0.95 + grid.glow * (0.12 + 0.28 * halo * halo));
-    let rgb = base + mix(background, dots + 0.16 * background, in.cover.a);
+    let bloom = grid.glow * (0.04 + (0.10 + 0.20 * light) * halo * halo);
+    let dots = in.cover.rgb * (square + bloom);
+    // Let the same light through dark details and the gaps between dots.
+    let lit = mix(dots, vec3f(1.0), 0.65 * saturate(background));
+    let rgb = base + mix(background, lit, in.cover.a);
     let corner = vec2f(abs(in.point.x - grid.size.x * 0.5) - grid.size.x * 0.5, in.point.y - grid.size.y);
     let arc = length(max(corner + grid.radius, vec2f(0.0)));
     let alpha = saturate((grid.radius - arc) * grid.scale + 0.5);

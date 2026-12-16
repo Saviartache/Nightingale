@@ -3,6 +3,52 @@ use iced::advanced::renderer::Headless;
 use iced::window::RedrawRequest;
 
 #[tokio::test]
+async fn light_and_dark_artwork_follow_the_same_cells_as_the_uncovered_grid() {
+    let mut renderer = renderer().await;
+    if renderer.name() != "wgpu" {
+        return;
+    }
+    let (_temp, mut model) = expanded();
+    model.config.pixel_grid.speed = 3.0;
+    let motion = |renderer: &mut Renderer, model: &Model| {
+        let [(first, _), _, _, (next, _)] = render::snapshots(
+            renderer,
+            fullscreen::view(model, 0.0),
+            AREA,
+            &fullscreen::THEME,
+            1,
+            [0, 100, 200, 300].map(|ms| (ms, Cursor::Unavailable)),
+        );
+        move |point: (u32, u32)| i16::from(next[point][1]) - i16::from(first[point][1])
+    };
+    let grid = motion(&mut renderer, &model);
+    for shade in [0, 255] {
+        let track = model.player.queue.current().unwrap();
+        model
+            .artwork
+            .set_test_color(track, [shade, shade, shade, 255]);
+        let art = measure(&renderer, fullscreen::view(&model, 0.0), AREA).cover;
+        let area = art.shrink(art.width * 0.15).snap().unwrap();
+        let cover = motion(&mut renderer, &model);
+        let mut rising = 0;
+        let mut falling = 0;
+        // The same frame has both brightening and fading dots inside the cover.
+        for y in area.y..area.y + area.height {
+            for x in area.x..area.x + area.width {
+                let delta = grid((x, y));
+                let change = cover((x, y));
+                rising += usize::from(delta >= 40 && change >= 10);
+                falling += usize::from(delta <= -40 && change <= -10);
+            }
+        }
+        assert!(
+            rising > 100 && falling > 100,
+            "{shade}: {rising} / {falling}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn idle_centers_the_pixel_cover_and_hover_reveals_the_original() {
     let mut renderer = renderer().await;
     let (_temp, mut model) = expanded();
@@ -57,11 +103,14 @@ fn assert_centered_dots(frame: &image::RgbaImage) {
     let mut bounds = [frame.width(), frame.height(), 0, 0];
     let mut count = 0;
     for (x, y, px) in frame.enumerate_pixels() {
-        if px[0] > 230 && px[1] < 120 && px[2] < 100 {
+        // Locate the red artwork by chroma, since the brightest dots move with the lines.
+        if px[0].saturating_sub(px[1].max(px[2])) > 125 {
             bounds[0] = bounds[0].min(x);
             bounds[1] = bounds[1].min(y);
             bounds[2] = bounds[2].max(x);
             bounds[3] = bounds[3].max(y);
+        }
+        if px[0] > 230 && px[1] < 120 && px[2] < 100 {
             count += 1;
         }
     }
