@@ -187,6 +187,7 @@ fn service_navigation_and_link_handling_follow_the_build_features() {
         let service = registry.registered_remote().find(|p| p.id() == id);
         assert_eq!(service.is_some(), included, "{id}");
         if let Some(service) = service {
+            assert!(service.description().starts_with("По подписке"), "{id}");
             assert!(!service.account().unwrap().signed_in());
             assert!(registry.find(id).is_none());
             assert!(registry.services().all(|p| p.id() != id));

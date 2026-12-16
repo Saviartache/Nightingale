@@ -41,9 +41,9 @@ impl MusicProvider for YandexMusicProvider {
 
     fn description(&self) -> &'static str {
         if self.api.signed_in() {
-            "Аккаунт подключён"
+            "Плюс · поиск и воспроизведение в Nightingale"
         } else {
-            "Для прослушивания войдите с подпиской"
+            "По подписке · Яндекс Плюс"
         }
     }
 
