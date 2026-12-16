@@ -99,7 +99,7 @@ objc2-app-kit = { version = "0.3.2", optional = true, default-features = false, 
 objc2-quartz-core = { version = "0.3.2", optional = true, default-features = false, features = ["CALayer", "CAMetalLayer", "CATransaction"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement", "Win32_Graphics_Gdi", "Security_Credentials"] }
+windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Security_Credentials"] }
 windows-registry = { version = "0.6.1", optional = true }
 
 [dev-dependencies]

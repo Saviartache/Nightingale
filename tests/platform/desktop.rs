@@ -9,6 +9,15 @@ fn custom_frame_owns_decorations_and_close_requests() {
     assert!(settings.resizable);
 }
 
+#[cfg(windows)]
+#[test]
+fn only_fullscreen_overrides_the_native_window_corners() {
+    use windows::Win32::Graphics::Dwm::{DWMWCP_DONOTROUND, DWMWCP_ROUND};
+
+    assert_eq!(corner_preference(true), DWMWCP_DONOTROUND);
+    assert_eq!(corner_preference(false), DWMWCP_ROUND);
+}
+
 #[test]
 fn nightingale_has_an_open_beak_and_a_visible_eye() {
     let pixels = decode(APP_ICON).unwrap();

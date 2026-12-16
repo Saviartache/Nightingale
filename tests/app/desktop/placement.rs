@@ -74,7 +74,11 @@ fn check_fullscreen(id: window::Id, retries: u8) -> Task<Step> {
             let (window, _) = crate::platform::macos::content_view(handle)?;
             Some(window.styleMask().contains(NSWindowStyleMask::FullScreen))
         });
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        let native = window::monitor_size(id).then(move |monitor| {
+            window::size(id).map(move |size| monitor.map(|screen| matches_size(size, screen)))
+        });
+        #[cfg(not(any(target_os = "macos", windows)))]
         let native = Task::done(Some(true));
         native.then(move |active| {
             if mode == window::Mode::Fullscreen && active == Some(true) {

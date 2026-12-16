@@ -13,9 +13,7 @@ impl Window {
         if !self.fullscreen {
             self.fullscreen = true;
             self.measurement = None;
-            // Wayland still reports Windowed until the compositor configures
-            // the new size. Let the resulting window events confirm the mode.
-            return clear.chain(window::set_mode(id, window::Mode::Fullscreen));
+            return clear.chain(self.apply_fullscreen_frame(id));
         }
         let exit = window::set_mode(id, window::Mode::Windowed);
         #[cfg(target_os = "macos")]
@@ -23,6 +21,24 @@ impl Window {
         let (task, handle) = exit.chain(self.check_mode(id)).abortable();
         self.measurement = Some(handle.abort_on_drop());
         clear.chain(task)
+    }
+
+    pub(super) fn apply_fullscreen_frame(&self, id: window::Id) -> Task<Message> {
+        let mut task = Task::none();
+        // winit clips maximized borderless windows to rcWork, even in fullscreen.
+        // Keep the original maximize state until the window is restored.
+        #[cfg(windows)]
+        if self.chrome.maximized.contains(&id) {
+            task = window::maximize(id, !self.fullscreen);
+        }
+        if self.fullscreen {
+            // Wayland still reports Windowed until the compositor configures
+            // the new size. Let the resulting window events confirm the mode.
+            task = task.chain(window::set_mode(id, window::Mode::Fullscreen));
+        }
+        #[cfg(windows)]
+        let task = task.chain(crate::platform::desktop::set_corners(id, self.fullscreen).discard());
+        task
     }
 
     // Keep desktop placement suspended until the system has restored the window.

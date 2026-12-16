@@ -149,7 +149,9 @@ impl Window {
             Action::PanelFrame(now) => return self.panel_frame(id, now),
             Action::Windowed(revision) if self.fullscreen && self.revision == revision => {
                 self.fullscreen = false;
-                return self.measure(id, false);
+                return self
+                    .apply_fullscreen_frame(id)
+                    .chain(self.measure(id, false));
             }
             Action::Moved(position) if self.position != Some(position) => {
                 self.position = Some(position);

@@ -1,5 +1,7 @@
 use iced::{Size, window};
 use uikit::window::{HEADER_HEIGHT, frame};
+#[cfg(windows)]
+use windows::Win32::Graphics::Dwm::{DWM_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND};
 
 pub(crate) const DEFAULT_SIZE: Size = Size::new(1150.0, 770.0 + HEADER_HEIGHT);
 pub(crate) const MIN_SIZE: Size = Size::new(900.0, 570.0 + HEADER_HEIGHT);
@@ -58,5 +60,47 @@ pub(crate) fn window_settings() -> Result<window::Settings, iced::Error> {
         #[cfg(not(target_os = "linux"))]
         platform_specific: frame::platform(),
         ..Default::default()
+    })
+}
+
+#[cfg(windows)]
+fn corner_preference(fullscreen: bool) -> DWM_WINDOW_CORNER_PREFERENCE {
+    if fullscreen {
+        DWMWCP_DONOTROUND
+    } else {
+        DWM_WINDOW_CORNER_PREFERENCE(frame::platform().corner_preference as i32)
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn set_corners(id: window::Id, fullscreen: bool) -> iced::Task<()> {
+    use window::raw_window_handle::RawWindowHandle;
+    use windows::Win32::Foundation::{E_INVALIDARG, HWND};
+    use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DwmSetWindowAttribute};
+
+    window::run(id, move |window| {
+        let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else {
+            return;
+        };
+        let preference = corner_preference(fullscreen);
+        // SAFETY: window::run lends a live HWND and DWM reads the typed value synchronously.
+        #[expect(unsafe_code, reason = "Win32 window corner preference")]
+        let result = unsafe {
+            DwmSetWindowAttribute(
+                HWND(handle.hwnd.get() as *mut _),
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                std::ptr::from_ref(&preference).cast(),
+                size_of_val(&preference) as u32,
+            )
+        };
+        // Windows versions before 11 have square corners and reject this attribute.
+        if let Err(error) = result
+            && error.code() != E_INVALIDARG
+        {
+            eprintln!(
+                r#"{{"event":"window_corners_failed","code":{}}}"#,
+                error.code().0
+            );
+        }
     })
 }

@@ -139,7 +139,9 @@ impl Window {
         let target = self.fit(requested.max(minimum));
         let origin = self.origin_for(current, target, switching);
         let mut task = self.clear_limit(id);
-        if switching && self.mini && self.restore_maximized {
+        let toggle_maximized =
+            self.restore_maximized && !(cfg!(windows) && self.restore_fullscreen);
+        if switching && self.mini && toggle_maximized {
             task = task.chain(window::maximize(id, false));
         }
         let new_minimum = (switching || minimum != self.chrome.min_size).then_some(minimum);
@@ -153,7 +155,7 @@ impl Window {
                 window::Level::Normal
             };
             task = task.chain(window::set_level(id, level));
-            if !self.mini && self.restore_maximized {
+            if !self.mini && toggle_maximized {
                 task = task.chain(window::maximize(id, true));
             }
             if !self.mini && self.restore_fullscreen {
