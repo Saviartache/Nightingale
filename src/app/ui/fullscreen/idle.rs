@@ -134,6 +134,8 @@ impl Widget<Msg, Theme, Renderer> for Controls<'_> {
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        // Layout still runs on resize while hidden controls receive no redraw events.
+        self.slot.set_side(0.0);
         self.content
             .as_widget_mut()
             .layout(&mut tree.children[0], renderer, limits)
@@ -165,7 +167,7 @@ impl Widget<Msg, Theme, Renderer> for Controls<'_> {
         let state = tree.state.downcast_mut::<State>();
         let forward = self.pinned || state.update(event, shell);
         if matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
-            self.slot.begin_layout(layout.bounds(), state.fade);
+            self.slot.begin_frame(layout.bounds(), state.fade);
         }
         if forward {
             self.content.as_widget_mut().update(

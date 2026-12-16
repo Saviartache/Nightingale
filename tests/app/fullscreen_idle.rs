@@ -95,11 +95,12 @@ async fn idle_centers_the_pixel_cover_and_hover_reveals_the_original() {
     assert_eq!(real[center][0], 255);
     assert!(base[center][0] < 255);
     if renderer.name() == "wgpu" {
-        assert_centered_dots(&idle);
+        let count = assert_centered_dots(&idle, cover.width);
+        assert!((20_000..90_000).contains(&count), "{count}");
     }
 }
 
-fn assert_centered_dots(frame: &image::RgbaImage) {
+fn assert_centered_dots(frame: &image::RgbaImage, side: f32) -> usize {
     let mut bounds = [frame.width(), frame.height(), 0, 0];
     let mut count = 0;
     for (x, y, px) in frame.enumerate_pixels() {
@@ -122,7 +123,82 @@ fn assert_centered_dots(frame: &image::RgbaImage) {
         (bounds[1] + bounds[3]).abs_diff(frame.height()) < 8,
         "{bounds:?}"
     );
-    assert!((20_000..90_000).contains(&count), "{count} {bounds:?}");
+    // The feathered edge and grid snapping can each trim the visible dot span.
+    for span in [bounds[2] - bounds[0], bounds[3] - bounds[1]] {
+        assert!(
+            (side * 0.88 - 7.0..=side + 7.0).contains(&(span as f32)),
+            "{side} {bounds:?}"
+        );
+    }
+    count
+}
+
+#[tokio::test]
+async fn resizing_while_idle_centers_the_current_layouts_cover_without_scaling_it() {
+    use iced::advanced::Renderer as _;
+    use iced::time::{Duration, Instant};
+    use iced::{Color, window};
+
+    let mut renderer = renderer().await;
+    if renderer.name() != "wgpu" {
+        return;
+    }
+    let (_temp, mut model) = expanded();
+    model.config.pixel_grid.speed = 0.0;
+    model
+        .artwork
+        .set_test_color(model.player.queue.current().unwrap(), [255, 32, 12, 255]);
+    let mut panel = fullscreen::view(&model, 0.0);
+    let mut tree = Tree::new(panel.as_widget());
+    let widget = panel.as_widget_mut();
+    let start = Instant::now();
+    let narrow = Size::new(380.0, 154.0);
+    for (ms, size) in [
+        (0, AREA),
+        (4000, Size::new(1280.0, 720.0)),
+        (4100, Size::new(540.0, 980.0)),
+        (4200, narrow),
+        (4300, COMPACT),
+    ] {
+        let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, size));
+        let layout = Layout::new(&node);
+        let now = start + Duration::from_millis(ms);
+        widget.update(
+            &mut tree,
+            &Event::Window(window::Event::RedrawRequested(now)),
+            layout,
+            Cursor::Unavailable,
+            &renderer,
+            &mut clipboard::Null,
+            &mut Shell::new(&mut Vec::new()),
+            &node.bounds(),
+        );
+        if ms == 0 {
+            continue;
+        }
+        let mut active = AlbumLayout::default();
+        widget.operate(&mut tree, layout, &renderer, &mut active);
+        let side = if size == narrow {
+            // No cover fits next to the controls at this width.
+            size.height * 0.68
+        } else {
+            active.cover.width
+        };
+        renderer.reset(node.bounds());
+        widget.draw(
+            &tree,
+            &mut renderer,
+            &fullscreen::THEME,
+            &Default::default(),
+            layout,
+            Cursor::Unavailable,
+            &node.bounds(),
+        );
+        let pixels = Size::new(size.width as u32, size.height as u32);
+        let rgba = Headless::screenshot(&mut renderer, pixels, 1.0, Color::TRANSPARENT);
+        let frame = image::RgbaImage::from_raw(pixels.width, pixels.height, rgba).unwrap();
+        assert_centered_dots(&frame, side);
+    }
 }
 
 #[tokio::test]

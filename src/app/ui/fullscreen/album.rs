@@ -13,38 +13,41 @@ pub(super) struct Slot(Rc<Cell<Placement>>);
 
 #[derive(Default, Clone, Copy)]
 struct Placement {
-    centered: Rectangle,
+    side: f32,
     rect: Rectangle,
     fade: f32,
 }
 
 impl Slot {
-    pub(super) fn begin_layout(&self, bounds: Rectangle, fade: f32) {
-        let side = bounds.width.min(bounds.height) * 0.68;
-        let centered = |side| Rectangle {
+    pub(super) fn set_side(&self, side: f32) {
+        self.0.set(Placement {
+            side,
+            ..self.0.get()
+        });
+    }
+
+    pub(super) fn begin_frame(&self, bounds: Rectangle, fade: f32) {
+        let mut placement = self.0.get();
+        let side = if placement.side > 0.0 {
+            placement.side
+        } else {
+            // A compact layout may leave no room for artwork beside the controls.
+            bounds.width.min(bounds.height) * 0.68 * fade
+        };
+        placement.rect = Rectangle {
             x: bounds.center_x() - side * 0.5,
             y: bounds.center_y() - side * 0.5,
             width: side,
             height: side,
         };
-        // A compact layout may leave no room for artwork beside the controls.
-        self.0.set(Placement {
-            centered: centered(side),
-            rect: centered(side * fade),
-            fade,
-        });
+        placement.fade = fade;
+        self.0.set(placement);
     }
 
     fn place(&self, active: Rectangle) {
         let mut placement = self.0.get();
-        let mix = |a: f32, b: f32| a + (b - a) * placement.fade;
-        let centered = placement.centered;
-        placement.rect = Rectangle {
-            x: mix(active.x, centered.x),
-            y: mix(active.y, centered.y),
-            width: mix(active.width, centered.width),
-            height: mix(active.height, centered.height),
-        };
+        let offset = placement.rect.center() - active.center();
+        placement.rect = active + offset * placement.fade;
         self.0.set(placement);
     }
 
@@ -94,7 +97,9 @@ impl Widget<Msg, Theme, Renderer> for Reveal {
     }
 
     fn layout(&mut self, _: &mut Tree, _: &Renderer, limits: &layout::Limits) -> layout::Node {
-        layout::atomic(limits, Length::Fill, Length::Fill)
+        let node = layout::atomic(limits, Length::Fill, Length::Fill);
+        self.slot.set_side(node.size().width);
+        node
     }
 
     fn update(
