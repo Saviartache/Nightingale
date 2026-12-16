@@ -120,5 +120,5 @@ jobs:
           files=(Nightingale.exe Nightingale-linux-x64 Nightingale-macos-arm64 Nightingale-macos-x64)
           hashes=$(sha256sum -- "${files[@]}")
           gh release create "$GITHUB_REF_NAME" "${files[@]}" \
-            --verify-tag --title "Nightingale $GITHUB_REF_NAME" \
+            --verify-tag --title "$GITHUB_REF_NAME" \
             --generate-notes --notes "$(printf '## SHA-256\n\n```\n%s\n```\n' "$hashes")"
