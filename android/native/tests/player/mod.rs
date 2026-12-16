@@ -1,6 +1,7 @@
 use super::control::navigate;
 use super::*;
 use crate::Client;
+use nightingale::plugins::providers::DirectProvider;
 use nightingale::storage::Storage;
 use std::time::Duration;
 
@@ -28,14 +29,14 @@ fn previous_restarts_after_five_seconds_and_wraps_only_with_repeat() {
 }
 
 #[test]
-fn client_restores_queue_paused_and_persists_controls_without_audio_device() {
+fn client_persists_equalizer_and_rejects_bad_speed_without_audio_device() {
     let dir = tempfile::tempdir().unwrap();
     let client = Client::open(dir.path().into()).unwrap();
     assert!(!client.send("search".into(), "x".repeat(16_385), 0));
     assert!(client.send("preset".into(), Preset::Jazz.to_string(), 0));
     assert!(client.send("speed".into(), String::new(), 201));
     let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+    let reader = std::thread::spawn(move || {
         while let Some(data) = client.receive() {
             let event: serde_json::Value = serde_json::from_str(&data).unwrap();
             let finished = event["type"] == "message"
@@ -61,6 +62,57 @@ fn client_restores_queue_paused_and_persists_controls_without_audio_device() {
             break;
         }
     }
+    reader.join().unwrap();
     let storage = Storage::at(dir.path().into()).unwrap();
     assert_eq!(storage.config().unwrap().equalizer.preset, Preset::Jazz);
+}
+
+#[tokio::test]
+async fn player_waits_for_focus_cancels_pending_play_and_restores_queue_paused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (events, _receiver) = mpsc::channel(16);
+    let services = Services::new(dir.path().into(), events).unwrap();
+    let mut player = Player::open(services.clone()).await.unwrap();
+    let mut first = DirectProvider::track("https://example.net/first.wav").unwrap();
+    first.duration_ms = 80_000;
+    let second = DirectProvider::track("https://example.net/second.wav").unwrap();
+    player
+        .select(Selection::Play {
+            tracks: vec![first.clone(), second.clone()],
+            index: 0,
+            append: false,
+        })
+        .await
+        .unwrap();
+    assert!(player.phase == Phase::WaitingForFocus);
+    assert!(player.lookup.is_empty());
+    player.focus(100).unwrap();
+    assert_eq!(player.lookup.len(), 1);
+    player.focus(0).unwrap();
+    assert!(player.lookup.is_empty());
+    assert!(player.phase == Phase::Idle);
+    let seek = |number| Command {
+        action: "seek".into(),
+        value: String::new(),
+        number,
+    };
+    player.command(seek(23_000)).await.unwrap();
+    assert!(player.command(seek(90_000)).await.is_err());
+    drop(player);
+    let mut restored = Player::open(services).await.unwrap();
+    assert!(restored.phase == Phase::Idle);
+    assert_eq!(restored.position, 23_000);
+    assert_eq!(restored.queue.current().unwrap().id, first.id);
+    assert_eq!(restored.queue.upcoming(false).unwrap().id, second.id);
+    restored
+        .command(Command {
+            action: "next".into(),
+            value: String::new(),
+            number: 0,
+        })
+        .await
+        .unwrap();
+    assert!(restored.phase == Phase::Idle);
+    assert_eq!(restored.queue.current().unwrap().id, second.id);
+    assert_eq!(restored.position, 0);
 }

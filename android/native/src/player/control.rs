@@ -9,9 +9,11 @@ pub(super) fn navigate(
     if !forward && position >= 5_000 {
         return true;
     }
-    let before = queue.index;
+    // The catalog can replace a pending row without moving the visible queue index.
+    let cursor = |q: &Queue| (q.index, q.context.as_ref().map(|c| c.list.rank()));
+    let before = cursor(queue);
     let moved = queue.step_where(forward, false, available);
-    moved && queue.index != before || !forward && position != 0
+    moved && cursor(queue) != before || !forward && position != 0
 }
 
 impl Player {
