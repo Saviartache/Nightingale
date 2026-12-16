@@ -4600,7 +4600,7 @@ dependencies = [
 
 [[package]]
 name = "rust-ui-desktop"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "iced",
  "rust-ui-kit",
@@ -4608,7 +4608,7 @@ dependencies = [
 
 [[package]]
 name = "rust-ui-kit"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "gtk",
  "iced",
