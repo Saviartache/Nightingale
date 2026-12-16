@@ -79,7 +79,7 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
     let content = Button::new(track_content(model, track, current))
         .height(TRACK_CONTENT_HEIGHT)
         .width(Fill)
-        .padding(iced::padding::right(gap::SM))
+        .padding([0.0, gap::SM])
         .on_press_maybe(play)
         .build()
         .style(uikit::button::tab(false));

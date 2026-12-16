@@ -105,8 +105,8 @@ fn draw_row(renderer: &mut Renderer, row: Rectangle, widths: (f32, f32), tone: C
         renderer.fill_quad(quad, tone);
     };
     let side = CONTROL_HEIGHT;
-    let text = COVER + gap::SM;
-    bar(0.0, 0.0, COVER, COVER, radius::CONTROL);
+    let text = COVER + 2.0 * gap::SM;
+    bar(gap::SM, 0.0, COVER, COVER, radius::CONTROL);
     let mut end = row.width;
     let needed = ACTIONS as f32 * side + (ACTIONS - 1) as f32 * gap::SM;
     if row.width - text - DURATION_WIDTH - needed >= 120.0 {

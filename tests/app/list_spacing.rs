@@ -155,6 +155,9 @@ async fn track_playback_reaches_from_the_cover_to_the_details_button() {
         let area = Size::new(width, AREA.height);
         let labels = render::labels(&renderer, catalog::view(&model), area);
         let bounds = |label: &str| labels.0.iter().rfind(|(s, _)| s == label).unwrap().1;
+        let cover = bounds(&icons::MUSIC_NOTE.to_string());
+        let title = bounds(&model.catalog.tracks[1].title);
+        assert_eq!(cover.center_x(), title.x / 2.0);
         let duration = bounds("3:08");
         let info = bounds(&glyph::INFO_CIRCLE.to_string());
         assert!(info.x > duration.x && info.center_y() == duration.center_y());
