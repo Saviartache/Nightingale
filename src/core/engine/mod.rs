@@ -1,6 +1,8 @@
 mod equalizer;
 mod fragments;
 mod http;
+#[cfg(feature = "desktop")]
+mod meter;
 mod native;
 mod output;
 mod preview;
@@ -14,6 +16,8 @@ mod worker;
 mod tests;
 
 use crate::core::PlaybackSource;
+#[cfg(feature = "desktop")]
+pub(crate) use meter::Levels;
 pub use native::NativePlaybackEngine;
 pub use preview::Preview;
 pub use waveform::Signal;

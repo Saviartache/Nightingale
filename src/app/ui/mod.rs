@@ -97,7 +97,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         .width(Fill)
         .height(Fill)
         .spacing(gap::SM);
-    let mut main = column![equalizer::overlay(model, browser, f32::INFINITY)].spacing(gap::LG);
+    let mut main = column![equalizer::overlay(model, browser)].spacing(gap::LG);
     if let Some((failed, message)) = &model.notice {
         main = main.push(notice(*failed, message));
     }

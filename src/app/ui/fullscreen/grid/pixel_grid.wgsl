@@ -1,0 +1,128 @@
+struct Grid {
+    size: vec2f,
+    pitch: f32,
+    pixel: f32,
+    glow: f32,
+    scale: f32,
+    linear: f32,
+    radius: f32,
+    phases: vec3f,
+    queue: f32,
+    bend: vec3f,
+    count: f32,
+    audio: vec4f, // bass, midrange, treble, attack
+    accent: vec4f,
+    ripples: array<vec4f, 8>, // center, radius, amplitude
+}
+
+@group(0) @binding(0) var<uniform> grid: Grid;
+
+struct Vertex {
+    @builtin(position) position: vec4f,
+    @location(0) point: vec2f,
+    @location(1) offset: vec2f,
+    @location(2) @interpolate(flat) light: f32,
+    @location(3) aura: f32,
+}
+
+fn hash(cell: vec2f) -> f32 {
+    var p = fract(cell.xyx * vec3f(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+
+// A single crest with a trailing depression. Sum signed displacements
+// before shading so a trough can cancel an intersecting crest.
+fn displacement(point: vec2f) -> f32 {
+    var height = 0.0;
+    let width = max(grid.pitch * 1.4, 9.0);
+    for (var i = 0u; i < u32(grid.count); i++) {
+        let ring = grid.ripples[i];
+        let s = (distance(point, ring.xy) - ring.z) / width;
+        if abs(s) < 5.0 {
+            let trough = s + 1.65;
+            height += ring.w * (exp2(-s * s) - 0.62 * exp2(-trough * trough));
+        }
+    }
+    return height;
+}
+
+fn curves(x: f32) -> vec3f {
+    let t = grid.phases;
+    let bend = sin(x * 6.8 - t.x * 0.56 + 0.7 * sin(x * 5.0 + t.x * 0.31));
+    let swell = sin(x * 9.0 + t.y * 0.73 + 1.4);
+    let treble = sin(x * 11.4 - t.z * 0.92 + 2.7 + 0.32 * swell);
+    let span = vec3f(0.10, 0.082, 0.065) + vec3f(0.096, 0.078, 0.062) * grid.bend;
+    return vec3f(
+        -0.19 * x - span.x * bend - 0.025 * swell + 0.032,
+         0.13 * x + span.y * swell + 0.055 * bend,
+        -0.08 * x + span.z * treble - 0.044 * swell - 0.056
+    );
+}
+
+fn intensity(center: vec2f, cell: vec2f) -> vec2f {
+    let p = center / grid.size - 0.5;
+    let y = p.y + min(0.08, 60.0 / grid.size.y);
+    let signal = saturate(grid.audio.xyz + grid.audio.w * vec3f(0.42, 0.28, 0.18));
+    let spread = vec3f(0.021, 0.016, 0.012) + signal * vec3f(0.018, 0.013, 0.011);
+    let dist = (y - curves(p.x)) / spread;
+    let strength = vec3f(0.43, 0.34, 0.29) + signal * 0.82;
+    let core = dot(exp2(-dist * dist), strength);
+    let soft = dot(exp2(-0.10 * dist * dist), strength);
+    let shade = 1.0 - grid.queue * 0.86 * smoothstep(-0.16, 0.02, p.x);
+    let contrast = select(1.0, 0.20, grid.size.y < 330.0);
+    let seed = hash(cell);
+    let phase = seed * 31.0 + (0.45 + seed) * grid.phases.y;
+    let sparkle = 0.5 + 0.5 * sin(phase);
+    let scatter = 0.22 + 0.58 * seed + 0.32 * sparkle;
+    let base = 0.045 + 0.055 * seed;
+    let light = core * 0.79 + soft * (0.14 + 0.17 * sparkle);
+    let ring = displacement(center);
+    let pixels = scatter * light + ring * (0.84 + 0.4 * seed);
+    return saturate(vec2f(base, 0.0) + vec2f(pixels, soft + ring) * shade * contrast);
+}
+
+@vertex
+fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index: u32) -> Vertex {
+    let count = ceil(grid.size / grid.pitch);
+    let columns = u32(count.x);
+    let cell = vec2f(f32(index % columns), f32(index / columns));
+    let corner = vec2f(f32(vertex & 1u), f32(vertex >> 1u));
+    let origin = 0.5 * (grid.size - count * grid.pitch);
+    let center = origin + (cell + 0.5) * grid.pitch;
+    let point = origin + (cell + corner) * grid.pitch;
+    var out: Vertex;
+    out.position = vec4f((point / grid.size - 0.5) * vec2f(2.0, -2.0), 0.0, 1.0);
+    out.point = point;
+    out.offset = point - center;
+    let energy = intensity(center, cell);
+    out.light = energy.x;
+    out.aura = energy.y;
+    return out;
+}
+
+@fragment
+fn fs_main(in: Vertex) -> @location(0) vec4f {
+    // Snap square edges to physical pixels even at fractional display scales.
+    let pixel = grid.pixel * grid.scale;
+    let start = floor(in.position.xy - in.offset * grid.scale - 0.5 * pixel + 0.501);
+    let square = select(0.0, 1.0, all(abs(in.position.xy - start - 0.5 * pixel) < vec2f(0.5 * pixel)));
+    let halo = saturate(1.0 - dot(in.offset, in.offset) * 4.0 / (grid.pitch * grid.pitch));
+    let light = in.light;
+    let glow = grid.glow * light * light * halo * halo;
+    let hue = grid.accent.rgb;
+    let weight = grid.accent.a;
+    let base = mix(vec3f(0.016, 0.028, 0.050), 0.014 + 0.045 * hue, weight);
+    let ambient = mix(vec3f(0.041, 0.076, 0.122), 0.012 + 0.125 * hue, weight);
+    let shadow = mix(vec3f(0.44, 0.68, 0.95), 0.16 + 0.82 * hue, weight);
+    let highlight = mix(vec3f(0.98, 1.0, 1.0), 0.79 + 0.21 * hue, weight);
+    let tint = mix(shadow, highlight, light);
+    let rgb = base + ambient * grid.glow * in.aura + tint * (square * light + 0.36 * glow);
+    let corner = vec2f(abs(in.point.x - grid.size.x * 0.5) - grid.size.x * 0.5, in.point.y - grid.size.y);
+    let arc = length(max(corner + grid.radius, vec2f(0.0)));
+    let alpha = saturate((grid.radius - arc) * grid.scale + 0.5);
+    // Iced's sRGB render target expects linear light.
+    let linear = rgb * (rgb * (rgb * 0.305306 + 0.682171) + 0.012523);
+    let coverage = select(1.0, alpha, grid.radius > 0.0) * 0.975;
+    return vec4f(mix(rgb, linear, grid.linear), coverage);
+}

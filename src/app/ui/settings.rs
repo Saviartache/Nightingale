@@ -1,3 +1,4 @@
+mod pixel_grid;
 mod playback;
 
 use super::*;
@@ -21,6 +22,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
         ]
         .spacing(gap::MD),
         Card::new(continuation(model)),
+        Card::new(pixel_grid::view(model.config.pixel_grid)),
         Card::new(providers(model)),
         Card::new(playback::network(model)),
         Card::new(menu(model)),

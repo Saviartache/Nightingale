@@ -1,0 +1,219 @@
+mod pipeline;
+
+#[cfg(test)]
+#[path = "../../../../../tests/app/fullscreen_motion.rs"]
+mod tests;
+
+use super::{Model, Msg, View};
+use crate::core::engine::Levels;
+use crate::storage::PixelGrid;
+use iced::mouse::Cursor;
+use iced::time::{Duration, Instant};
+use iced::widget::shader;
+use iced::{Color, Event, Fill, Point, Rectangle, mouse, touch, window};
+
+const INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
+const MAX_RIPPLES: usize = 8;
+const RIPPLE_SPEED: f32 = 450.0;
+
+struct Ripple {
+    origin: Point,
+    start: Option<Instant>,
+    radius: f32,
+}
+
+impl Ripple {
+    fn advance(&mut self, now: Instant, bounds: Rectangle) -> bool {
+        let age = now.duration_since(*self.start.get_or_insert(now));
+        self.radius = age.as_secs_f32() * RIPPLE_SPEED;
+        // Each edge clips its own arc. The opposite arc keeps travelling.
+        let Point { x, y } = self.origin;
+        let dx = x.max(bounds.width - x);
+        let dy = y.max(bounds.height - y);
+        self.radius <= dx.hypot(dy)
+    }
+
+    fn uniform(&self) -> [f32; 4] {
+        // Cylindrical spreading distributes the energy over the circumference.
+        let gain = (140.0 / (140.0 + self.radius)).sqrt();
+        [self.origin.x, self.origin.y, self.radius, gain]
+    }
+}
+
+pub(super) fn view(model: &Model, corner: f32, accent: Option<Color>) -> View<'static> {
+    shader(Grid {
+        levels: model.native.levels(),
+        revision: model.native.revision(),
+        options: model.config.pixel_grid,
+        accent,
+        corner,
+        queue: model.fullscreen.queue_open,
+    })
+    .width(Fill)
+    .height(Fill)
+    .into()
+}
+
+struct Grid {
+    levels: Levels,
+    revision: u64,
+    options: PixelGrid,
+    accent: Option<Color>,
+    corner: f32,
+    queue: bool,
+}
+
+enum Response {
+    Idle,
+    Thinking,
+    Processing,
+    Active,
+}
+
+impl Response {
+    fn from_audio([low, mid, high, attack]: [f32; 4]) -> Self {
+        match low.max(mid).max(high).max(attack) {
+            ..0.02 => Self::Idle,
+            ..0.28 => Self::Thinking,
+            ..0.60 => Self::Processing,
+            _ => Self::Active,
+        }
+    }
+
+    fn easing(self, dt: f32) -> f32 {
+        // Ease slowly back to rest, but follow a percussion attack closely.
+        let rate = match self {
+            Self::Idle => 9.0,
+            Self::Thinking => 16.0,
+            Self::Processing => 22.0,
+            Self::Active => 32.0,
+        };
+        1.0 - (-rate * dt).exp()
+    }
+}
+
+#[derive(Default)]
+struct Motion {
+    last: Option<Instant>,
+    next: Option<Instant>,
+    phases: [f64; 3],
+    bend: [f32; 3],
+    revision: u64,
+    audio: [f32; 4],
+    ripples: Vec<Ripple>,
+}
+
+impl Motion {
+    fn advance(&mut self, now: Instant, grid: &Grid, bounds: Rectangle) {
+        let last = self.last.replace(now);
+        let elapsed = now.duration_since(last.unwrap_or(now));
+        let dt = elapsed.as_secs_f64().min(0.1);
+        let speed = f64::from(grid.options.speed);
+        if self.revision != grid.revision || elapsed > Duration::from_millis(500) {
+            self.revision = grid.revision;
+            self.audio.fill(0.0);
+            self.bend.fill(0.0);
+        }
+        if speed > 0.0 {
+            self.listen(dt as f32, grid.levels.sample());
+            let [bass, mid, high, attack] = self.audio;
+            let drive = [bass * 1.65, mid * 1.9, high * 2.2];
+            let ease = Response::from_audio(self.audio).easing(dt as f32);
+            for (i, band) in drive.into_iter().enumerate() {
+                self.phases[i] += dt * speed * f64::from(0.66 + band + attack * 2.6);
+                let target = (0.55 * band + 0.45 * attack).min(1.0);
+                self.bend[i] += (target - self.bend[i]) * ease;
+            }
+        }
+        self.ripples.retain_mut(|ring| ring.advance(now, bounds));
+    }
+
+    fn drop_at(&mut self, origin: Point) {
+        if self.ripples.len() == MAX_RIPPLES {
+            self.ripples.remove(0);
+        }
+        self.ripples.push(Ripple {
+            origin,
+            start: None,
+            radius: 0.0,
+        });
+    }
+
+    fn listen(&mut self, dt: f32, levels: [f32; 4]) {
+        let release = [8.0, 12.0, 16.0, 22.0];
+        for ((band, value), rate) in self.audio.iter_mut().zip(levels).zip(release) {
+            *band = value.max(*band * (-rate * dt).exp());
+        }
+    }
+
+    fn deadline(&mut self, now: Instant) -> Instant {
+        // A redraw caused by input should not postpone the next animation frame.
+        let next = self.next.get_or_insert(now);
+        if *next <= now {
+            // After a slow frame, resume immediately without accumulating debt.
+            *next = (*next + INTERVAL).max(now);
+        }
+        *next
+    }
+}
+
+#[derive(Debug)]
+struct Frame {
+    options: PixelGrid,
+    accent: Option<Color>,
+    phases: [f32; 3],
+    bend: [f32; 3],
+    audio: [f32; 4],
+    ripples: [[f32; 4]; MAX_RIPPLES],
+    count: usize,
+    corner: f32,
+    queue: bool,
+}
+
+impl shader::Program<Msg> for Grid {
+    type State = Motion;
+    type Primitive = Frame;
+
+    fn update(
+        &self,
+        state: &mut Motion,
+        event: &Event,
+        bounds: Rectangle,
+        cursor: Cursor,
+    ) -> Option<shader::Action<Msg>> {
+        match event {
+            Event::Window(window::Event::RedrawRequested(now)) if bounds.area() > 0.0 => {
+                state.advance(*now, self, bounds);
+                (self.options.speed > 0.0 || !state.ripples.is_empty())
+                    .then(|| shader::Action::request_redraw_at(state.deadline(*now)))
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                state.drop_at(cursor.position_in(bounds)?);
+                Some(shader::Action::request_redraw())
+            }
+            Event::Touch(touch::Event::FingerPressed { position, .. }) => {
+                state.drop_at(Cursor::Available(*position).position_in(bounds)?);
+                Some(shader::Action::request_redraw())
+            }
+            _ => None,
+        }
+    }
+
+    fn draw(&self, state: &Motion, _: Cursor, bounds: Rectangle) -> Frame {
+        let mut ripples = [[0.0; 4]; MAX_RIPPLES];
+        for (row, ring) in ripples.iter_mut().zip(&state.ripples) {
+            *row = ring.uniform();
+        }
+        Frame {
+            options: self.options,
+            accent: self.accent,
+            phases: state.phases.map(|phase| phase as f32),
+            bend: state.bend,
+            audio: state.audio,
+            ripples,
+            count: state.ripples.len(),
+            corner: self.corner,
+            queue: self.queue && bounds.width >= 720.0 && bounds.height >= 330.0,
+        }
+    }
+}

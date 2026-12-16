@@ -1,11 +1,46 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Read;
+use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
 use super::Storage;
 use crate::core::equalizer::Equalizer;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PixelGrid {
+    pub density: f32,
+    pub pixel_size: f32,
+    pub glow: f32,
+    pub speed: f32,
+}
+
+impl Default for PixelGrid {
+    fn default() -> Self {
+        Self {
+            density: 1.0,
+            pixel_size: 3.0,
+            glow: 1.0,
+            speed: 1.0,
+        }
+    }
+}
+
+impl PixelGrid {
+    pub(crate) const DENSITY: RangeInclusive<f32> = 0.5..=2.0;
+    pub(crate) const PIXEL_SIZE: RangeInclusive<f32> = 1.0..=6.0;
+    pub(crate) const GLOW: RangeInclusive<f32> = 0.0..=2.0;
+    pub(crate) const SPEED: RangeInclusive<f32> = 0.0..=3.0;
+
+    pub(crate) fn valid(self) -> bool {
+        Self::DENSITY.contains(&self.density)
+            && Self::PIXEL_SIZE.contains(&self.pixel_size)
+            && Self::GLOW.contains(&self.glow)
+            && Self::SPEED.contains(&self.speed)
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -20,6 +55,7 @@ pub struct Config {
     pub restore_queue: bool,
     pub record_history: bool,
     pub show_artwork: bool,
+    pub pixel_grid: PixelGrid,
     pub auto_advance: bool,
     pub smart_queue: bool,
     pub search_artists: bool,
@@ -51,6 +87,7 @@ impl Default for Config {
             restore_queue: true,
             record_history: true,
             show_artwork: true,
+            pixel_grid: PixelGrid::default(),
             auto_advance: true,
             smart_queue: false,
             search_artists: true,
@@ -78,6 +115,7 @@ impl Config {
                 .volume_before_mute
                 .is_some_and(|v| !(v > 0.0 && v <= 1.0))
             || !self.equalizer.valid()
+            || !self.pixel_grid.valid()
             || !(1..=8).contains(&self.download_limit)
             || !matches!(self.repeat.as_str(), "off" | "one" | "all")
         {

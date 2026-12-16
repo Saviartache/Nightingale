@@ -5,7 +5,12 @@ use std::sync::Arc;
 #[cfg(feature = "desktop-test")]
 impl Artwork {
     pub(in crate::app) fn set_test_preview(&mut self, track: &Track) {
-        self.previews(vec![(key(track).to_owned(), Some(vec![255; 256]))]);
+        self.set_test_color(track, [255; 4]);
+    }
+
+    pub(in crate::app) fn set_test_color(&mut self, track: &Track, rgba: [u8; 4]) {
+        let pixels = rgba.repeat(super::PREVIEW.pow(2) as usize);
+        self.previews(vec![(key(track).to_owned(), Some(pixels))]);
     }
 }
 
@@ -52,6 +57,47 @@ fn remote_letterboxing_is_cropped_before_blurring_and_display() {
 }
 
 #[test]
+fn accent_selects_a_vibrant_hue_and_follows_cover_replacement() {
+    let track = Track {
+        id: "local:song".into(),
+        ..Track::default()
+    };
+    let name = key(&track).to_owned();
+    let mut art = Artwork::default();
+    assert_eq!(art.accent(&track), None);
+    let mut preview = [118, 108, 95, 255].repeat(40);
+    preview.extend([20, 160, 40, 255].repeat(12));
+    preview.extend([255, 0, 0, 0].repeat(12));
+    art.previews(vec![(name.clone(), Some(preview))]);
+    let green = Some(iced::Color::from_rgb(0.125, 1.0, 0.25));
+    assert_eq!(art.accent(&track), green);
+    art.loaded(name.clone(), None);
+    assert_eq!(art.accent(&track), green);
+
+    let image = RgbaImage::from_pixel(32, 32, Rgba([16, 8, 32, 255]));
+    art.loaded(name, decode::image(&png(&image), true, false));
+    let purple = art.accent(&track).unwrap();
+    assert_eq!(purple.b, 1.0);
+    assert!((purple.r - 0.5).abs() < 0.04 && (purple.g - 0.25).abs() < 0.04);
+    art.clear();
+    assert_eq!(art.accent(&track), None);
+}
+
+#[test]
+fn neutral_covers_remain_monochrome_and_transparent_previews_have_no_accent() {
+    let track = Track::default();
+    let mut art = Artwork::default();
+    for grey in [0, 96, 255] {
+        let pixels = [grey, grey, grey, 255].repeat(64);
+        art.previews(vec![(key(&track).to_owned(), Some(pixels))]);
+        assert_eq!(art.accent(&track), Some(iced::Color::WHITE));
+    }
+    let transparent = [255, 0, 0, 0].repeat(64);
+    art.previews(vec![(key(&track).to_owned(), Some(transparent))]);
+    assert_eq!(art.accent(&track), None);
+}
+
+#[test]
 fn preview_stays_visible_when_the_original_is_offline() {
     let track = Track {
         id: "youtube:abcdefghijk".into(),
@@ -60,7 +106,7 @@ fn preview_stays_visible_when_the_original_is_offline() {
     let mut artwork = Artwork::default();
     let name = key(&track).to_owned();
     artwork.previews(vec![(name.clone(), Some(vec![40; 256]))]);
-    let preview = artwork.preview(&track).unwrap();
+    let preview = artwork.cache[&name].preview.clone().unwrap();
     assert_eq!(artwork.get(&track), Some(preview.clone()));
     artwork.loaded(name.clone(), None);
     assert_eq!(artwork.get(&track), Some(preview.clone()));

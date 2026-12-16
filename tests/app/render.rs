@@ -1,4 +1,4 @@
-use super::{Cursor, Layout, Limits, Renderer, Size, Tree, View};
+use super::{Cursor, Layout, Limits, Mouse, Renderer, Size, Tree, View};
 use iced::advanced::{Renderer as _, Shell, clipboard, graphics, renderer::Headless};
 use iced::time::{Duration, Instant};
 use iced::{Color, Event, Pixels, Theme, window};
@@ -27,11 +27,29 @@ pub(super) fn snapshot(
 
 pub(super) fn snapshots<const N: usize>(
     renderer: &mut Renderer,
-    mut panel: View<'_>,
+    panel: View<'_>,
     size: Size,
     theme: &Theme,
     scale: u32,
     frames: [(u64, Cursor); N],
+) -> [(image::RgbaImage, window::RedrawRequest); N] {
+    snapshots_with_mouse(
+        renderer,
+        panel,
+        size,
+        theme,
+        scale,
+        frames.map(|(ms, cursor)| (ms, cursor, None)),
+    )
+}
+
+pub(super) fn snapshots_with_mouse<const N: usize>(
+    renderer: &mut Renderer,
+    mut panel: View<'_>,
+    size: Size,
+    theme: &Theme,
+    scale: u32,
+    frames: [(u64, Cursor, Option<Mouse>); N],
 ) -> [(image::RgbaImage, window::RedrawRequest); N] {
     let mut tree = Tree::new(panel.as_widget());
     let widget = panel.as_widget_mut();
@@ -39,20 +57,23 @@ pub(super) fn snapshots<const N: usize>(
     assert_eq!(node.size(), size);
     let pixels = Size::new(size.width as u32 * scale, size.height as u32 * scale);
     let start = Instant::now();
-    frames.map(|(ms, cursor)| {
+    frames.map(|(ms, cursor, mouse)| {
         let now = start + Duration::from_millis(ms);
         let mut messages = Vec::new();
         let mut shell = Shell::new(&mut messages);
-        widget.update(
-            &mut tree,
-            &Event::Window(window::Event::RedrawRequested(now)),
-            Layout::new(&node),
-            cursor,
-            renderer,
-            &mut clipboard::Null,
-            &mut shell,
-            &node.bounds(),
-        );
+        let redraw = Event::Window(window::Event::RedrawRequested(now));
+        for event in mouse.map(Event::Mouse).into_iter().chain([redraw]) {
+            widget.update(
+                &mut tree,
+                &event,
+                Layout::new(&node),
+                cursor,
+                renderer,
+                &mut clipboard::Null,
+                &mut shell,
+                &node.bounds(),
+            );
+        }
         renderer.reset(node.bounds());
         widget.draw(
             &tree,

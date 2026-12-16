@@ -80,6 +80,25 @@ async fn queue_persistence_can_be_disabled_and_resumed_without_changing_the_queu
 }
 
 #[tokio::test]
+async fn pixel_grid_changes_stay_in_memory_until_preferences_are_saved() {
+    let (_temp, mut model, _startup) = isolated();
+    let original = model.config.pixel_grid;
+    let mut grid = original;
+    grid.speed = 0.0;
+    grid.glow = 1.5;
+    let change = Message::Preference(Action::PixelGrid(grid));
+    assert_eq!(model.update(change).units(), 0);
+    assert_eq!(model.config.pixel_grid, grid);
+    assert_eq!(model.storage.config().unwrap().pixel_grid, original);
+    grid.density = f32::NAN;
+    let _ = model.update(Message::Preference(Action::PixelGrid(grid)));
+    assert_eq!(model.config.pixel_grid.density, original.density);
+    assert_eq!(model.config.pixel_grid.speed, 0.0);
+    let _ = model.update(Message::Preference(Action::PixelGrid(PixelGrid::default())));
+    assert_eq!(model.config.pixel_grid, original);
+}
+
+#[tokio::test]
 async fn settings_messages_update_only_the_selected_preferences() {
     let (_temp, mut model, _startup) = isolated();
     for action in [

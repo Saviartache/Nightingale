@@ -18,6 +18,8 @@ pub(super) struct Request {
     pub source: Option<Arc<PlaybackSource>>,
     pub http: Session,
     pub signal: Arc<Signal>,
+    #[cfg(feature = "desktop")]
+    pub levels: super::Levels,
     pub duration_hint: u64,
     pub position: u64,
     pub seek_after: Option<Instant>,
@@ -35,6 +37,8 @@ impl Default for Request {
             source: None,
             http: Session::default(),
             signal: Arc::default(),
+            #[cfg(feature = "desktop")]
+            levels: super::Levels::default(),
             duration_hint: 0,
             position: 0,
             seek_after: None,
@@ -48,7 +52,17 @@ impl Default for Request {
 }
 
 impl Request {
-    fn update(&mut self, command: Control) {
+    pub(super) fn update(&mut self, command: Control) {
+        #[cfg(feature = "desktop")]
+        match command {
+            Control::Pause | Control::Stop => self.levels.suspend(),
+            Control::Resume if self.paused => self.levels.resume(),
+            Control::Seek(_) => {
+                self.levels.suspend();
+                self.levels = super::Levels::default();
+            }
+            _ => {}
+        }
         match command {
             Control::Pause => self.paused = true,
             Control::Resume => self.paused = false,
@@ -150,6 +164,11 @@ impl NativePlaybackEngine {
 
     pub fn signal(&self) -> Arc<Signal> {
         self.commands.borrow().signal.clone()
+    }
+
+    #[cfg(feature = "desktop")]
+    pub(crate) fn levels(&self) -> super::Levels {
+        self.commands.borrow().levels.clone()
     }
 
     /// Only read ahead through the current recording's shared, bounded buffer.
@@ -261,6 +280,8 @@ impl NativePlaybackEngine {
         };
         let http = self.remote.session(&source);
         self.dispatch(move |current| {
+            #[cfg(feature = "desktop")]
+            current.levels.suspend();
             *current = Request {
                 revision: current.revision.wrapping_add(1),
                 source: Some(Arc::new(source)),

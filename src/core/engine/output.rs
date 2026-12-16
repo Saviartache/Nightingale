@@ -120,6 +120,8 @@ struct Pcm {
     channels: ChannelCount,
     rate: SampleRate,
     equalizer: Equalizer,
+    #[cfg(feature = "desktop")]
+    meter: super::meter::Meter,
     requests: watch::Receiver<Request>,
     revision: u64,
     volume: f32,
@@ -139,12 +141,16 @@ impl Pcm {
         recycle: mpsc::Sender<Vec<f32>>,
         block: Vec<f32>,
     ) -> Result<Self, String> {
+        #[cfg(feature = "desktop")]
+        let levels = requests.borrow().levels.clone();
         let (volume, paused, curve, speed) =
             Self::controls(&mut requests, revision).ok_or("Смена источника")?;
         Ok(Self {
             channels,
             rate,
             equalizer: Equalizer::new(rate.get(), channels.get().into(), curve),
+            #[cfg(feature = "desktop")]
+            meter: super::meter::Meter::new(levels, rate.get(), channels.get().into()),
             requests,
             revision,
             volume,
@@ -182,6 +188,8 @@ impl Iterator for Pcm {
                 self.frames.set_speed(speed);
                 self.equalizer.update(curve);
             }
+            #[cfg(feature = "desktop")]
+            self.meter.refresh(self.paused);
             self.until_update = (self.rate.get() / 100) as usize * self.channels.get() as usize;
         }
         self.until_update -= 1;
@@ -193,9 +201,19 @@ impl Iterator for Pcm {
             return Some(0.0);
         }
         match self.frames.next() {
-            Ok(sample) => Some(self.equalizer.process(sample, self.volume)),
-            Err(mpsc::error::TryRecvError::Disconnected) => None,
+            Ok(sample) => {
+                #[cfg(feature = "desktop")]
+                self.meter.push(sample);
+                Some(self.equalizer.process(sample, self.volume))
+            }
+            Err(mpsc::error::TryRecvError::Disconnected) => {
+                #[cfg(feature = "desktop")]
+                self.meter.finish();
+                None
+            }
             Err(mpsc::error::TryRecvError::Empty) => {
+                #[cfg(feature = "desktop")]
+                self.meter.underrun();
                 self.silence = (self.rate.get() / 200) as usize * self.channels.get() as usize - 1;
                 Some(0.0)
             }

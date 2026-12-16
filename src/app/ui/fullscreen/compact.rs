@@ -35,19 +35,29 @@ pub(super) fn view<'a>(model: &'a Model, track: &'a Track, area: iced::Size) -> 
         }
     };
     if portrait {
-        let album = artwork(model, track, side, true);
+        let album = model
+            .artwork
+            .get(track)
+            .map(|handle| artwork(handle, side, true));
         let body = column![
-            container(header).center_y(Fill),
+            container(header)
+                .align_top(Fill)
+                .padding(iced::padding::top(gap::MD)),
             album,
-            container(content).center_y(Fill),
+            container(content)
+                .align_bottom(Fill)
+                .padding(iced::padding::bottom(gap::MD)),
         ]
         .width(side)
         .height(Fill);
         return container(body).center_x(Fill).into();
     }
     let width = (area.width - CONTROLS_WIDTH - 3.0 * gap::MD).min(320.0);
-    let cover = (model.notice.is_none() && width >= 44.0)
-        .then(|| artwork(model, track, width.min(area.height - 2.0 * gap::SM), true));
+    let cover = model
+        .artwork
+        .get(track)
+        .filter(|_| model.notice.is_none() && width >= 44.0)
+        .map(|handle| artwork(handle, width.min(area.height - 2.0 * gap::SM), true));
     let body = column![header, container(content).center_y(Fill)]
         .spacing(gap::SM)
         .width(Fill);

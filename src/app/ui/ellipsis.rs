@@ -25,11 +25,15 @@ pub(super) enum Tone {
 }
 
 pub(super) fn label(value: &str, size: f32, tone: Tone) -> View<'_> {
+    sized(value, size, tone, Fill)
+}
+
+pub(super) fn sized(value: &str, size: f32, tone: Tone, width: Length) -> View<'_> {
     Element::new(Label {
         value,
         size,
         tone,
-        width: Fill,
+        width,
     })
 }
 
@@ -39,12 +43,7 @@ pub(super) fn link<'a>(
     tone: Tone,
     on_press: impl Fn() -> Msg + 'a,
 ) -> View<'a> {
-    let text = Element::new(Label {
-        value,
-        size,
-        tone,
-        width: Length::Shrink,
-    });
+    let text = sized(value, size, tone, Length::Shrink);
     iced::widget::button(text)
         .padding(0)
         .style(uikit::button::tab(false))

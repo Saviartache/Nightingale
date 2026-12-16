@@ -15,7 +15,7 @@ const WIDTH: f32 = 528.0;
 const HEIGHT: f32 = 212.0;
 const CONTROL: f32 = 28.0;
 
-pub(super) fn overlay<'a>(model: &Model, content: impl Into<View<'a>>, max_width: f32) -> View<'a> {
+pub(super) fn overlay<'a>(model: &Model, content: impl Into<View<'a>>) -> View<'a> {
     // Keep the scrollable in the same widget tree when the panel opens or closes.
     let layers = Stack::with_capacity(2).push(content);
     let Some(focus) = model.equalizer_focus else {
@@ -30,10 +30,9 @@ pub(super) fn overlay<'a>(model: &Model, content: impl Into<View<'a>>, max_width
             style.shadow.blur_radius = gap::LG;
             style
         });
-    let aligned = container(opaque(panel))
+    let layer = container(opaque(panel))
         .align_right(Fill)
-        .max_width(max_width);
-    let layer = container(aligned).center_x(Fill).align_bottom(Fill);
+        .align_bottom(Fill);
     layers.push(dismiss_on_press(layer)).into()
 }
 

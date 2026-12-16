@@ -1,3 +1,4 @@
+mod color;
 mod decode;
 mod jobs;
 mod source;
@@ -34,8 +35,16 @@ enum ResultKind {
 #[derive(Default)]
 struct Cover {
     preview: Option<Handle>,
+    accent: Option<iced::Color>,
     icon: Option<Handle>,
     failed: Option<Instant>,
+}
+
+impl Cover {
+    fn set_preview(&mut self, pixels: Option<Vec<u8>>) {
+        self.accent = pixels.as_deref().and_then(color::accent);
+        self.preview = pixels.map(|rgba| Handle::from_rgba(PREVIEW, PREVIEW, rgba));
+    }
 }
 
 #[derive(Default)]
@@ -82,14 +91,13 @@ impl Artwork {
         cover.icon.as_ref().or(cover.preview.as_ref()).cloned()
     }
 
-    pub(super) fn preview(&self, track: &Track) -> Option<Handle> {
-        self.cache.get(key(track))?.preview.clone()
+    pub(super) fn accent(&self, track: &Track) -> Option<iced::Color> {
+        self.cache.get(key(track))?.accent
     }
 
     fn previews(&mut self, items: Previews) {
         for (name, pixels) in items {
-            let preview = pixels.map(|rgba| Handle::from_rgba(PREVIEW, PREVIEW, rgba));
-            self.cache.entry(name).or_default().preview = preview;
+            self.cache.entry(name).or_default().set_preview(pixels);
         }
     }
 
@@ -103,7 +111,7 @@ impl Artwork {
         };
         cover.failed = None;
         cover.icon = Some(image.icon);
-        cover.preview = Some(Handle::from_rgba(PREVIEW, PREVIEW, image.preview));
+        cover.set_preview(Some(image.preview));
         if let Some(full) = image.large {
             self.large = Some((name, full));
         }

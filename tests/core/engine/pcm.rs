@@ -1,6 +1,10 @@
 use super::*;
 use crate::core::equalizer::Curve;
 
+#[cfg(feature = "desktop")]
+#[path = "meter.rs"]
+mod meter;
+
 fn render_stereo(speed: u16, frames: &[f32]) -> Vec<f32> {
     let (commands, requests) = watch::channel(Request {
         volume: 1.0,

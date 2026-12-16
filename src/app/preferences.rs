@@ -1,4 +1,5 @@
 use super::*;
+use crate::storage::PixelGrid;
 
 #[cfg(test)]
 #[path = "../../tests/app/preferences.rs"]
@@ -22,6 +23,7 @@ pub enum Action {
     RestoreQueue(bool),
     RecordHistory(bool),
     ShowArtwork(bool),
+    PixelGrid(PixelGrid),
     PreloadNext(bool),
     AutoAdvance(bool),
     SmartQueue(bool),
@@ -80,6 +82,12 @@ impl Model {
                     return self.load_art();
                 }
                 self.artwork.clear();
+            }
+            Action::PixelGrid(grid) => {
+                if !grid.valid() {
+                    return self.error("Недопустимые параметры пиксельной сетки".into());
+                }
+                self.config.pixel_grid = grid;
             }
             Action::PreloadNext(on) => {
                 self.config.preload_next = on;

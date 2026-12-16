@@ -4,6 +4,9 @@ use crate::app::fullscreen::Action;
 use crate::platform::MediaKey;
 use iced::Theme;
 
+#[path = "fullscreen_grid.rs"]
+mod grid;
+
 const COMPACT: Size = Size::new(540.0, 154.0);
 
 fn expanded() -> (tempfile::TempDir, Model) {
@@ -25,6 +28,8 @@ struct AlbumLayout {
     cover: Rectangle,
     title: Rectangle,
     artist: Rectangle,
+    play: Rectangle,
+    elapsed: Rectangle,
     duration: Rectangle,
     queue: Option<(Rectangle, Rectangle)>,
 }
@@ -44,7 +49,11 @@ impl Operation for AlbumLayout {
         match text {
             "Первая" if bounds.height > self.title.height => self.title = bounds,
             "Исполнитель" if bounds.height > self.artist.height => self.artist = bounds,
+            "0:13" => self.elapsed = bounds,
             "2:44" => self.duration = bounds,
+            _ if text.starts_with(icons::PLAY) && bounds.height > self.play.height => {
+                self.play = bounds;
+            }
             _ => {}
         }
     }
@@ -71,9 +80,66 @@ fn measure(renderer: &Renderer, mut view: View<'_>, area: Size) -> AlbumLayout {
 }
 
 #[tokio::test]
+async fn wide_player_uses_the_whole_window_with_and_without_artwork_or_queue() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = expanded();
+    model.player.position = 13_000;
+    model.player.duration = 164_000;
+    for artwork in [false, true] {
+        if artwork {
+            model
+                .artwork
+                .set_test_preview(model.player.queue.current().unwrap());
+        }
+        for area in [Size::new(1680.0, 1007.0), Size::new(2560.0, 1440.0)] {
+            for open in [true, false] {
+                let _ = model.update(Msg::Screen(Action::ToggleQueue));
+                let layout = measure(&renderer, fullscreen::view(&model, 0.0), area);
+                assert_eq!(layout.queue.is_some(), open);
+                assert_wide_layout(layout, area, artwork);
+            }
+        }
+    }
+}
+
+fn assert_wide_layout(layout: AlbumLayout, area: Size, artwork: bool) {
+    let AlbumLayout {
+        cover,
+        title,
+        artist,
+        play,
+        elapsed,
+        duration,
+        queue,
+    } = layout;
+    let center = area.width * 0.5;
+    let right = area.width - duration.x - duration.width;
+    assert!((right - 48.0).abs() < 1.0, "{area:?} {duration:?}");
+    assert!((elapsed.x - right).abs() < 1.0);
+    assert!((0.0..48.0).contains(&(area.height - duration.y - duration.height)));
+    assert!((play.center_x() - center).abs() < 2.0, "{area:?} {play:?}");
+    assert!(play.y + play.height < duration.y);
+    assert!(title.y < artist.y && artist.y < duration.y);
+    if let Some((list, _)) = queue {
+        assert!((list.x + list.width - duration.x - duration.width).abs() <= 8.0);
+        assert!((title.x - elapsed.x).abs() < 1.0 && (artist.x - elapsed.x).abs() < 1.0);
+        assert!(list.y + list.height <= title.y);
+    } else if artwork {
+        assert!((cover.center_x() - center).abs() < 1.0);
+        assert!(cover.y + cover.height <= title.y);
+    } else {
+        assert!((title.center_x() - center).abs() < 1.0);
+        assert!((artist.center_x() - center).abs() < 1.0);
+    }
+}
+
+#[tokio::test]
 async fn compact_cover_and_controls_have_matching_outer_margins() {
     let renderer = renderer().await;
     let (_temp, mut model) = expanded();
+    model
+        .artwork
+        .set_test_preview(model.player.queue.current().unwrap());
     model.player.duration = 164_000;
     for area in [Size::new(470.0, 144.0), COMPACT, Size::new(700.0, 154.0)] {
         let AlbumLayout {
@@ -121,6 +187,9 @@ async fn compact_background_and_cover_shadow_respect_the_window_corners() {
 async fn artwork_and_labels_share_a_left_edge_and_the_queue_fits_eleven_tracks() {
     let renderer = renderer().await;
     let (_temp, mut model) = expanded();
+    model
+        .artwork
+        .set_test_preview(model.player.queue.current().unwrap());
     let window = chrome::Window::default();
     let queue = &mut model.player.queue;
     queue.tracks.resize(11, queue.tracks[1].clone());

@@ -68,7 +68,7 @@ pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool)
     }
     let frame = Frame::new(screen).maximized(window.maximized());
     if expanded {
-        themer(Some(Theme::Dracula), frame)
+        themer(Some(super::fullscreen::THEME.clone()), frame)
             .text_color(|theme| theme.palette().text)
             .into()
     } else {

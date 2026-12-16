@@ -17,7 +17,7 @@ use tempfile::NamedTempFile;
 
 #[cfg(feature = "desktop")]
 pub use accounts::AccountGrant;
-pub use config::Config;
+pub use config::{Config, PixelGrid};
 #[cfg(feature = "catalog")]
 pub(crate) use media::{MAX_BYTES, file_hash, media_digest, stream_hash};
 

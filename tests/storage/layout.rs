@@ -1,6 +1,41 @@
 use super::Storage;
 
 #[test]
+fn pixel_grid_settings_support_legacy_and_partial_configs_and_round_trip() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let legacy: super::Config = serde_json::from_str("{}").unwrap();
+    assert_eq!(legacy.pixel_grid, super::PixelGrid::default());
+    let mut config: super::Config = serde_json::from_str(r#"{"pixel_grid":{"speed":0}}"#).unwrap();
+    assert_eq!(config.pixel_grid.density, 1.0);
+    assert_eq!(config.pixel_grid.pixel_size, 3.0);
+    assert_eq!(config.pixel_grid.glow, 1.0);
+    assert_eq!(config.pixel_grid.speed, 0.0);
+    config.pixel_grid.density = 2.0;
+    config.pixel_grid.pixel_size = 1.0;
+    config.pixel_grid.glow = 0.0;
+    storage.save_config(&config).unwrap();
+    assert_eq!(storage.config().unwrap(), config);
+}
+
+#[test]
+fn invalid_pixel_grid_values_cannot_replace_the_saved_config() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let original = storage.config().unwrap();
+    for data in [
+        r#"{"pixel_grid":{"density":0}}"#,
+        r#"{"pixel_grid":{"pixel_size":7}}"#,
+        r#"{"pixel_grid":{"glow":-1}}"#,
+        r#"{"pixel_grid":{"speed":4}}"#,
+    ] {
+        let invalid = serde_json::from_str(data).unwrap();
+        assert!(storage.save_config(&invalid).is_err());
+    }
+    assert_eq!(storage.config().unwrap(), original);
+}
+
+#[test]
 fn equalizer_defaults_to_bypass_and_persists_manual_sound_behind_a_preset() {
     use crate::core::equalizer::{Curve, Preset};
 
