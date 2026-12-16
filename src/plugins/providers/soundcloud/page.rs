@@ -1,6 +1,7 @@
 mod catalog;
 
-use super::{INCOMPLETE, SEARCH_SIZE, UNAVAILABLE, feed::Media, links, sound::Sound};
+use super::sound::{Sound, artwork};
+use super::{INCOMPLETE, SEARCH_SIZE, UNAVAILABLE, feed::Media, links};
 use crate::core::Track;
 use reqwest::Url;
 use serde::Deserialize;
@@ -96,6 +97,8 @@ struct Hit {
 struct Playlist {
     title: Option<String>,
     user: Option<String>,
+    is_album: Option<bool>,
+    artwork_url: Option<String>,
     kind: String,
     urn: String,
     permalink_url: String,
@@ -210,7 +213,21 @@ impl Page {
         if set.track_count == 0 || set.track_count != set.tracks.len() {
             return Err(INCOMPLETE.into());
         }
-        set.tracks.iter().map(|id| entities.track(id)).collect()
+        let album_cover = set
+            .artwork_url
+            .as_deref()
+            .filter(|_| set.is_album == Some(true))
+            .and_then(artwork);
+        set.tracks
+            .iter()
+            .map(|id| {
+                let mut track = entities.track(id)?;
+                if track.artwork.is_none() {
+                    track.artwork.clone_from(&album_cover);
+                }
+                Ok(track)
+            })
+            .collect()
     }
 
     pub(super) fn trending(&self) -> Result<Vec<Track>, String> {

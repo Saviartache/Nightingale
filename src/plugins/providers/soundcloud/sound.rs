@@ -34,13 +34,14 @@ pub(super) fn label(raw: &str) -> Option<&str> {
     (!raw.is_empty() && raw.len() <= 1024 && !raw.chars().any(char::is_control)).then_some(raw)
 }
 
-fn artwork(raw: &str) -> Option<String> {
+pub(super) fn artwork(raw: &str) -> Option<String> {
     let url = Url::parse(raw).ok()?;
     if !links::artwork(&url) {
         return None;
     }
-    Some(match url.as_str().strip_suffix("-large.jpg") {
-        Some(base) => format!("{base}-t500x500.jpg"),
+    let (name, ext) = url.as_str().rsplit_once('.')?;
+    Some(match name.strip_suffix("-large") {
+        Some(base) => format!("{base}-t500x500.{ext}"),
         None => url.into(),
     })
 }

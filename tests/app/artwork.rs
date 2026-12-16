@@ -124,6 +124,35 @@ async fn visible_rows_request_previews_before_images_and_cancel_obsolete_jobs() 
     assert!(model.artwork.get(&current).is_none());
 }
 
+#[cfg(feature = "soundcloud")]
+#[tokio::test]
+async fn album_cover_is_available_when_the_restored_queue_lacks_its_url() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let boot = Bootstrap::isolated(storage).unwrap();
+    let (mut model, _) = Arc::new(boot).start().unwrap();
+    let current = Track {
+        id: "soundcloud:artist/song".into(),
+        provider: "soundcloud".into(),
+        source_id: "artist/song".into(),
+        ..Track::default()
+    };
+    model.player.queue.push(current.clone());
+    model.catalog.tracks = vec![Track {
+        artwork: Some("https://i1.sndcdn.com/artworks-song-t500x500.png".into()),
+        ..current.clone()
+    }];
+    model.catalog.visible = 5;
+    assert_eq!(model.load_art().units(), 1);
+    let ticket = model.artwork.lookup.as_ref().unwrap().ticket;
+    let work = model.artwork_loaded(Event {
+        ticket,
+        result: ResultKind::Previews(vec![(current.id.clone(), None)]),
+    });
+    assert_eq!(work.units(), 1);
+    assert!(model.artwork.pending[key(&current)].large);
+}
+
 #[tokio::test]
 async fn embedded_artwork_is_loaded_from_the_media_directory_only() {
     let temp = tempfile::tempdir().unwrap();

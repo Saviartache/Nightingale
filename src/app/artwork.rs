@@ -11,7 +11,7 @@ use decode::{Decoded, PREVIEW};
 use iced::widget::image::Handle;
 use jobs::Pending;
 use source::Source;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 const REQUEST_LIMIT: usize = 3;
@@ -111,25 +111,34 @@ impl Artwork {
 
     fn visible<'a>(&mut self, model: &'a Model, current: Option<&str>) -> Vec<&'a Track> {
         let queue = &model.player.queue;
-        let mut visible = HashSet::new();
+        let mut visible = HashMap::new();
         let expanded = model.fullscreen.open();
         let rows = if expanded || (!model.catalog.items.is_empty() && !model.catalog.show_tracks) {
             0..0
         } else {
             model.range()
         };
-        let tracks: Vec<_> = queue
+        let mut tracks = Vec::new();
+        for track in queue
             .current()
             .into_iter()
             .chain(model.fullscreen.visible_tracks(queue))
             .chain(rows.map(|rank| &model.rows()[model.row_slot(rank)]))
-            .filter(|track| visible.insert(key(track)))
-            .collect();
+        {
+            let slot = *visible.entry(key(track)).or_insert(tracks.len());
+            if slot == tracks.len() {
+                tracks.push(track);
+            } else if tracks[slot].artwork.is_none() && track.artwork.is_some() {
+                // A fresh album row can supply the cover missing from a restored queue.
+                tracks[slot] = track;
+            }
+        }
         self.pending.retain(|name, job| {
-            visible.contains(name.as_str()) && job.large == (Some(name.as_str()) == current)
+            visible.contains_key(name.as_str()) && job.large == (Some(name.as_str()) == current)
         });
         if self.cache.len() > 96 {
-            self.cache.retain(|name, _| visible.contains(name.as_str()));
+            self.cache
+                .retain(|name, _| visible.contains_key(name.as_str()));
         }
         if self
             .large

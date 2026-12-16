@@ -173,6 +173,47 @@ fn artist_and_album_pages_use_canonical_identifiers() {
 }
 
 #[test]
+fn album_keeps_individual_png_artwork_and_fills_only_missing_covers() {
+    let id = "forss/sets/soulhack";
+    let mut data = entities();
+    let set = &mut data["playlists"][SET]["data"];
+    set["user"] = USER.into();
+    set["title"] = "Soulhack".into();
+    set["is_album"] = true.into();
+    set["artwork_url"] = "https://i1.sndcdn.com/artworks-album-large.jpg".into();
+    data["tracks"][SONG]["data"]["artwork_url"] =
+        "https://i1.sndcdn.com/artworks-Q4vaQRwgyChfs7Gy-zNc3UA-large.png".into();
+    data["tracks"][OTHER]["data"]["artwork_url"] = Value::Null;
+    let page = page(data);
+    let album = page.album(id).unwrap();
+    let individual = "https://i1.sndcdn.com/artworks-Q4vaQRwgyChfs7Gy-zNc3UA-t500x500.png";
+    assert_eq!(album.tracks[0].artwork.as_deref(), Some(individual));
+    assert!(provider().allows_artwork(&Url::parse(individual).unwrap()));
+    assert_eq!(
+        album.tracks[1].artwork.as_deref(),
+        Some("https://i1.sndcdn.com/artworks-album-t500x500.jpg")
+    );
+    assert_eq!(album.tracks, page.playlist(id).unwrap());
+    assert_eq!(album.tracks[0], album.tracks[2]);
+}
+
+#[test]
+fn only_trusted_album_images_can_replace_missing_covers() {
+    for (album, url) in [
+        (false, "https://i1.sndcdn.com/artworks-mix-large.png"),
+        (true, "https://example.org/artworks-cover-large.png"),
+    ] {
+        let mut data = entities();
+        let set = &mut data["playlists"][SET]["data"];
+        set["is_album"] = album.into();
+        set["artwork_url"] = url.into();
+        data["tracks"][OTHER]["data"]["artwork_url"] = Value::Null;
+        let tracks = page(data).playlist("forss/sets/soulhack").unwrap();
+        assert!(tracks[1].artwork.is_none());
+    }
+}
+
+#[test]
 fn sets_preserve_repeats_and_reject_missing_or_private_records() {
     let id = "forss/sets/soulhack";
     let tracks = page(entities()).playlist(id).unwrap();
@@ -206,6 +247,9 @@ fn rejects_untrusted_cover_urls() {
     for raw in [
         "https://noti1.sndcdn.com/artworks-123-ab-large.jpg",
         "https://i1.sndcdn.com/artworks-123-ab-large.jpg?private=1",
+        "https://i1.sndcdn.com/artworks-123-ab-large.png?private=1",
+        "https://i1.sndcdn.com/artworks-123-ab-large.jpg.png",
+        "https://i1.sndcdn.com/artworks-123-ab-large.svg",
         "https://i1.sndcdn.com/other.jpg",
         "http://i1.sndcdn.com/artworks-123-ab-large.jpg",
     ] {

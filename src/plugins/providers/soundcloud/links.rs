@@ -95,5 +95,6 @@ pub(super) fn artwork(url: &Url) -> bool {
         && url
             .path()
             .strip_prefix("/artworks-")
-            .is_some_and(|file| file.strip_suffix(".jpg").is_some_and(slug))
+            .and_then(|file| file.rsplit_once('.'))
+            .is_some_and(|(name, ext)| matches!(ext, "jpg" | "png") && slug(name))
 }
