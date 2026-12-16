@@ -110,6 +110,10 @@ fn unsupported<T>() -> Call<'static, T> {
 }
 
 pub trait ProviderAccount: Send + Sync {
+    #[cfg(feature = "desktop")]
+    fn remember(&self, grant: crate::storage::AccountGrant) -> Call<'static, ()>;
+    #[cfg(feature = "desktop")]
+    fn restore(&self, grant: crate::storage::AccountGrant) -> Call<'static, ()>;
     fn browser_sign_in(&self) -> bool {
         false
     }

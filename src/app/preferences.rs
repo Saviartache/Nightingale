@@ -165,8 +165,8 @@ impl Model {
         } else {
             if self.config.disabled_providers.contains(id) {
                 if let Some(account) = provider.account() {
-                    self.login.cancel(id);
                     account.sign_out();
+                    return self.login.forget(&self.storage, id);
                 }
                 return Task::none();
             }
@@ -178,10 +178,19 @@ impl Model {
             }
             self.config.disabled_providers.insert(id.into());
         }
-        Task::batch([self.save_config(), self.refresh_providers(id, enabled)])
+        let forget = if !enabled && provider.account().is_some() {
+            self.login.forget(&self.storage, id)
+        } else {
+            Task::none()
+        };
+        Task::batch([
+            forget,
+            self.save_config(),
+            self.refresh_providers(id, enabled),
+        ])
     }
 
-    fn refresh_providers(&mut self, id: &str, enabled: bool) -> Task<Message> {
+    pub(super) fn refresh_providers(&mut self, id: &str, enabled: bool) -> Task<Message> {
         self.catalog.invalidate_tabs();
         self.providers
             .apply_disabled(&self.config.disabled_providers);

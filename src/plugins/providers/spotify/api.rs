@@ -44,6 +44,12 @@ impl Api {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn next_login(&self) -> u64 {
+        let mut state = self.state();
+        state.revision = state.revision.wrapping_add(1);
+        state.revision
+    }
+
     fn user(&self) -> Result<Arc<Connected>, String> {
         self.state()
             .user
@@ -91,6 +97,31 @@ impl Api {
 }
 
 impl ProviderAccount for Api {
+    #[cfg(feature = "desktop")]
+    fn remember(&self, grant: crate::storage::AccountGrant) -> Call<'static, ()> {
+        let user = self.user();
+        Box::pin(async move { user?.catalog.lock().await.save(grant).await })
+    }
+
+    #[cfg(feature = "desktop")]
+    fn restore(&self, grant: crate::storage::AccountGrant) -> Call<'static, ()> {
+        let revision = self.next_login();
+        let api = self.clone();
+        Box::pin(async move {
+            let config = SessionConfig::default();
+            if api.state().revision != revision {
+                return Err(CANCELLED.into());
+            }
+            let result = oauth::Token::restore(&api.client, &grant, &config.client_id).await;
+            if matches!(result, Err(oauth::Error::Revoked)) {
+                grant.erase().await?;
+            }
+            let (catalog, player) = result.map_err(oauth::Error::message)?;
+            let user = attach(&api.client, config, catalog, player, false).await?;
+            api.install(revision, user)
+        })
+    }
+
     fn signed_in(&self) -> bool {
         self.state()
             .user
@@ -110,11 +141,7 @@ impl ProviderAccount for Api {
 
     fn sign_in(&self, client_id: String) -> Call<'static, ()> {
         let api = self.clone();
-        let revision = {
-            let mut state = self.state();
-            state.revision = state.revision.wrapping_add(1);
-            state.revision
-        };
+        let revision = self.next_login();
         Box::pin(async move {
             if api.state().revision != revision {
                 return Err(CANCELLED.into());
@@ -150,7 +177,17 @@ async fn connect(client: &Client, catalog_id: &str) -> Result<Connected, String>
         )
         .await?
     };
-    let catalog = tokio::sync::Mutex::new(token);
+    attach(client, config, token, None, separate).await
+}
+
+async fn attach(
+    client: &Client,
+    config: SessionConfig,
+    token: oauth::Token,
+    player: Option<oauth::Token>,
+    authorize_player: bool,
+) -> Result<Connected, String> {
+    let mut catalog = tokio::sync::Mutex::new(token);
     let profile = fetch(client, &catalog, "/v1/me", &[])
         .await
         .map_err(oauth::Error::message)?;
@@ -158,12 +195,17 @@ async fn connect(client: &Client, catalog_id: &str) -> Result<Connected, String>
         .as_str()
         .filter(|s| !s.is_empty())
         .ok_or(INVALID)?;
-    let access = if separate {
-        oauth::login(client, &config.client_id, "streaming")
-            .await?
-            .access
+    let player = if authorize_player {
+        Some(oauth::login(client, &config.client_id, "streaming").await?)
     } else {
-        catalog.lock().await.access.clone()
+        player
+    };
+    let access = if let Some(mut player) = player {
+        #[cfg(feature = "desktop")]
+        catalog.get_mut().remember_player(&mut player);
+        std::mem::take(&mut player.access)
+    } else {
+        catalog.get_mut().access.clone()
     };
     let session = timeout(Duration::from_secs(35), listen(config, access))
         .await

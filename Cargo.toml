@@ -47,6 +47,7 @@ zaycev = ["catalog", "dep:open"]
 adblock = ["storage", "dep:adblock"]
 desktop = [
     "catalog", "dep:iced", "dep:uikit", "dep:rfd", "dep:souvlaki", "dep:nightingale-icons",
+    "dep:aws-lc-rs", "dep:security-framework", "dep:zeroize",
     "dep:windows", "dep:windows-registry", "dep:unicode-segmentation",
     "dep:objc2", "dep:objc2-app-kit", "dep:gtk",
     "objc2-app-kit/NSApplication", "objc2-app-kit/NSResponder",
@@ -58,6 +59,8 @@ desktop-test = [
 ]
 
 [dependencies]
+aws-lc-rs = { version = "1.20.0", optional = true, default-features = false, features = ["aws-lc-sys", "alloc"] }
+zeroize = { version = "1.9.2", optional = true }
 iced = { version = "=0.14.0", optional = true, default-features = false, features = ["advanced", "wgpu", "crisp", "tokio", "x11", "wayland", "image-without-codecs"] }
 unicode-segmentation = { version = "1.14.0", optional = true }
 uikit = { package = "rust-ui-kit", path = "vendor/rust-ui-kit", optional = true, default-features = false, features = ["nerd-font", "image-without-codecs", "serde", "tray"] }
@@ -91,12 +94,13 @@ souvlaki = { version = "0.9.3", optional = true }
 gtk = { version = "0.18.2", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3.7.0", optional = true, default-features = false }
 objc2 = { version = "0.6.5", optional = true }
 objc2-app-kit = { version = "0.3.2", optional = true, default-features = false, features = ["NSScreen"] }
 objc2-quartz-core = { version = "0.3.2", optional = true, default-features = false, features = ["CALayer", "CAMetalLayer", "CATransaction"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement", "Win32_Graphics_Gdi"] }
+windows = { version = "0.62.2", optional = true, features = ["UI_ViewManagement", "Win32_Graphics_Gdi", "Security_Credentials"] }
 windows-registry = { version = "0.6.1", optional = true }
 
 [dev-dependencies]

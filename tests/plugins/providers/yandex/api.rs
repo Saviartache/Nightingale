@@ -1,4 +1,28 @@
 use super::*;
+
+#[cfg(feature = "desktop")]
+#[tokio::test]
+async fn saved_yandex_access_requires_validation_and_respects_cancellation() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = crate::storage::Storage::at(temp.path().join("store")).unwrap();
+    let grant = crate::storage::AccountGrant::testing(&storage, "yandex");
+    let (provider, confirm) = crate::plugins::providers::YandexMusicProvider::with_test_login();
+    assert!(provider.api.remember(grant.clone()).await.is_err());
+    confirm();
+    provider.api.remember(grant.clone()).await.unwrap();
+    assert_eq!(grant.load().await.unwrap().as_slice(), b"test");
+    provider.api.sign_out();
+    let restore = provider.api.restore(grant.clone());
+    provider.api.sign_out();
+    assert_eq!(restore.await.unwrap_err(), "Вход отменён");
+    assert!(!provider.api.signed_in());
+    grant
+        .save(zeroize::Zeroizing::new(b"bad value".to_vec()))
+        .await
+        .unwrap();
+    assert!(provider.api.restore(grant).await.is_err());
+    assert!(!provider.api.signed_in());
+}
 use serde_json::json;
 
 #[test]

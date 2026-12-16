@@ -15,6 +15,7 @@ pub struct Bootstrap {
     db: Database,
     client: reqwest::Client,
     session: SavedPlayback,
+    accounts: Result<Vec<String>, String>,
 }
 
 pub(super) fn load() -> Task<Message> {
@@ -35,6 +36,7 @@ impl Bootstrap {
             config: storage.config()?,
             db: Database::open(&storage)?,
             client: crate::network::client()?,
+            accounts: crate::storage::accounts::available(&storage),
             storage,
             session: SavedPlayback::default(),
         })
@@ -56,12 +58,19 @@ impl Bootstrap {
             db,
             client,
             session,
+            accounts,
         } = Arc::try_unwrap(self).map_err(|_| "Повторная инициализация")?;
         let mut queue = session.queue;
         let providers = plugins::providers::builtins(db.clone(), client.clone())?;
-        let mut warning = None;
+        let mut saved = Vec::new();
+        let (accounts, mut warning) = match accounts {
+            Ok(ids) => (ids, None),
+            Err(error) => (Vec::new(), Some(error)),
+        };
         for service in providers.registered_remote() {
-            if service.account().is_some_and(|a| !a.signed_in()) {
+            if service.account().is_some() && accounts.iter().any(|id| id == service.id()) {
+                saved.push(service.id());
+            } else if service.account().is_some_and(|a| !a.signed_in()) {
                 config.disabled_providers.insert(service.id().into());
             }
             if let Some(raw) = config.provider_urls.get(service.id())
@@ -121,11 +130,7 @@ impl Bootstrap {
         }
         let tasks = Task::batch([
             model.navigate(model.start_page()),
-            if session.resume {
-                model.resume_playback()
-            } else {
-                Task::none()
-            },
+            model.restore_accounts(saved, session.resume),
             preferences::check_autostart(),
             Task::run(audio, |(revision, event)| Message::Audio(revision, event)),
             Task::run(events, |event| Message::Download(Box::new(event))),

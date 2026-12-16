@@ -36,6 +36,21 @@ impl Api {
         self.session.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn next_login(&self) -> u64 {
+        let mut session = self.session();
+        session.revision = session.revision.wrapping_add(1);
+        session.revision
+    }
+
+    async fn authenticate(&self, revision: u64, header: HeaderValue) -> Result<(), String> {
+        if self.session().revision != revision {
+            return Err("Вход отменён".into());
+        }
+        let request = self.request("/account/status", &[], header.clone());
+        let response = web::fetch(request, "Вход в Яндекс Музыку", 256 * 1024).await?;
+        self.connect(revision, header, &decode(&response)?)
+    }
+
     fn request(&self, path: &str, params: &[(&str, &str)], header: HeaderValue) -> RequestBuilder {
         let mut url = Url::parse(API).expect("static URL");
         url.set_path(path);
@@ -85,6 +100,30 @@ impl Api {
 }
 
 impl ProviderAccount for Api {
+    #[cfg(feature = "desktop")]
+    fn remember(&self, grant: crate::storage::AccountGrant) -> Call<'static, ()> {
+        let header = self.session().header.clone();
+        Box::pin(async move {
+            let token = header
+                .as_ref()
+                .and_then(|h| h.as_bytes().strip_prefix(b"OAuth "))
+                .ok_or("Сеанс Яндекс Музыки завершён")?;
+            grant.save(zeroize::Zeroizing::new(token.to_vec())).await
+        })
+    }
+
+    #[cfg(feature = "desktop")]
+    fn restore(&self, grant: crate::storage::AccountGrant) -> Call<'static, ()> {
+        let revision = self.next_login();
+        let api = self.clone();
+        Box::pin(async move {
+            let bytes = grant.load().await?;
+            let header = authorization(std::str::from_utf8(&bytes).map_err(|_| INVALID)?)?;
+            drop(bytes);
+            api.authenticate(revision, header).await
+        })
+    }
+
     fn signed_in(&self) -> bool {
         self.session().header.is_some()
     }
@@ -98,20 +137,13 @@ impl ProviderAccount for Api {
 
     fn sign_in(&self, token: String) -> Call<'static, ()> {
         let api = self.clone();
-        let revision = {
-            let mut session = self.session();
-            session.revision = session.revision.wrapping_add(1);
-            session.revision
-        };
+        let revision = self.next_login();
+        #[cfg(feature = "desktop")]
+        let token = zeroize::Zeroizing::new(token);
         Box::pin(async move {
             let header = authorization(&token)?;
             drop(token);
-            if api.session().revision != revision {
-                return Err("Вход отменён".into());
-            }
-            let request = api.request("/account/status", &[], header.clone());
-            let response = web::fetch(request, "Вход в Яндекс Музыку", 256 * 1024).await?;
-            api.connect(revision, header, &decode(&response)?)
+            api.authenticate(revision, header).await
         })
     }
 

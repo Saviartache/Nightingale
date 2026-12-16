@@ -79,8 +79,11 @@ fn providers(model: &Model) -> View<'_> {
             switch = switch.on_toggle(move |on| Msg::Provider(id, on));
         }
         let account = service.account();
-        let waiting = pending && account.is_some_and(|a| a.browser_sign_in());
-        let hint = if waiting {
+        let restoring = model.login.restoring(id);
+        let waiting = pending && (restoring || account.is_some_and(|a| a.browser_sign_in()));
+        let hint = if restoring {
+            "Восстанавливаем вход"
+        } else if waiting {
             "Ожидаем подтверждения входа в браузере"
         } else {
             service.description()

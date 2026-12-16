@@ -12,6 +12,64 @@ fn isolated() -> (tempfile::TempDir, Model, Task<Message>) {
     (temp, model, startup)
 }
 
+async fn finish_store(model: &mut Model, task: Task<Message>) {
+    use futures::StreamExt;
+    use iced_runtime::{Action::Output, task::into_stream};
+
+    let mut actions = into_stream(task).unwrap();
+    while let Some(action) = actions.next().await {
+        if let Output(Message::Account(action @ Action::Stored(..))) = action {
+            assert!(matches!(action, Action::Stored(_, _, Ok(()))));
+            let _ = model.account(action);
+            return;
+        }
+    }
+    panic!("missing session operation");
+}
+
+#[tokio::test]
+async fn startup_revalidates_saved_accounts_and_cancel_removes_the_encrypted_record() {
+    let (_temp, mut model, _startup) = isolated();
+    let (provider, confirm) = YandexMusicProvider::with_test_login();
+    model.providers = Default::default();
+    model.providers.register(provider).unwrap();
+    model
+        .providers
+        .apply_disabled(&model.config.disabled_providers);
+    model.catalog.page = Page::Settings;
+    let storage = model.storage.clone();
+    let grant = AccountGrant::testing(&storage, "yandex");
+    model.login.grants.insert("yandex", grant);
+    let _ = model.set_provider("yandex", true);
+    let _ = model.update(Message::Input(Field::Token, "test-input".into()));
+    let _request = model.account(Action::SignIn);
+    confirm();
+    let task = model.account(Action::Checked("yandex", model.login.revision, Ok(())));
+    finish_store(&mut model, task).await;
+    assert_eq!(
+        crate::storage::accounts::available(&storage).unwrap(),
+        ["yandex"]
+    );
+    assert!(model.providers.find("yandex").is_some());
+    storage.save_config(&model.config).unwrap();
+
+    let boot = Bootstrap::isolated(storage.clone()).unwrap();
+    let (mut restart, _pending) = Arc::new(boot).start().unwrap();
+    assert!(restart.login.restoring("yandex"));
+    assert!(restart.providers.find("yandex").is_none());
+    let revision = restart.login.revision;
+    let task = restart.account(Action::Cancel("yandex", revision));
+    finish_store(&mut restart, task).await;
+    let _ = restart.account(Action::Checked("yandex", revision, Ok(())));
+    assert!(restart.providers.find("yandex").is_none());
+    assert!(restart.config.disabled_providers.contains("yandex"));
+    assert!(
+        crate::storage::accounts::available(&storage)
+            .unwrap()
+            .is_empty()
+    );
+}
+
 #[tokio::test]
 async fn yandex_stays_disabled_on_startup_cancel_and_failed_login() {
     let (_temp, mut model, _startup) = isolated();

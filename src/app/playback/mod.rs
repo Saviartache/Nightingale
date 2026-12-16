@@ -47,6 +47,13 @@ impl Default for Playback {
 }
 
 impl Playback {
+    pub(super) fn can_resume_after_login(&self, id: &str) -> bool {
+        self.revision == 0
+            && !self.active
+            && !self.starting()
+            && self.queue.current().is_some_and(|t| t.id == id)
+    }
+
     pub(super) fn is_playing(&self) -> bool {
         self.active && self.playing && self.recorded
     }

@@ -1,3 +1,5 @@
+#[cfg(feature = "desktop")]
+pub(crate) mod accounts;
 mod config;
 #[cfg(feature = "catalog")]
 mod media;
@@ -13,6 +15,8 @@ use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
+#[cfg(feature = "desktop")]
+pub use accounts::AccountGrant;
 pub use config::Config;
 #[cfg(feature = "catalog")]
 pub(crate) use media::{MAX_BYTES, file_hash, media_digest, stream_hash};

@@ -1,4 +1,6 @@
 mod callback;
+#[cfg(feature = "desktop")]
+mod saved;
 
 use super::web;
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
@@ -43,6 +45,8 @@ pub(super) struct Token {
     client_id: String,
     refresh: String,
     expires: Instant,
+    #[cfg(feature = "desktop")]
+    saved: saved::State,
 }
 
 impl Token {
@@ -62,15 +66,25 @@ impl Token {
         if self.expires > Instant::now() && rejected != Some(&header) {
             return Ok(header);
         }
-        let fields = [
-            ("grant_type", "refresh_token"),
-            ("refresh_token", self.refresh.as_str()),
-            ("client_id", self.client_id.as_str()),
-        ];
-        let response = exchange(client, &fields).await?;
-        *self = decode(&response, &self.client_id, Some(&self.refresh))?;
+        let fresh = renew(client, &self.client_id, &self.refresh).await?;
+        #[cfg(feature = "desktop")]
+        self.replace(fresh).await?;
+        #[cfg(not(feature = "desktop"))]
+        {
+            *self = fresh;
+        }
         Ok(self.header()?)
     }
+}
+
+async fn renew(client: &Client, id: &str, refresh: &str) -> Result<Token, Error> {
+    let fields = [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh),
+        ("client_id", id),
+    ];
+    let response = exchange(client, &fields).await?;
+    Ok(decode(&response, id, Some(refresh))?)
 }
 
 fn random() -> Result<String, String> {
@@ -164,5 +178,7 @@ fn decode(raw: &str, client_id: &str, old: Option<&str>) -> Result<Token, String
         client_id: client_id.into(),
         refresh: refresh.into(),
         expires: Instant::now() + Duration::from_secs(ttl - (ttl / 10).min(60)),
+        #[cfg(feature = "desktop")]
+        saved: saved::State::default(),
     })
 }

@@ -1,4 +1,9 @@
 use super::{Dialog, Message, Model, Task};
+use crate::plugins::providers::Call;
+use crate::storage::{AccountGrant, Storage};
+use std::collections::BTreeMap;
+
+mod sessions;
 
 #[cfg(all(test, feature = "yandex"))]
 #[path = "../../tests/app/account.rs"]
@@ -9,40 +14,85 @@ pub enum Action {
     OAuth,
     SignIn,
     Checked(&'static str, u64, Result<(), String>),
+    Stored(&'static str, u64, Result<(), String>),
     Cancel(&'static str, u64),
     SignOut(&'static str),
+}
+
+struct Attempt {
+    revision: u64,
+    restore: bool,
+    resume: Option<String>,
+    _handle: iced::task::Handle,
 }
 
 #[derive(Default)]
 pub(super) struct Login {
     revision: u64,
-    request: Option<(&'static str, iced::task::Handle)>,
+    requests: BTreeMap<&'static str, Attempt>,
+    grants: BTreeMap<&'static str, AccountGrant>,
 }
 
 impl Login {
     pub(super) fn pending(&self, id: &str) -> bool {
-        self.request.as_ref().is_some_and(|(key, _)| *key == id)
+        self.requests.contains_key(id)
+    }
+
+    pub(super) fn restoring(&self, id: &str) -> bool {
+        self.requests.get(id).is_some_and(|r| r.restore)
     }
 
     pub(super) fn cancel_action(&self, id: &'static str) -> Action {
-        Action::Cancel(id, self.revision)
+        let revision = self.requests.get(id).map_or(0, |r| r.revision);
+        Action::Cancel(id, revision)
     }
 
     pub(super) fn cancel(&mut self, id: &str) {
-        if self.pending(id) {
-            self.request = None;
-        }
+        self.requests.remove(id);
+    }
+
+    fn begin(
+        &mut self,
+        id: &'static str,
+        login: Call<'static, ()>,
+        restore: bool,
+        resume: Option<String>,
+    ) -> Task<Message> {
+        let revision = self.revision.wrapping_add(1);
+        let (task, handle) = Task::perform(login, move |r| {
+            Message::Account(Action::Checked(id, revision, r))
+        })
+        .abortable();
+        self.revision = revision;
+        self.requests.insert(
+            id,
+            Attempt {
+                revision,
+                restore,
+                resume,
+                _handle: handle.abort_on_drop(),
+            },
+        );
+        task
     }
 }
 
 impl Model {
     pub(super) fn account(&mut self, action: Action) -> Task<Message> {
+        let mut resume = None;
+        let mut restored = false;
         let id = match action {
+            Action::Stored(id, epoch, result) => return self.stored(id, epoch, result),
             Action::SignOut(id) => id,
             Action::Checked(id, revision, _) | Action::Cancel(id, revision) => {
-                if self.login.revision != revision || !self.login.pending(id) {
+                let Some(attempt) = self.login.requests.get(id) else {
+                    return Task::none();
+                };
+                if attempt.revision != revision {
                     return Task::none();
                 }
+                resume = attempt.resume.clone();
+                restored = attempt.restore;
                 self.login.cancel(id);
                 id
             }
@@ -63,10 +113,10 @@ impl Model {
                 Message::Notice(r.map(|_| String::new()))
             }),
             Action::SignIn => {
-                if self.login.request.is_some() {
-                    if self.login.pending(id) {
-                        return Task::none();
-                    }
+                if self.login.pending(id) {
+                    return Task::none();
+                }
+                if self.login.requests.values().any(|r| !r.restore) {
                     return self.error("Завершите или отмените текущий вход".into());
                 }
                 let Some(Dialog::Account(_, token)) = &mut self.dialog else {
@@ -78,21 +128,14 @@ impl Model {
                 let login = account.sign_in(std::mem::take(token));
                 self.dialog = None;
                 self.notice = None;
-                let revision = self.login.revision.wrapping_add(1);
-                let (task, handle) = Task::perform(login, move |r| {
-                    Message::Account(Action::Checked(id, revision, r))
-                })
-                .abortable();
-                self.login.revision = revision;
-                self.login.request = Some((id, handle.abort_on_drop()));
-                task
+                self.login.begin(id, login, false, None)
+            }
+            Action::Checked(_, _, Err(error)) if restored => {
+                self.error(format!("{name} · {error}"))
             }
             Action::Checked(_, _, Err(error)) => self.error(error),
             Action::Checked(_, _, Ok(())) if !account.signed_in() => Task::none(),
-            Action::Checked(_, _, Ok(())) => {
-                self.notify(Ok(format!("{name} · вход выполнен")));
-                self.set_provider(id, true)
-            }
+            Action::Checked(_, _, Ok(())) => self.connected(id, name, restored, resume),
             Action::Cancel(..) => {
                 self.notify(Ok(format!("{name} · вход отменён")));
                 self.set_provider(id, false)
@@ -101,6 +144,7 @@ impl Model {
                 self.notify(Ok(format!("{name} · выход выполнен")));
                 self.set_provider(id, false)
             }
+            Action::Stored(..) => unreachable!(),
         }
     }
 

@@ -27,6 +27,35 @@ fn pkce_uses_the_rfc7636_vector_and_never_discloses_the_verifier() {
     assert!(authorize("x&redirect_uri=http://a", "streaming", "a", "b").is_err());
 }
 
+#[cfg(feature = "desktop")]
+#[tokio::test]
+async fn remembers_only_refresh_grants_and_updates_both_when_the_catalog_rotates() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = crate::storage::Storage::at(temp.path().join("store")).unwrap();
+    let grant = crate::storage::AccountGrant::testing(&storage, "spotify");
+    let mut catalog = Token::fixture();
+    let mut player = Token::fixture();
+    player.refresh = "other-refresh".into();
+    catalog.remember_player(&mut player);
+    catalog.save(grant.clone()).await.unwrap();
+    let read = |bytes: &[u8]| serde_json::from_slice::<serde_json::Value>(bytes).unwrap();
+    let saved = read(&grant.load().await.unwrap());
+    assert_eq!(saved["catalog"], "test-refresh");
+    assert_eq!(saved["playback"], "other-refresh");
+    assert!(!saved.to_string().contains("test-access"));
+    let mut fresh = Token::fixture();
+    fresh.refresh = "updated".into();
+    catalog.replace(fresh).await.unwrap();
+    let saved = read(&grant.load().await.unwrap());
+    assert_eq!(saved["catalog"], "updated");
+    assert_eq!(saved["playback"], "other-refresh");
+    // A second grant with the same client ID must be rejected before any HTTP request.
+    assert!(matches!(
+        Token::restore(&Client::new(), &grant, ID).await,
+        Err(Error::Revoked)
+    ));
+}
+
 #[tokio::test]
 async fn access_is_redacted_and_refresh_can_rotate_or_reuse_the_refresh_token() {
     let mut token = Token::fixture();
