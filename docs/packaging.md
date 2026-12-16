@@ -1,22 +1,24 @@
 # Сборка и выпуск Nightingale
 
-## Архивы
+## Запуск
 
-Скачайте архив из [GitHub Releases](https://github.com/Saviartache/Nightingale/releases/latest)
-и распакуйте в удобную папку. Nightingale запускается без установки.
+Скачайте исполняемый файл для своей системы. Установка не нужна.
 Медиатека и настройки остаются в [каталоге данных](STORAGE.md).
 
-| Система | Архив | Что запустить |
-|---|---|---|
-| Windows x64 | `nightingale-<версия>-windows-x64.zip` | `Nightingale.exe` |
-| macOS на Apple Silicon | `nightingale-<версия>-macos-arm64.zip` | `Nightingale.app` |
-| macOS на Intel | `nightingale-<версия>-macos-x64.zip` | `Nightingale.app` |
-| Linux x64 | `nightingale-<версия>-linux-x64.tar.gz` | `./nightingale` |
+| Система | Скачать |
+|---|---|
+| Windows x64 | [Nightingale.exe](https://github.com/Saviartache/Nightingale/releases/latest/download/Nightingale.exe) |
+| macOS на Apple Silicon | [Nightingale-macos-arm64](https://github.com/Saviartache/Nightingale/releases/latest/download/Nightingale-macos-arm64) |
+| macOS на Intel | [Nightingale-macos-x64](https://github.com/Saviartache/Nightingale/releases/latest/download/Nightingale-macos-x64) |
+| Linux x64 | [Nightingale-linux-x64](https://github.com/Saviartache/Nightingale/releases/latest/download/Nightingale-linux-x64) |
+
+На Windows откройте EXE. На macOS и Linux откройте терминал в папке загрузки
+и выполните `chmod +x Nightingale-linux-x64`, затем `./Nightingale-linux-x64`,
+подставив имя скачанного файла.
 
 На Linux нужны системные библиотеки ALSA, D-Bus, GTK 3 и оконной системы.
 Для трея нужны панель с поддержкой AppIndicator и библиотека
-`libayatana-appindicator3-1` или `libappindicator3-1`. Файлы `nightingale.desktop`
-и `nightingale.png` предназначены для добавления приложения в меню рабочего стола.
+`libayatana-appindicator3-1` или `libappindicator3-1`.
 
 Для macOS используется локальная подпись ad hoc. Нотаризация Apple и подпись
 Windows Authenticode не настроены, поэтому система может предупредить о
@@ -39,32 +41,22 @@ Windows Authenticode не настроены, поэтому система мо
 Первый скрипт передаёт аргументы Cargo, например `./scripts/build.sh --release`.
 Второй передаёт аргументы приложению.
 
-## Упаковка
-
-Для упаковки нужны CMake 3.27 или новее и `jq`. Скрипт собирает приложение
-в режиме release и создаёт в `dist/` архив для текущей системы. Значок из
-`assets/icon.svg` встраивается в EXE на Windows, сохраняется в PNG на Linux
-и попадает в ресурсы приложения в формате ICNS на macOS.
-
-Силуэт из `assets/tray.svg` встраивается в приложение отдельно. В строке меню
-macOS его окрашивает система. На Windows цвет зависит от темы панели задач,
-на Linux от темы рабочего стола. Контрастный кант на Linux помогает различить
-птицу, если у панели свой фон.
+Готовый файл находится в `target/release/` и называется `Nightingale.exe`
+на Windows или `Nightingale` на macOS и Linux.
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-targets
-cmake -P scripts/packaging/archive.cmake
+cargo build --locked --release --bin Nightingale
 ```
 
 ## Выпуск
 
-Обновления веток, включая `main`, не запускают GitHub Actions.
+Обновления веток, включая `main`, не запускают сборку десктопного клиента.
 Для ручной сборки выберите **release** и нажмите **Run workflow**.
-Архивы останутся в артефактах запуска. При сборке ветки в именах архивов
-вместо версии используется короткий хеш коммита.
+Исполняемые файлы останутся в артефактах запуска.
 
 Отправка тега `vX.Y.Z`, совпадающего с версией в `Cargo.toml`, запускает
-публикацию GitHub Release. После проверки распакованных приложений на всех
-четырёх платформах в релиз попадут архивы и файл контрольных сумм `SHA256SUMS`.
+публикацию GitHub Release. После успешной сборки всех четырёх вариантов
+GitHub опубликует исполняемые файлы и добавит суммы SHA-256 в описание выпуска.

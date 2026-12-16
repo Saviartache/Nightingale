@@ -7,9 +7,9 @@
 **Одна медиатека для ваших аудиофайлов и музыки из онлайн-сервисов.**
 
 [![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-2563EB?style=flat-square&labelColor=242938&logo=rust&logoColor=white)](#сборка-из-исходников)
-[![Windows x64](https://img.shields.io/badge/Windows-x64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#архивы)
-[![macOS arm64 и x64](https://img.shields.io/badge/macOS-arm64%20%2B%20x64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#архивы)
-[![Linux x64](https://img.shields.io/badge/Linux-x64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#архивы)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-2563EB?style=flat-square&labelColor=242938)](https://github.com/Saviartache/Nightingale/releases/latest/download/Nightingale.exe)
+[![macOS arm64 и x64](https://img.shields.io/badge/macOS-arm64%20%2B%20x64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#запуск)
+[![Linux x64](https://img.shields.io/badge/Linux-x64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#запуск)
 
 [Быстрый старт](#быстрый-старт) · [Возможности](#возможности) · [Технологии](#технологии) · [Сборка](#сборка-из-исходников) · [Документация](#документация)
 
@@ -17,7 +17,7 @@
 
 ## Быстрый старт
 
-1. Скачайте [архив для своей системы](https://github.com/Saviartache/Nightingale/releases/latest), распакуйте и запустите [Nightingale](docs/packaging.md#архивы). Установка не нужна.
+1. Скачайте и запустите [Nightingale.exe для Windows](https://github.com/Saviartache/Nightingale/releases/latest/download/Nightingale.exe) или [файл для macOS и Linux](docs/packaging.md#запуск). Установка не нужна.
 2. Перетащите аудиофайлы в окно. Для выбора файлов нажмите на значок открытой папки рядом с поиском или <kbd>Ctrl</kbd>+<kbd>O</kbd> (<kbd>⌘</kbd>+<kbd>O</kbd> на Mac).
 3. Нажмите на треугольник в заголовке списка, чтобы начать с первого трека. Для выбора конкретной записи нажмите на треугольник рядом с ней. <kbd>Пробел</kbd> ставит музыку на паузу и возобновляет воспроизведение.
 4. Переключитесь на [мини-плеер](docs/PLAYBACK.md#мини-плеер) через <kbd>Ctrl</kbd>+<kbd>M</kbd> (<kbd>⌘</kbd>+<kbd>M</kbd> на Mac). В нём можно перетащить файлы в очередь, настроить скорость и эквалайзер. Повторное нажатие вернёт полное окно.
@@ -89,5 +89,5 @@ cd Nightingale
 | [Источники музыки](docs/PROVIDERS.md) | Поддерживаемые ссылки, ограничения YouTube и подключение новых сервисов |
 | [Загрузки и фильтры](docs/DOWNLOADS.md) | Выбор качества, докачка, проверка файлов и фильтрация запросов |
 | [Хранилище](docs/STORAGE.md) | Импорт, удаление файлов, резервное копирование и восстановление медиатеки |
-| [Сборка и выпуск](docs/packaging.md) | Архивы для Windows, macOS и Linux, зависимости и запуск |
+| [Сборка и выпуск](docs/packaging.md) | Запуск и зависимости для Windows, macOS и Linux |
 | [Архитектура](docs/ARCHITECTURE.md) | Устройство приложения, фоновые задачи и проверки |
