@@ -86,6 +86,8 @@ impl Player {
         self.init().await;
         loop {
             let result = tokio::select! {
+                // Consume an already pending focus loss before accepting another play command.
+                biased;
                 level = levels.changed() => {
                     if level.is_err() { break; }
                     self.focus(*levels.borrow_and_update())

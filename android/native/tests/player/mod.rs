@@ -68,6 +68,37 @@ fn client_persists_equalizer_and_rejects_bad_speed_without_audio_device() {
 }
 
 #[tokio::test]
+async fn pending_focus_loss_precedes_a_new_play_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let (events, mut receiver) = mpsc::channel(16);
+    let services = Services::new(dir.path().into(), events).unwrap();
+    let mut player = Player::open(services).await.unwrap();
+    player.queue = Queue::restore(vec![row("a")], 0);
+    player.focus(100).unwrap();
+    let (controls, commands) = mpsc::channel(1);
+    let (_selections, changes) = mpsc::channel(1);
+    let (focus, levels) = watch::channel(100);
+    focus.send(0).unwrap();
+    controls
+        .try_send(Command {
+            action: "play".into(),
+            value: String::new(),
+            number: 0,
+        })
+        .unwrap();
+    drop(controls);
+    player.run(commands, changes, levels).await;
+    let mut states = Vec::new();
+    while let Ok(event) = receiver.try_recv() {
+        let data: serde_json::Value = serde_json::from_str(&event).unwrap();
+        if data["type"] == "playback" {
+            states.push(data["loading"].as_bool().unwrap());
+        }
+    }
+    assert_eq!(states, [false, false, true]);
+}
+
+#[tokio::test]
 async fn failed_checkpoint_retries_the_same_position_without_writing_on_every_tick() {
     let dir = tempfile::tempdir().unwrap();
     let (events, mut receiver) = mpsc::channel(16);
