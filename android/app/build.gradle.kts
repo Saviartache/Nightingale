@@ -6,6 +6,7 @@ plugins {
 val native = rootProject.file("native")
 val repo = rootDir.parentFile
 val ndkRevision = "30.0.16248370"
+val minimumApi = 26
 val abi = providers.gradleProperty("nightingaleAbi").orElse("arm64-v8a").get()
 require(abi == "arm64-v8a" || abi == "x86_64")
 val appVersion = repo.resolve("Cargo.toml").useLines { lines ->
@@ -19,7 +20,7 @@ android {
     ndkVersion = ndkRevision
     defaultConfig {
         applicationId = "io.github.saviartache.nightingale"
-        minSdk = 26
+        minSdk = minimumApi
         targetSdk = 37
         versionCode = 1
         versionName = appVersion
@@ -53,7 +54,7 @@ val rustLibrary = tasks.register<BuildRust>("buildRust") {
     environment("ANDROID_NDK_HOME", ndk.asFile)
     environment("ANDROID_NDK_ROOT", ndk.asFile)
     environment("ANDROID_NDK", ndk.asFile)
-    commandLine("cargo", "ndk", "-t", abi, "-p", "26", "-o", libraries.get().asFile,
+    commandLine("cargo", "ndk", "-t", abi, "--platform", minimumApi.toString(), "-o", libraries.get().asFile,
         "build", "--release", "--locked")
     inputs.files(native.resolve("Cargo.toml"), native.resolve("Cargo.lock"), repo.resolve("Cargo.toml"),
         repo.resolve("rust-toolchain.toml"), repo.resolve("build.rs"))
@@ -61,6 +62,7 @@ val rustLibrary = tasks.register<BuildRust>("buildRust") {
     inputs.dir(repo.resolve("src"))
     inputs.dir(repo.resolve("scripts/migrations"))
     inputs.property("ndkVersion", ndkRevision)
+    inputs.property("minimumApi", minimumApi)
     inputs.property("abi", abi)
 }
 
