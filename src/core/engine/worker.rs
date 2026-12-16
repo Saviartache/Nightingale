@@ -5,11 +5,12 @@ use super::{
     output::{Device, Output},
     segments,
 };
+use crate::core::SegmentError;
 use futures::{SinkExt, channel::mpsc};
 use rodio::{Decoder, Source};
 use std::io::{BufReader, Read, Seek};
 use std::sync::{
-    Arc,
+    Arc, OnceLock,
     atomic::{AtomicBool, AtomicU32, Ordering},
 };
 use std::time::Duration;
@@ -47,17 +48,32 @@ type Decoded = (Decoder<Box<dyn Input>>, Option<Duration>);
 #[derive(Clone)]
 pub(super) struct Interrupt {
     pub(super) runtime: Handle,
+    // The decoder may turn a failed Read into EOF. Keep the cause for this revision.
+    pub(super) segment_error: Arc<OnceLock<SegmentError>>,
     requests: watch::Receiver<Request>,
     revision: u64,
+    cancel: Option<watch::Receiver<()>>,
 }
 
 impl Interrupt {
     pub fn new(runtime: Handle, requests: watch::Receiver<Request>, revision: u64) -> Self {
         Self {
             runtime,
+            segment_error: Arc::default(),
             requests,
             revision,
+            cancel: None,
         }
+    }
+
+    pub fn cancel_on_drop(&mut self) -> watch::Sender<()> {
+        let (sender, receiver) = watch::channel(());
+        self.cancel = Some(receiver);
+        sender
+    }
+
+    pub fn started_at_zero(&self) -> bool {
+        self.requests.borrow().position == 0
     }
 
     // Called only on the decoder thread. A replacement track, seek or stop
@@ -68,6 +84,8 @@ impl Interrupt {
                 biased;
                 _ = self.requests.wait_for(|q| q.revision != self.revision) =>
                     Err("Воспроизведение прервано".into()),
+                _ = async { self.cancel.as_mut().unwrap().changed().await }, if self.cancel.is_some() =>
+                    Err("Предпросмотр отменён".into()),
                 value = work => Ok(value),
             }
         })
@@ -141,18 +159,21 @@ impl Worker {
             if let Some(source) = request.source.as_deref() {
                 let mut interrupt =
                     Interrupt::new(self.runtime.clone(), self.requests.clone(), revision);
-                let event = match self.play(source, &request, &mut interrupt, device.take()) {
-                    Ok(finished) => {
+                let failed = Arc::new(AtomicBool::new(false));
+                let result = self.play(source, &request, &mut interrupt, device.take(), &failed);
+                let event = match (result, interrupt.segment_error.get()) {
+                    (_, Some(SegmentError::Invalid(error))) => PlaybackEvent::Failed(error.clone()),
+                    (_, Some(SegmentError::Interrupted(_))) => PlaybackEvent::Interrupted,
+                    _ if failed.load(Ordering::Relaxed) => PlaybackEvent::Interrupted,
+                    (Ok(finished), None) => {
                         device = Some(finished);
                         PlaybackEvent::Ended
                     }
-                    Err(error) => {
-                        if self.requests.borrow().revision == revision {
-                            self.remote.forget(source);
-                        }
-                        PlaybackEvent::Failed(error)
-                    }
+                    (Err(error), None) => PlaybackEvent::Failed(error),
                 };
+                if device.is_none() && self.requests.borrow().revision == revision {
+                    self.remote.forget(source);
+                }
                 self.sample_rate.store(0, Ordering::Relaxed);
                 if matches!(
                     interrupt.wait(self.events.send((revision, event))),
@@ -182,28 +203,24 @@ impl Worker {
         request: &Request,
         interrupt: &mut Interrupt,
         previous: Option<Device>,
+        failed: &Arc<AtomicBool>,
     ) -> Result<Device, String> {
         if let Some(deadline) = request.seek_after {
             interrupt.wait(async { tokio::time::sleep_until(deadline.into()).await })?;
         }
-        let failed = Arc::new(AtomicBool::new(false));
-        let device = if let PlaybackSource::Pcm(stream) = source {
+        if let PlaybackSource::Pcm(stream) = source {
             let audio = super::stream::Audio::open(
                 stream,
                 request.position,
                 interrupt.clone(),
                 failed.clone(),
             )?;
-            self.render(source, request, interrupt, previous, audio, None)?
+            self.render(source, request, interrupt, previous, audio, None)
         } else {
             let (decoder, origin) =
                 self.decode(source, request, interrupt.clone(), failed.clone())?;
-            self.render(source, request, interrupt, previous, decoder, origin)?
-        };
-        if failed.load(Ordering::Relaxed) {
-            return Err("Соединение с источником прервано".into());
+            self.render(source, request, interrupt, previous, decoder, origin)
         }
-        Ok(device)
     }
 
     fn render(
@@ -224,7 +241,13 @@ impl Worker {
         let sample_rate = decoder.sample_rate().get();
         let rate = u64::from(decoder.channels().get()) * u64::from(sample_rate);
         let revision = request.revision;
-        let mut output = Output::open(&mut decoder, self.requests.clone(), revision, previous)?;
+        let mut output = Output::open(
+            &mut decoder,
+            self.requests.clone(),
+            revision,
+            previous,
+            self.events.clone(),
+        )?;
         self.sample_rate.store(sample_rate, Ordering::Relaxed);
         interrupt
             .wait(
@@ -250,6 +273,15 @@ impl Worker {
                 .signal
                 .record(start, samples, rate, timeline, &block);
             samples += block.len() as u64;
+        }
+        if interrupt.segment_error.get().is_some() {
+            let position = start.saturating_add(samples * 1000 / rate);
+            interrupt
+                .wait(
+                    self.events
+                        .send((revision, PlaybackEvent::Position(position))),
+                )?
+                .map_err(|_| "Плеер закрыт")?;
         }
         Ok(output.device)
     }

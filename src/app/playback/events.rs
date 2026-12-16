@@ -19,6 +19,7 @@ impl Model {
                 next
             }
             PlaybackEvent::Started(duration) => {
+                self.player.buffering = false;
                 self.player.auto_skips = 0;
                 self.player.queue.mark_played();
                 if duration != 0 {
@@ -27,7 +28,14 @@ impl Model {
                 self.publish();
                 Task::batch([self.record(), self.prefetch()])
             }
-            PlaybackEvent::Failed(error) => self.failed(error),
+            PlaybackEvent::Buffering(waiting) => {
+                self.player.buffering = waiting;
+                Task::none()
+            }
+            PlaybackEvent::Failed(error) => self.failed(error, false),
+            PlaybackEvent::Interrupted => {
+                self.failed("Соединение с источником прервано".into(), true)
+            }
             PlaybackEvent::Ended => {
                 let before = self.player.queue.tracks.len();
                 if self.config.auto_advance && self.player.playing && self.step_queue(true, true) {
@@ -64,14 +72,19 @@ impl Model {
         next
     }
 
-    fn failed(&mut self, error: String) -> Task<Message> {
+    fn failed(&mut self, error: String, interrupted: bool) -> Task<Message> {
         if let Some(track) = self.player.queue.current() {
             self.player.sources.forget(track);
-            if self.player.retry_cached && self.player.playing {
+            let reconnect = interrupted
+                && self.player.streaming
+                && track.provider == "youtube"
+                && !self.player.reconnected;
+            if self.player.playing && (self.player.retry_cached || reconnect) {
                 let track = track.clone();
+                self.player.reconnected = true;
                 self.interrupt();
                 self.cancel_prefetch();
-                return self.open(track, false);
+                return self.open(track, true);
             }
         }
         self.stop();

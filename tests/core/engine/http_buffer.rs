@@ -9,6 +9,64 @@ use super::prefetch_tests::{LIMIT, accept, setup};
 
 #[cfg(feature = "catalog")]
 #[tokio::test]
+async fn preview_reads_a_growing_http_recording_before_eof_and_cancels_independently() {
+    use crate::core::engine::Preview;
+
+    let (remote, listener, url) = setup().await;
+    let mut wav = crate::library::tests::wav();
+    let size = PREFIX as u32;
+    wav[4..8].copy_from_slice(&(size + 36).to_le_bytes());
+    wav[40..44].copy_from_slice(&size.to_le_bytes());
+    wav[44..46].copy_from_slice(&16384i16.to_le_bytes());
+    wav.resize(44 + 32 * 1024, 0);
+    let first = wav.len();
+    let (ready, start) = tokio::sync::oneshot::channel();
+    let (stopped, cancelled) = tokio::sync::oneshot::channel();
+    let session = Session::default();
+    let active = session.clone();
+    let play = tokio::task::spawn_blocking(move || {
+        let (_commands, requests) = watch::channel(Request::default());
+        let interrupt = Interrupt::new(Handle::current(), requests, 0);
+        let slot = remote.cache.slot("test", url.clone());
+        let (mut original, _) = remote
+            .input(interrupt.clone(), slot, &active, Arc::default())
+            .unwrap();
+        let source = PlaybackSource::Direct("test", url.into());
+        let mut preview = Preview::new(&source, &remote, &active, interrupt).unwrap();
+        let guard = preview.cancel_on_drop();
+        let mut decoder = preview.decode().unwrap();
+        assert_eq!(decoder.next(), Some(0.5));
+        ready.send(guard).unwrap();
+        assert!(decoder.count() < PREFIX / 2);
+        assert_eq!(original.stream_position().unwrap(), 0);
+        stopped.send(()).unwrap();
+        original.seek(SeekFrom::End(-2)).unwrap();
+        let mut bytes = [0; 2];
+        original.read_exact(&mut bytes).unwrap();
+        assert_eq!(bytes, [7; 2]);
+    });
+    let (mut socket, _) = accept(&listener).await;
+    drop(listener);
+    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", 44 + PREFIX);
+    socket.write_all(head.as_bytes()).await.unwrap();
+    socket.write_all(&wav).await.unwrap();
+    let guard = tokio::time::timeout(LIMIT, start).await.unwrap().unwrap();
+    assert!(!session.complete());
+    drop(guard);
+    tokio::time::timeout(LIMIT, cancelled)
+        .await
+        .unwrap()
+        .unwrap();
+    socket
+        .write_all(&vec![7; 44 + PREFIX - first])
+        .await
+        .unwrap();
+    tokio::time::timeout(LIMIT, play).await.unwrap().unwrap();
+    assert!(session.complete());
+}
+
+#[cfg(feature = "catalog")]
+#[tokio::test]
 async fn preview_can_decode_the_end_while_the_playback_cursor_is_at_the_start() {
     use crate::core::engine::Preview;
 

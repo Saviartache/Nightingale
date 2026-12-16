@@ -8,6 +8,7 @@ mod playlist;
 mod ranges;
 mod sabr;
 mod stream;
+mod transfer;
 mod ump;
 
 #[cfg(test)]

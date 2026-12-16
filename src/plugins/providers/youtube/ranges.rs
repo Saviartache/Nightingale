@@ -1,5 +1,5 @@
-use super::{audio_error, page};
-use crate::core::{Chunk, PlaybackSource, SegmentSource, Segments};
+use super::transfer;
+use crate::core::{Chunk, PlaybackSource, SegmentError, SegmentSource, Segments};
 use futures::future::BoxFuture;
 use reqwest::{Client, Response, StatusCode, Url, header};
 use std::ops::Range;
@@ -55,7 +55,7 @@ fn bounds(position: u64, size: u64) -> Option<Range<u64>> {
 }
 
 impl Audio {
-    async fn read(&self, position: u64) -> Result<Chunk, String> {
+    async fn read(&self, position: u64) -> Result<Chunk, SegmentError> {
         let range = bounds(position, self.size).ok_or(INVALID)?;
         if range.start == 0 {
             return self
@@ -67,7 +67,11 @@ impl Audio {
         self.fetch(range).await
     }
 
-    async fn fetch(&self, range: Range<u64>) -> Result<Chunk, String> {
+    async fn fetch(&self, range: Range<u64>) -> Result<Chunk, SegmentError> {
+        transfer::retry(|| self.attempt(&range)).await
+    }
+
+    async fn attempt(&self, range: &Range<u64>) -> Result<Chunk, SegmentError> {
         let request = self
             .client
             .get(self.url.clone())
@@ -77,11 +81,20 @@ impl Audio {
                 format!("bytes={}-{}", range.start, range.end - 1),
             )
             .timeout(Duration::from_secs(18));
-        let response = crate::network::get(request).await.map_err(audio_error)?;
-        self.validate(&response, &range)?;
+        let mut response = transfer::send(request).await?;
+        self.validate(&response, range)?;
         let length = (range.end - range.start) as usize;
-        let data = page::body(response, length).await?;
-        if data.len() != length || (range.start == 0 && data.get(4..8) != Some(b"ftyp")) {
+        let mut data = Vec::with_capacity(length);
+        while let Some(bytes) = response.chunk().await.map_err(transfer::transport)? {
+            if bytes.len() > length - data.len() {
+                return Err(INVALID.into());
+            }
+            data.extend_from_slice(&bytes);
+        }
+        if data.len() != length {
+            return Err(SegmentError::Interrupted(INVALID.into()));
+        }
+        if range.start == 0 && data.get(4..8) != Some(b"ftyp") {
             return Err(INVALID.into());
         }
         Ok(Chunk {
@@ -93,12 +106,6 @@ impl Audio {
     fn validate(&self, response: &Response, range: &Range<u64>) -> Result<(), String> {
         let headers = response.headers();
         let status = response.status();
-        if !status.is_success() {
-            return Err(format!(
-                "YouTube отклонил запрос аудио · HTTP {}",
-                status.as_u16()
-            ));
-        }
         let exact = match status {
             StatusCode::PARTIAL_CONTENT => {
                 let expected = format!("bytes {}-{}/{}", range.start, range.end - 1, self.size);
@@ -148,7 +155,7 @@ impl SegmentSource for Audio {
         self.duration
     }
 
-    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
         Box::pin(self.read(position))
     }
 }

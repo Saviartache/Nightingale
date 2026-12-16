@@ -1,9 +1,9 @@
-use crate::core::{Chunk, SegmentSource, Segments};
+use crate::core::{Chunk, SegmentError, SegmentSource, Segments};
 use futures::future::BoxFuture;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, Notify};
 
 #[cfg(test)]
 #[path = "../../../../tests/core/engine/segments/buffer.rs"]
@@ -30,6 +30,7 @@ pub(super) fn buffered(source: Segments) -> Segments {
         chunks: Mutex::default(),
         bytes: AtomicU64::default(),
         fetch: AsyncMutex::default(),
+        arrived: Notify::new(),
     }))
 }
 
@@ -71,6 +72,7 @@ struct Buffered {
     chunks: Mutex<BTreeMap<u64, Chunk>>,
     bytes: AtomicU64,
     fetch: AsyncMutex<()>,
+    arrived: Notify,
 }
 
 impl Buffered {
@@ -100,9 +102,11 @@ impl Buffered {
         chunks.insert(chunk.offset, chunk.clone());
         self.bytes
             .fetch_add(chunk.data.len() as u64, Ordering::Relaxed);
+        drop(chunks);
+        self.arrived.notify_waiters();
     }
 
-    async fn read(&self, position: u64) -> Result<Chunk, String> {
+    async fn read(&self, position: u64) -> Result<Chunk, SegmentError> {
         let size = self.size();
         if position >= size || size > MAX_BYTES {
             return Err(INVALID.into());
@@ -142,7 +146,23 @@ impl SegmentSource for Buffered {
         Some(self.bytes.load(Ordering::Relaxed))
     }
 
-    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+    fn buffered_chunk(&self, position: u64) -> BoxFuture<'_, Option<Chunk>> {
+        Box::pin(async move {
+            let size = self.size();
+            if position >= size {
+                return None;
+            }
+            loop {
+                let arrived = self.arrived.notified();
+                if let Some(chunk) = self.cached(position, size) {
+                    return Some(chunk);
+                }
+                arrived.await;
+            }
+        })
+    }
+
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
         Box::pin(self.read(position))
     }
 }

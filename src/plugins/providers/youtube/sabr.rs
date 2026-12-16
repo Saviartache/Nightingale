@@ -1,7 +1,7 @@
 mod window;
 
-use super::{AudioSource, abr, audio_error, page, stream, ump};
-use crate::core::{Chunk, PlaybackSource, SegmentSource, Segments};
+use super::{AudioSource, abr, page, stream, transfer, ump};
+use crate::core::{Chunk, PlaybackSource, SegmentError, SegmentSource, Segments};
 use base64::prelude::{BASE64_URL_SAFE, BASE64_URL_SAFE_NO_PAD, Engine};
 use futures::future::BoxFuture;
 use reqwest::{Client, Url, header};
@@ -102,7 +102,7 @@ pub(super) fn source(client: Client, data: &Value) -> Result<AudioSource, String
 }
 
 impl Audio {
-    async fn request(&self, ms: u64, state: abr::State) -> Result<Vec<ump::Segment>, String> {
+    async fn request(&self, ms: u64, state: abr::State) -> Result<Vec<ump::Segment>, SegmentError> {
         let body = abr::audio(
             AAC,
             self.modified,
@@ -112,27 +112,23 @@ impl Audio {
             &self.config,
             state,
         )?;
+        transfer::retry(|| self.receive(&body)).await
+    }
+
+    async fn receive(&self, body: &[u8]) -> Result<Vec<ump::Segment>, SegmentError> {
         let mut url = self.url.clone();
         for _ in 0..3 {
             let rn = self.sequence.fetch_add(1, Ordering::Relaxed);
             url.query_pairs_mut().append_pair("rn", &rn.to_string());
-            let mut response = self
+            let request = self
                 .client
                 .post(url)
                 .header(header::CONTENT_TYPE, "application/x-protobuf")
                 .header(header::ACCEPT, UMP)
                 .header(header::ACCEPT_ENCODING, "identity")
                 .timeout(Duration::from_secs(20))
-                .body(body.clone())
-                .send()
-                .await
-                .map_err(audio_error)?;
-            if !response.status().is_success() {
-                return Err(format!(
-                    "YouTube отклонил запрос аудио · HTTP {}",
-                    response.status().as_u16()
-                ));
-            }
+                .body(body.to_vec());
+            let mut response = transfer::send(request).await?;
             if !response
                 .headers()
                 .get(header::CONTENT_TYPE)
@@ -144,7 +140,7 @@ impl Audio {
             let mut parser = ump::Parser::for_track(&self.video, self.modified);
             let mut bytes = 0;
             let mut segments = Vec::new();
-            while let Some(chunk) = response.chunk().await.map_err(audio_error)? {
+            while let Some(chunk) = response.chunk().await.map_err(transfer::transport)? {
                 bytes += chunk.len();
                 if bytes > MAX_RESPONSE {
                     return Err(INVALID.into());
@@ -164,7 +160,7 @@ impl Audio {
         Err(UNAVAILABLE.into())
     }
 
-    async fn read(&self, position: u64) -> Result<Chunk, String> {
+    async fn read(&self, position: u64) -> Result<Chunk, SegmentError> {
         if position >= self.size {
             return Err(UNAVAILABLE.into());
         }
@@ -201,7 +197,7 @@ impl SegmentSource for Audio {
         Some(self.duration)
     }
 
-    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
         Box::pin(self.read(position))
     }
 }

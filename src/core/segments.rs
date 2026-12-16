@@ -1,6 +1,42 @@
 use futures::future::BoxFuture;
 use std::{fmt, sync::Arc};
 
+#[derive(Clone, Debug)]
+pub enum SegmentError {
+    Interrupted(String),
+    Invalid(String),
+}
+
+impl From<String> for SegmentError {
+    fn from(error: String) -> Self {
+        Self::Invalid(error)
+    }
+}
+
+impl From<&str> for SegmentError {
+    fn from(error: &str) -> Self {
+        Self::Invalid(error.into())
+    }
+}
+
+impl From<SegmentError> for String {
+    fn from(error: SegmentError) -> Self {
+        match error {
+            SegmentError::Invalid(message) | SegmentError::Interrupted(message) => message,
+        }
+    }
+}
+
+impl fmt::Display for SegmentError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(message) | Self::Interrupted(message) => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for SegmentError {}
+
 /// A contiguous region of a single encoded audio file, addressed in bytes.
 #[derive(Clone)]
 pub struct Chunk {
@@ -35,9 +71,14 @@ pub trait SegmentSource: Send + Sync {
         None
     }
 
+    /// Wait for a retained range without making a request to the provider.
+    fn buffered_chunk(&self, _position: u64) -> BoxFuture<'_, Option<Chunk>> {
+        Box::pin(std::future::ready(None))
+    }
+
     /// Return a nonempty chunk containing `position`. Keep the initial chunk
     /// available for reuse after prefetch. Dropping the future cancels the read.
-    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>>;
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>>;
 }
 
 #[derive(Clone)]
@@ -52,16 +93,17 @@ impl PartialEq for Segments {
 impl Eq for Segments {}
 
 impl Segments {
-    pub(crate) async fn read(&self, position: u64) -> Result<Chunk, String> {
-        self.0.chunk(position).await.map_err(|error| {
+    pub(crate) async fn read(&self, position: u64) -> Result<Chunk, SegmentError> {
+        self.0.chunk(position).await.map_err(|failure| {
+            let (SegmentError::Invalid(error) | SegmentError::Interrupted(error)) = &failure;
             if error.is_empty()
                 || error.len() > 512
                 || error.contains(['/', '\\', '?', '%', '='])
                 || error.chars().any(char::is_control)
             {
-                "Не удалось получить фрагмент аудиозаписи".to_string()
+                "Не удалось получить фрагмент аудиозаписи".into()
             } else {
-                error
+                failure
             }
         })
     }

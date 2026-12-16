@@ -142,6 +142,68 @@ async fn mixed_queue_prefetches_youtube_once_and_hands_the_cached_source_to_nati
 
 #[cfg(feature = "youtube")]
 #[tokio::test]
+async fn interrupted_youtube_stream_reopens_once_without_replaying_history() {
+    let (_temp, mut model, _) = playing();
+    let track = model
+        .providers
+        .track_link("https://music.youtube.com/watch?v=abcdefghijk")
+        .unwrap();
+    model.player.queue.tracks[0] = track.clone();
+    model.player.sources.remember(&track, &stream(&track));
+    model.player.position = 15_000;
+    model.player.streaming = true;
+    let revision = model.native.revision();
+    let _retry = model.audio(revision, PlaybackEvent::Interrupted);
+    assert!(model.player.starting());
+    assert!(model.player.sources.peek(&track).is_none());
+    assert!(model.player.recorded && model.notice.is_none());
+    let _open = model.resolved(model.player.revision, Ok(stream(&track)));
+    assert_eq!(model.player.position, 15_000);
+    assert!(model.buffering());
+    let current = model.native.revision();
+    let _started = model.audio(current, PlaybackEvent::Started(60_000));
+    assert!(!model.buffering());
+    let _stale = model.audio(revision, PlaybackEvent::Buffering(true));
+    assert!(!model.buffering());
+    let _starved = model.audio(current, PlaybackEvent::Buffering(true));
+    assert!(model.buffering());
+    let _pause = model.player_action(Player::Key(MediaKey::Pause));
+    assert!(!model.buffering());
+    let _resume = model.player_action(Player::Key(MediaKey::Play));
+    assert!(model.buffering());
+    let _filled = model.audio(current, PlaybackEvent::Buffering(false));
+    assert!(!model.buffering());
+    let _failed = model.audio(current, PlaybackEvent::Interrupted);
+    assert!(!model.player.starting() && !model.player.active);
+    assert_eq!(model.player.position, 15_000);
+    assert_eq!(model.player.queue.current(), Some(&track));
+    assert!(model.notice.is_some());
+}
+
+#[cfg(feature = "youtube")]
+#[tokio::test]
+async fn cancelling_reconnection_ignores_the_late_result() {
+    let (_temp, mut model, _) = playing();
+    let track = model
+        .providers
+        .track_link("https://music.youtube.com/watch?v=abcdefghijk")
+        .unwrap();
+    model.player.queue.tracks[0] = track.clone();
+    model.player.position = 12_345;
+    model.player.streaming = true;
+    let _retry = model.audio(model.native.revision(), PlaybackEvent::Interrupted);
+    assert!(model.player.starting());
+    let pending = model.player.revision;
+    let _cancel = model.player_action(Player::Key(MediaKey::Pause));
+    let _late = model.resolved(pending, Ok(stream(&track)));
+    assert!(!model.player.starting() && !model.player.active);
+    assert!(!model.buffering());
+    assert_eq!(model.player.position, 12_345);
+    assert!(model.player.sources.peek(&track).is_none());
+}
+
+#[cfg(feature = "youtube")]
+#[tokio::test]
 async fn failed_youtube_stream_preserves_position_and_reports_the_native_error() {
     let (_temp, mut model, _) = playing();
     model.player.queue.tracks[0] = model

@@ -187,6 +187,7 @@ impl Model {
         }
         self.player.active = true;
         self.player.streaming = streaming;
+        self.player.buffering = streaming;
         self.player.playing = true;
         Task::none()
     }

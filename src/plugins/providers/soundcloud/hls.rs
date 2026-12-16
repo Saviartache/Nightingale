@@ -10,9 +10,9 @@ use crate::network;
 use futures::future::BoxFuture;
 use manifest::Manifest;
 use reqwest::{Client, StatusCode, Url, header};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
-use tokio::sync::OnceCell;
+use tokio::sync::{OnceCell, watch};
 
 const INVALID: &str = "Некорректный плейлист HLS SoundCloud";
 const CORRUPT: &str = "Некорректный фрагмент аудио SoundCloud";
@@ -49,11 +49,14 @@ fn allowed(url: &Url, suffix: &str) -> bool {
             .is_some_and(|host| soundcloud_hls(host, url.path()))
 }
 
+type Recent = [Option<(usize, Weak<[u8]>)>; 2];
+
 struct Stream {
     client: Client,
     playlist: Url,
     manifest: Manifest,
     prefix: [OnceCell<Arc<[u8]>>; 2],
+    recent: watch::Sender<Recent>,
 }
 
 impl Stream {
@@ -63,6 +66,7 @@ impl Stream {
             playlist,
             manifest,
             prefix: Default::default(),
+            recent: watch::Sender::new(Default::default()),
         }
     }
 
@@ -74,6 +78,12 @@ impl Stream {
             return Err(CORRUPT.into());
         }
         Ok(bytes.into())
+    }
+
+    fn publish(&self, index: usize, data: &Arc<[u8]>) {
+        self.recent.send_modify(|parts| {
+            parts[1] = parts[0].replace((index, Arc::downgrade(data)));
+        });
     }
 }
 
@@ -101,9 +111,33 @@ impl FragmentSource for Stream {
     fn fragment(&self, index: usize) -> BoxFuture<'_, Result<Arc<[u8]>, String>> {
         Box::pin(async move {
             if let Some(slot) = self.prefix.get(index) {
+                if index == 1 {
+                    self.recent.send_replace(Default::default());
+                }
                 return slot.get_or_try_init(|| self.load(index)).await.cloned();
             }
-            self.load(index).await
+            let data = self.load(index).await?;
+            self.publish(index, &data);
+            Ok(data)
+        })
+    }
+
+    fn buffered_fragment(&self, index: usize) -> BoxFuture<'_, Option<Arc<[u8]>>> {
+        Box::pin(async move {
+            if let Some(slot) = self.prefix.get(index) {
+                return slot.get().cloned();
+            }
+            if index >= self.fragment_count() {
+                return None;
+            }
+            let mut receiver = self.recent.subscribe();
+            let parts = receiver
+                .wait_for(|parts| parts[0].as_ref().is_some_and(|(last, _)| *last >= index))
+                .await
+                .ok()?;
+            // Never join disjoint media on a slow analyzer or after a seek.
+            let (_, part) = parts.iter().flatten().find(|(i, _)| *i == index)?;
+            part.upgrade()
         })
     }
 }

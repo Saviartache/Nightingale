@@ -6,7 +6,7 @@ pub(super) use bank::Bank;
 pub(super) use buffer::complete;
 
 use super::{http::Remote, worker::Interrupt};
-use crate::core::{Chunk, Segments};
+use crate::core::{Chunk, SegmentError, Segments};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{
     Arc,
@@ -21,9 +21,9 @@ mod tests;
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const READ_AHEAD: usize = 64 * 1024;
 
-struct Pending<T>(tokio::task::JoinHandle<Result<T, String>>);
+struct Pending<T, E = String>(tokio::task::JoinHandle<Result<T, E>>);
 
-impl<T> Drop for Pending<T> {
+impl<T, E> Drop for Pending<T, E> {
     fn drop(&mut self) {
         self.0.abort();
     }
@@ -34,10 +34,10 @@ async fn fetch(
     length: u64,
     position: u64,
     timeout: Duration,
-) -> Result<(Chunk, usize), String> {
+) -> Result<(Chunk, usize), SegmentError> {
     let chunk = tokio::time::timeout(timeout, source.read(position))
         .await
-        .map_err(|_| "Истекло время ожидания аудиоданных")??;
+        .map_err(|_| SegmentError::Interrupted("Истекло время ожидания аудиоданных".into()))??;
     let start = chunk
         .index(position, length)
         .ok_or("Неверные границы фрагмента аудиозаписи")?;
@@ -75,8 +75,9 @@ pub(super) struct Reader {
     position: u64,
     init: Option<index::Header>,
     last: Option<Chunk>,
-    pending: Option<Pending<(Chunk, usize)>>,
+    pending: Option<Pending<(Chunk, usize), SegmentError>>,
     preload: Option<Pending<()>>,
+    cache_only: bool,
 }
 
 impl Reader {
@@ -87,7 +88,26 @@ impl Reader {
         failed: Arc<AtomicBool>,
     ) -> Result<Self, String> {
         interrupt.wait(check(remote, source))??;
-        Ok(Self {
+        Ok(Self::new(interrupt, source, failed, false))
+    }
+
+    pub fn preview(
+        remote: &Remote,
+        interrupt: Interrupt,
+        source: &Segments,
+        failed: Arc<AtomicBool>,
+    ) -> Option<Self> {
+        remote.validate(source.0.provider(), source.0.url()).ok()?;
+        Some(Self::new(interrupt, source, failed, true))
+    }
+
+    fn new(
+        interrupt: Interrupt,
+        source: &Segments,
+        failed: Arc<AtomicBool>,
+        cache_only: bool,
+    ) -> Self {
+        Self {
             source: source.clone(),
             interrupt,
             failed,
@@ -97,7 +117,8 @@ impl Reader {
             last: None,
             pending: None,
             preload: None,
-        })
+            cache_only,
+        }
     }
 
     pub fn byte_len(&self) -> u64 {
@@ -124,12 +145,7 @@ impl Reader {
         {
             let (chunk, start) = match prefix.index(target.offset, self.length) {
                 Some(i) => (prefix.clone(), i),
-                None => self.interrupt.wait(fetch(
-                    &self.source,
-                    self.length,
-                    target.offset,
-                    READ_TIMEOUT,
-                ))??,
+                None => self.request(target.offset)?,
             };
             if index::relocatable(&chunk.data[start..]) {
                 self.position = target.offset;
@@ -143,14 +159,37 @@ impl Reader {
     }
 
     fn next_chunk(&mut self) -> Result<(Chunk, usize), String> {
-        if let Some(mut pending) = self.pending.take() {
-            return self
+        if self.cache_only {
+            let position = self.position;
+            let read = self.source.0.buffered_chunk(position);
+            let chunk = self
                 .interrupt
-                .wait(&mut pending.0)?
-                .map_err(|_| "Сбой предзагрузки аудиоданных")?;
+                .wait(async { tokio::time::timeout(READ_TIMEOUT, read).await })?
+                .ok()
+                .flatten()
+                .ok_or("Предпросмотр недоступен")?;
+            let start = chunk
+                .index(position, self.length)
+                .ok_or("Некорректный блок аудио")?;
+            return Ok((chunk, start));
         }
-        let request = fetch(&self.source, self.length, self.position, READ_TIMEOUT);
-        self.interrupt.wait(request)?
+        self.request(self.position)
+    }
+
+    fn request(&mut self, position: u64) -> Result<(Chunk, usize), String> {
+        let result = if let Some(mut pending) = self.pending.take() {
+            self.interrupt
+                .wait(&mut pending.0)?
+                .map_err(|_| "Сбой предзагрузки аудиоданных")?
+        } else {
+            let request = fetch(&self.source, self.length, position, READ_TIMEOUT);
+            self.interrupt.wait(request)?
+        };
+        result.map_err(|error| {
+            let message = error.to_string();
+            self.interrupt.segment_error.get_or_init(|| error);
+            message
+        })
     }
 
     fn read_ahead(&mut self, next: u64) {
@@ -203,7 +242,7 @@ impl Read for Reader {
         buf[..count].copy_from_slice(&bytes[..count]);
         self.position += count as u64;
         let left = bytes.len() - count;
-        if chunk.data.len() >= 32 * 1024 && left <= READ_AHEAD {
+        if !self.cache_only && chunk.data.len() >= 32 * 1024 && left <= READ_AHEAD {
             self.read_ahead(self.position + left as u64);
         }
         Ok(count)

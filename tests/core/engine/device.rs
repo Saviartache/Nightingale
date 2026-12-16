@@ -2,7 +2,7 @@ use futures::{StreamExt, future::BoxFuture, stream::BoxStream};
 use nightingale::core::engine::{Control, NativePlaybackEngine, PlaybackEngine, PlaybackEvent};
 use nightingale::core::equalizer::{Equalizer, Preset};
 use nightingale::core::{
-    Chunk, Packets, PcmSource, PcmStream, PlaybackSource, SegmentSource, Segments,
+    Chunk, Packets, PcmSource, PcmStream, PlaybackSource, SegmentError, SegmentSource, Segments,
 };
 use nightingale::database::Database;
 use nightingale::library;
@@ -44,6 +44,7 @@ struct SegmentedWav {
     size: u64,
     chunks: Vec<Chunk>,
     offline: AtomicBool,
+    stall: Option<tokio::sync::Notify>,
 }
 
 impl SegmentedWav {
@@ -60,6 +61,7 @@ impl SegmentedWav {
             size: wav.len() as u64,
             chunks,
             offline: AtomicBool::new(false),
+            stall: None,
         }
     }
 }
@@ -77,15 +79,56 @@ impl SegmentSource for SegmentedWav {
         self.size
     }
 
-    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
         Box::pin(async move {
             if self.offline.load(Ordering::Relaxed) {
                 return Err("Offline".into());
             }
             assert!(position < self.size);
+            if let Some(gate) = &self.stall {
+                if position >= 38 * CHUNK_BYTES as u64 {
+                    return Err(SegmentError::Interrupted("Lost connection".into()));
+                }
+                if position == 25 * CHUNK_BYTES as u64 {
+                    gate.notified().await;
+                }
+            }
             Ok(self.chunks[position as usize / CHUNK_BYTES].clone())
         })
     }
+}
+
+async fn interruption(
+    player: &NativePlaybackEngine,
+    events: &mut Events,
+    wav: &[u8],
+) -> Result<(), Box<dyn Error>> {
+    let recording = Arc::new(SegmentedWav {
+        stall: Some(tokio::sync::Notify::new()),
+        ..SegmentedWav::new(wav)
+    });
+    let source = PlaybackSource::Segments(Segments(recording.clone()));
+    player.play(source, 0, 0.0)?;
+    expect(events, &[PlaybackEvent::Started(2_000)]).await?;
+    let mut position = 0;
+    let mut transitions = Vec::new();
+    loop {
+        match timeout(Duration::from_secs(8), events.next()).await? {
+            Some(PlaybackEvent::Position(ms)) => position = ms,
+            Some(PlaybackEvent::Buffering(waiting)) => {
+                transitions.push(waiting);
+                if waiting {
+                    recording.stall.as_ref().unwrap().notify_one();
+                }
+            }
+            Some(PlaybackEvent::Interrupted) => break,
+            event => return Err(format!("Expected stream interruption, got {event:?}").into()),
+        }
+    }
+    assert_eq!(transitions, [true, false]);
+    assert!((1_500..=1_625).contains(&position));
+    println!("Buffer underrun, recovery and interrupted playback at {position} ms verified");
+    Ok(())
 }
 
 struct Stereo;
@@ -200,6 +243,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     player.control(Control::Speed(100))?;
+    interruption(&player, &mut events, &wav).await?;
     let recording = Arc::new(SegmentedWav::new(&wav));
     let segmented = PlaybackSource::Segments(Segments(recording.clone()));
     player.prefetch(segmented.clone()).await?;

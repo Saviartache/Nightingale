@@ -1,8 +1,9 @@
 use super::*;
-use crate::core::{Chunk, SegmentSource, Segments};
+use crate::core::{Chunk, SegmentError, SegmentSource, Segments};
 use crate::downloads::{response, transfer};
 use crate::library::tests::wav;
 use crate::network::{Filters, RequestFilter};
+use futures::future::BoxFuture;
 use std::{fs, sync::Arc};
 use tokio::sync::watch;
 
@@ -52,13 +53,13 @@ impl SegmentSource for Recording {
         self.size
     }
 
-    fn chunk(&self, _position: u64) -> Call<'_, Chunk> {
+    fn chunk(&self, _position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
         let index = self.calls.fetch_add(1, Ordering::Relaxed);
         Box::pin(async move {
             self.chunks
                 .get(index)
                 .cloned()
-                .ok_or_else(|| self.url.clone())
+                .ok_or_else(|| self.url.clone().into())
         })
     }
 }

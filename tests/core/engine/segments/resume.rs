@@ -44,7 +44,7 @@ impl SegmentSource for Movie {
         Some(93)
     }
 
-    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
         Box::pin(async move {
             self.requested.lock().unwrap().push(position);
             let data = if position == 0 {

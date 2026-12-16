@@ -60,6 +60,7 @@ impl Output {
         requests: watch::Receiver<Request>,
         revision: u64,
         previous: Option<Device>,
+        events: frames::Events,
     ) -> Result<Self, String> {
         let channels = decoder.channels();
         let rate = decoder.sample_rate();
@@ -73,7 +74,8 @@ impl Output {
         }
         let (audio, input) = mpsc::channel(BLOCKS);
         let (recycle, recycled) = mpsc::channel(BLOCKS);
-        let pcm = Pcm::new(channels, rate, requests, revision, input, recycle, first)?;
+        let mut pcm = Pcm::new(channels, rate, requests, revision, input, recycle, first)?;
+        pcm.frames.events = Some((revision, events));
         let device = Device::acquire(previous)?;
         device.sink.mixer().add(pcm);
         Ok(Self {

@@ -162,7 +162,7 @@ impl Session {
         self.0.get().ok_or("Запись недоступна")?.finished().await
     }
 
-    pub(super) fn input(
+    pub(in crate::core::engine) fn input(
         &self,
         interrupt: Interrupt,
         failed: Arc<AtomicBool>,

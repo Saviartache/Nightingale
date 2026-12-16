@@ -19,19 +19,39 @@ const INVALID: &str = "Некорректный фрагмент аудиопо�
 const FAILED: &str = "Не удалось получить фрагмент аудиопотока";
 type Data = Arc<[u8]>;
 
-async fn fetch(stream: &Fragments, index: usize) -> Result<Data, String> {
-    let data = tokio::time::timeout(Duration::from_secs(20), stream.0.fragment(index))
-        .await
-        .map_err(|_| "Истекло время ожидания аудиоданных")?
-        .map_err(|_| FAILED)?;
+#[derive(Clone, Copy)]
+enum Access {
+    Playback,
+    Buffered,
+}
+
+async fn fetch(stream: &Fragments, index: usize, access: Access) -> Result<Data, String> {
+    let data = match access {
+        Access::Playback => tokio::time::timeout(Duration::from_secs(20), stream.0.fragment(index))
+            .await
+            .map_err(|_| "Истекло время ожидания аудиоданных")?
+            .map_err(|_| FAILED)?,
+        // A 60-second part can take two minutes to play at half speed.
+        Access::Buffered => {
+            tokio::time::timeout(Duration::from_secs(140), stream.0.buffered_fragment(index))
+                .await
+                .ok()
+                .flatten()
+                .ok_or(FAILED)?
+        }
+    };
     if data.is_empty() || data.len() > 8 * 1024 * 1024 {
         return Err(INVALID.into());
     }
     Ok(data)
 }
 
+fn valid(stream: &Fragments) -> bool {
+    stream.0.fragment_count() >= 2 && stream.0.duration_ms() != 0
+}
+
 async fn check(remote: &Remote, stream: &Fragments) -> Result<(), String> {
-    if stream.0.fragment_count() < 2 || stream.0.duration_ms() == 0 {
+    if !valid(stream) {
         return Err(INVALID.into());
     }
     remote.checked(stream.0.provider(), stream.0.url()).await?;
@@ -40,7 +60,10 @@ async fn check(remote: &Remote, stream: &Fragments) -> Result<(), String> {
 
 pub(super) async fn prefetch(remote: &Remote, stream: &Fragments) -> Result<(), String> {
     check(remote, stream).await?;
-    futures::try_join!(fetch(stream, 0), fetch(stream, 1))?;
+    futures::try_join!(
+        fetch(stream, 0, Access::Playback),
+        fetch(stream, 1, Access::Playback)
+    )?;
     Ok(())
 }
 
@@ -52,6 +75,29 @@ pub(super) fn decode(
     failed: Arc<AtomicBool>,
 ) -> Result<Decoder<Box<dyn Input>>, String> {
     interrupt.wait(check(remote, stream))??;
+    decoder(interrupt, stream, position, failed, Access::Playback)
+}
+
+pub(super) fn preview(
+    remote: &Remote,
+    interrupt: Interrupt,
+    stream: &Fragments,
+    failed: Arc<AtomicBool>,
+) -> Option<Decoder<Box<dyn Input>>> {
+    if !valid(stream) {
+        return None;
+    }
+    remote.validate(stream.0.provider(), stream.0.url()).ok()?;
+    decoder(interrupt, stream, 0, failed, Access::Buffered).ok()
+}
+
+fn decoder(
+    mut interrupt: Interrupt,
+    stream: &Fragments,
+    position: u64,
+    failed: Arc<AtomicBool>,
+    access: Access,
+) -> Result<Decoder<Box<dyn Input>>, String> {
     let ms = if position < stream.0.duration_ms() {
         position
     } else {
@@ -61,10 +107,12 @@ pub(super) fn decode(
     if !(1..stream.0.fragment_count()).contains(&index) || base > ms || ms - base > 60_000 {
         return Err(INVALID.into());
     }
-    let (init, first) =
-        interrupt.wait(async { futures::try_join!(fetch(stream, 0), fetch(stream, index)) })??;
+    let (init, first) = interrupt.wait(async {
+        futures::try_join!(fetch(stream, 0, access), fetch(stream, index, access))
+    })??;
     let mut reader = Reader {
         stream: stream.clone(),
+        access,
         interrupt,
         failed,
         part: Cursor::new(init),
@@ -99,6 +147,7 @@ fn trim(mut decoder: Decoder<Box<dyn Input>>, ms: u64) -> Result<Decoder<Box<dyn
 
 struct Reader {
     stream: Fragments,
+    access: Access,
     interrupt: Interrupt,
     failed: Arc<AtomicBool>,
     part: Cursor<Data>,
@@ -111,12 +160,13 @@ impl Reader {
     fn schedule(&mut self) {
         if self.next < self.stream.0.fragment_count() {
             let stream = self.stream.clone();
+            let access = self.access;
             let index = self.next;
             self.next += 1;
             self.pending = Some(
                 self.interrupt
                     .runtime
-                    .spawn(async move { fetch(&stream, index).await }),
+                    .spawn(async move { fetch(&stream, index, access).await }),
             );
         }
     }

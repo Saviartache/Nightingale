@@ -74,6 +74,70 @@ async fn first_block_is_reused_and_partial_reads_require_exact_boundaries() {
 }
 
 #[tokio::test]
+async fn interrupted_body_retries_the_exact_range_without_mixing_bytes() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = Url::parse(&format!("http://{}/audio", listener.local_addr().unwrap())).unwrap();
+    let task = tokio::spawn(async move {
+        for data in ["xy", "abcd"] {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut bytes = vec![];
+            while !bytes.ends_with(b"\r\n\r\n") {
+                bytes.push(socket.read_u8().await.unwrap());
+                assert!(bytes.len() < 4096);
+            }
+            let request = String::from_utf8(bytes).unwrap().to_lowercase();
+            assert!(request.contains("range: bytes=8-11\r\n"));
+            let reply = format!(
+                "HTTP/1.1 206 Partial Content\r\nContent-Type: audio/mp4\r\nContent-Length: 4\r\nContent-Range: bytes 8-11/12\r\n\r\n{data}"
+            );
+            socket.write_all(reply.as_bytes()).await.unwrap();
+        }
+    });
+    let audio = Audio {
+        client: Client::builder().no_proxy().build().unwrap(),
+        url,
+        size: 12,
+        duration: None,
+        prefix: OnceCell::new(),
+    };
+    let chunk = audio.fetch(8..12).await.unwrap();
+    assert_eq!(chunk.offset, 8);
+    assert_eq!(&*chunk.data, b"abcd");
+    task.await.unwrap();
+}
+
+#[tokio::test]
+async fn server_backoff_is_respected_without_resubmitting_the_request() {
+    let (audio, task) =
+        server(b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 30\r\nContent-Length: 0\r\n\r\n")
+            .await;
+    let error = audio.chunk(0).await.err().unwrap();
+    assert!(matches!(error, SegmentError::Invalid(message) if message.contains("503")));
+    task.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn retry_budget_applies_to_the_whole_fragment_and_stops_on_invalid_data() {
+    let mut attempts = 0;
+    let start = tokio::time::Instant::now();
+    let result: Result<(), _> = transfer::retry(|| {
+        attempts += 1;
+        std::future::ready(Err(SegmentError::Interrupted("reset".into())))
+    })
+    .await;
+    assert!(matches!(result, Err(SegmentError::Interrupted(_))));
+    assert_eq!(attempts, 3);
+    assert_eq!(start.elapsed(), Duration::from_millis(800));
+    let result: Result<(), _> = transfer::retry(|| {
+        attempts += 1;
+        std::future::ready(Err(SegmentError::Invalid(INVALID.into())))
+    })
+    .await;
+    assert!(matches!(result, Err(SegmentError::Invalid(_))));
+    assert_eq!(attempts, 4);
+}
+
+#[tokio::test]
 async fn mismatched_ranges_truncation_and_http_errors_are_not_audio() {
     for reply in [
         &b"HTTP/1.1 206 Partial Content\r\nContent-Type: audio/mp4\r\nContent-Length: 4\r\nContent-Range: bytes 7-10/12\r\n\r\nabcd"[..],
@@ -88,6 +152,8 @@ async fn mismatched_ranges_truncation_and_http_errors_are_not_audio() {
     }
     let (audio, task) = server(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n").await;
     let error = audio.chunk(0).await.err().unwrap();
+    assert!(matches!(error, SegmentError::Invalid(_)));
+    let error = error.to_string();
     assert!(error.contains("403"));
     assert!(!error.contains("http:"));
     task.await.unwrap();

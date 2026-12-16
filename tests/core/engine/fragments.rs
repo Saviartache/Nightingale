@@ -44,6 +44,19 @@ impl FragmentSource for Movie {
             }
         })
     }
+
+    fn buffered_fragment(&self, index: usize) -> BoxFuture<'_, Option<Arc<[u8]>>> {
+        Box::pin(async move {
+            if self.fail == Some(index) {
+                return None;
+            }
+            match index {
+                0 => Some(fmp4::initialization().into()),
+                1..=4 => Some(fmp4::fragment(index as u32).into()),
+                _ => panic!("read past the end"),
+            }
+        })
+    }
 }
 
 fn remote() -> Remote {
@@ -80,6 +93,32 @@ async fn prefetch_only_requests_initialization_and_first_fragment() {
     assert!(!format!("{stream:?}").contains("private"));
     prefetch(&remote(), &stream).await.unwrap();
     assert_eq!(*movie.requested.lock().unwrap(), [0, 1]);
+}
+
+#[tokio::test]
+async fn hls_preview_decodes_only_buffered_audio_without_downloading_a_missing_fragment() {
+    use crate::core::engine::{PlaybackSource, Preview, native::Request};
+
+    tokio::task::spawn_blocking(|| {
+        for (fail, samples) in [(None, 8192), (Some(3), 4096)] {
+            let movie = Arc::new(Movie {
+                fail,
+                ..Movie::default()
+            });
+            let source = PlaybackSource::Fragments(Fragments(movie.clone()));
+            let (tx, rx) = tokio::sync::watch::channel(Request::default());
+            let interrupt = Interrupt::new(tokio::runtime::Handle::current(), rx, 0);
+            let preview =
+                Preview::new(&source, &remote(), &Default::default(), interrupt.clone()).unwrap();
+            assert_eq!(preview.decode().unwrap().count(), samples);
+            assert_eq!(preview.failed(), fail.is_some());
+            assert!(movie.requested.lock().unwrap().is_empty());
+            tx.send_modify(|request| request.position = 46);
+            assert!(Preview::new(&source, &remote(), &Default::default(), interrupt).is_none());
+        }
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

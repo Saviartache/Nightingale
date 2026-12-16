@@ -10,8 +10,7 @@ use super::{
 use crate::network::{self, Filters, stream_url};
 pub(super) use buffer::Session;
 use buffer::Transfer;
-pub(super) use cache::Clip;
-use cache::{Cache, MIN_CAPTURE, PREFIX, Prepared, Slot, Staged};
+use cache::{Cache, Clip, MIN_CAPTURE, PREFIX, Prepared, Slot, Staged};
 use reader::HttpReader;
 use reqwest::{Client, Response, Url, header};
 use response::Meta;

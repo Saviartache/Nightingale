@@ -116,6 +116,8 @@ async fn refuses_forged_manifest_urls_and_out_of_range_requests_before_io() {
         stream.prefix[index].set(bytes.clone()).unwrap();
         let cached = stream.fragment(index).await.unwrap();
         assert!(Arc::ptr_eq(&bytes, &cached));
+        let preview = stream.buffered_fragment(index).await.unwrap();
+        assert!(Arc::ptr_eq(&bytes, &preview));
         recording.extend_from_slice(&cached);
     }
     let decoder = rodio::Decoder::builder()
@@ -124,6 +126,32 @@ async fn refuses_forged_manifest_urls_and_out_of_range_requests_before_io() {
         .build()
         .unwrap();
     assert_eq!(decoder.count(), 2048);
+}
+
+#[tokio::test]
+async fn preview_waits_for_playback_and_never_owns_the_previous_media_parts() {
+    use futures::{FutureExt, poll};
+
+    let stream = parse(VOD).unwrap();
+    assert!(stream.buffered_fragment(0).await.is_none());
+    assert!(stream.buffered_fragment(1).await.is_none());
+    assert!(stream.buffered_fragment(4).await.is_none());
+    let mut next = stream.buffered_fragment(2);
+    assert!(poll!(&mut next).is_pending());
+    let second: Arc<[u8]> = fmp4::fragment(2).into();
+    let third: Arc<[u8]> = fmp4::fragment(3).into();
+    stream.publish(2, &second);
+    stream.publish(3, &third);
+    let bytes = next.now_or_never().unwrap().unwrap();
+    assert!(Arc::ptr_eq(&bytes, &second));
+    drop(bytes);
+    assert_eq!(Arc::strong_count(&second), 1);
+    drop(second);
+    assert!(stream.buffered_fragment(2).await.is_none());
+    assert!(Arc::ptr_eq(
+        &stream.buffered_fragment(3).await.unwrap(),
+        &third
+    ));
 }
 
 #[test]

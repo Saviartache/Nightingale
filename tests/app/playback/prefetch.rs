@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::{Chunk, SegmentSource, Segments};
+use crate::core::{Chunk, SegmentError, SegmentSource, Segments};
 use futures::future::BoxFuture;
 use std::time::Duration;
 
@@ -135,7 +135,7 @@ impl SegmentSource for Recording {
         self.bytes.len() as u64
     }
 
-    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
         Box::pin(async move {
             let start = position as usize;
             let end = (start + 64).min(self.bytes.len());

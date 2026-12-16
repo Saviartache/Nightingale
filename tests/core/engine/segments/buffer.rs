@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::SegmentError;
 use futures::{FutureExt, poll};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -39,7 +40,7 @@ impl SegmentSource for Audio {
         Some(42_000)
     }
 
-    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
         Box::pin(async move {
             self.calls.fetch_add(1, Ordering::Relaxed);
             tokio::task::yield_now().await;
@@ -106,6 +107,25 @@ async fn preloading_and_playback_share_reads_even_if_the_tail_arrives_first() {
     preview.unwrap();
     assert!(complete(&source));
     assert_eq!(audio.calls(), 3);
+}
+
+#[tokio::test]
+async fn preview_waits_for_the_exact_range_without_starting_or_blocking_downloads() {
+    let audio = Audio::new(12, |position| Chunk {
+        offset: position / 4 * 4,
+        data: Arc::from([1, 2, 3, 4]),
+    });
+    let source = buffered(Segments(audio.clone()));
+    let mut preview = source.0.buffered_chunk(5);
+    assert!(poll!(&mut preview).is_pending());
+    assert_eq!(audio.calls(), 0);
+    source.read(8).await.unwrap();
+    assert!(poll!(&mut preview).is_pending());
+    assert_eq!(audio.calls(), 1);
+    let playback = source.read(4).await.unwrap();
+    let cached = preview.now_or_never().unwrap().unwrap();
+    assert!(Arc::ptr_eq(&cached.data, &playback.data));
+    assert_eq!(audio.calls(), 2);
 }
 
 #[tokio::test]

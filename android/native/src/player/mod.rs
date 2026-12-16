@@ -40,6 +40,7 @@ pub(super) struct Player {
     last_save_attempt: u64,
     duration: u64,
     recorded: bool,
+    reconnected: bool,
     speed: u16,
     gain: f32,
 }
@@ -72,6 +73,7 @@ impl Player {
             last_save_attempt: position,
             duration: 0,
             recorded: false,
+            reconnected: false,
             speed: 100,
             gain: 0.0,
         })
@@ -138,6 +140,7 @@ impl Player {
 
     fn start(&mut self) -> Result<(), String> {
         self.stop()?;
+        self.reconnected = false;
         let Some(current) = self.queue.current().cloned() else {
             return Ok(());
         };
@@ -176,6 +179,26 @@ impl Player {
                     self.services.db.record_playback(row).await?;
                     self.recorded = true;
                 }
+            }
+            PlaybackEvent::Buffering(waiting) => {
+                self.phase = if waiting {
+                    Phase::Loading
+                } else {
+                    Phase::Playing
+                };
+            }
+            PlaybackEvent::Interrupted => {
+                if self.reconnected
+                    || !self
+                        .queue
+                        .current()
+                        .is_some_and(|t| t.provider == "youtube" && t.local_path.is_none())
+                {
+                    self.stop()?;
+                    return Err("Соединение с источником прервано".into());
+                }
+                self.start()?;
+                self.reconnected = true;
             }
             PlaybackEvent::Failed(error) => {
                 self.stop()?;

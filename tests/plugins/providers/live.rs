@@ -317,6 +317,10 @@ impl Probe {
                 {
                     break;
                 }
+                Some(PlaybackEvent::Buffering(_)) => continue,
+                Some(PlaybackEvent::Interrupted) => {
+                    return Err(format!("Interrupted audio ({position} ms)").into());
+                }
                 Some(PlaybackEvent::Failed(error)) => {
                     return Err(format!("{error} ({position} ms)").into());
                 }

@@ -1,6 +1,6 @@
 use super::*;
-use crate::core::SegmentSource;
 use crate::core::engine::{PlaybackSource, native::Request, worker::duration_ms};
+use crate::core::{SegmentError, SegmentSource};
 use crate::network::{Filters, RequestFilter};
 use futures::future::BoxFuture;
 use std::sync::atomic::AtomicUsize;
@@ -19,7 +19,7 @@ struct Audio {
     url: &'static str,
     size: u64,
     calls: AtomicUsize,
-    respond: fn(u64) -> Result<Chunk, String>,
+    respond: fn(u64) -> Result<Chunk, SegmentError>,
 }
 
 impl Audio {
@@ -57,7 +57,7 @@ impl SegmentSource for Audio {
         self.size
     }
 
-    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         Box::pin(async move { (self.respond)(position) })
     }
@@ -253,7 +253,7 @@ async fn a_superseded_request_does_not_poll_the_next_chunk() {
 
 const RANGE: usize = 128 * 1024;
 const DEADLINE: Duration = Duration::from_secs(3);
-type Reply = oneshot::Sender<Result<Chunk, String>>;
+type Reply = oneshot::Sender<Result<Chunk, SegmentError>>;
 
 struct Ranges(mpsc::Sender<(u64, Reply)>);
 
@@ -274,7 +274,7 @@ impl SegmentSource for Ranges {
         Some(17_000)
     }
 
-    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, String>> {
+    fn chunk(&self, position: u64) -> BoxFuture<'_, Result<Chunk, SegmentError>> {
         Box::pin(async move {
             if position == 0 {
                 return Ok(Chunk {
@@ -340,12 +340,18 @@ async fn speculative_failure_surfaces_only_when_its_bytes_are_needed() {
         let mut bytes = vec![0; RANGE / 2];
         reader.read_exact(&mut bytes).unwrap();
         let (_, reply) = rx.recv_timeout(DEADLINE).unwrap();
-        assert!(reply.send(Err("connection lost".into())).is_ok());
+        let interruption = SegmentError::Interrupted("connection lost".into());
+        assert!(reply.send(Err(interruption)).is_ok());
         reader.read_exact(&mut bytes).unwrap();
         assert!(!reader.failed.load(Ordering::Relaxed));
+        assert!(reader.interrupt.segment_error.get().is_none());
         let error = reader.read(&mut bytes).unwrap_err();
         assert_eq!(error.to_string(), "connection lost");
         assert!(reader.failed.load(Ordering::Relaxed));
+        assert!(matches!(
+            reader.interrupt.segment_error.get(),
+            Some(SegmentError::Interrupted(message)) if message == "connection lost"
+        ));
         assert!(rx.try_recv().is_err());
     })
     .await

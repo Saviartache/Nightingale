@@ -34,6 +34,8 @@ pub(super) struct Playback {
     recorded: bool,
     checkpoint: u64,
     retry_cached: bool,
+    reconnected: bool,
+    buffering: bool,
     auto_skips: u8,
     sources: Sources,
     ahead: Ahead,
@@ -87,6 +89,8 @@ impl Playback {
             recorded: false,
             checkpoint: 0,
             retry_cached: false,
+            reconnected: false,
+            buffering: false,
             auto_skips: 0,
             sources: Sources::default(),
             ahead: Ahead::default(),
@@ -96,6 +100,11 @@ impl Playback {
 }
 
 impl Model {
+    pub(super) fn buffering(&self) -> bool {
+        let player = &self.player;
+        player.active && player.streaming && player.playing && player.buffering
+    }
+
     pub(super) fn resume_playback(&mut self) -> Task<Message> {
         let Some(track) = self.player.queue.current().cloned() else {
             return Task::none();
@@ -198,6 +207,7 @@ impl Model {
                     player.checkpoint = player.position;
                     return self.save(false);
                 }
+                player.buffering = player.streaming;
                 Control::Seek(player.position)
             }
             Skip(delta) => {
@@ -256,6 +266,7 @@ impl Model {
         self.interrupt();
         self.player.auto_skips = 0;
         self.player.queued_only = false;
+        self.player.reconnected = false;
         self.player.position = position;
         self.player.duration = track.duration_ms;
         self.player.recorded = false;

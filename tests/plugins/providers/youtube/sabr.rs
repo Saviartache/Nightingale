@@ -66,7 +66,9 @@ async fn page_and_audio_failures_identify_the_stage_without_exposing_urls() {
         let PlaybackSource::Segments(stream) = source(client, &response()).unwrap().playback else {
             panic!("expected segmented media");
         };
-        assert_eq!(stream.read(0).await.err().as_deref(), Some(audio_error));
+        let error = stream.read(0).await.err().unwrap();
+        assert!(matches!(error, crate::core::SegmentError::Interrupted(_)));
+        assert_eq!(error.to_string(), audio_error);
     }
 }
 

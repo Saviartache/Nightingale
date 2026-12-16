@@ -12,7 +12,7 @@ mod segments;
 
 pub use fragments::{FragmentSource, Fragments};
 pub use pcm::{Packets, PcmSource, PcmStream};
-pub use segments::{Chunk, SegmentSource, Segments};
+pub use segments::{Chunk, SegmentError, SegmentSource, Segments};
 
 pub fn supports_format(format: &str) -> bool {
     matches!(format, "mp3" | "flac" | "wav" | "m4a" | "ogg" | "aiff")

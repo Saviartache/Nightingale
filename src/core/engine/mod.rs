@@ -43,6 +43,8 @@ pub enum Control {
 pub enum PlaybackEvent {
     Started(u64),
     Position(u64),
+    Buffering(bool),
+    Interrupted,
     Ended,
     Failed(String),
 }

@@ -127,6 +127,34 @@ async fn failed_checkpoint_retries_the_same_position_without_writing_on_every_ti
 }
 
 #[tokio::test]
+async fn interruption_reopens_youtube_once_and_preserves_playback() {
+    let dir = tempfile::tempdir().unwrap();
+    let (events, _receiver) = mpsc::channel(16);
+    let services = Services::new(dir.path().into(), events).unwrap();
+    let mut player = Player::open(services).await.unwrap();
+    let mut track = row("youtube:abcdefghijk");
+    track.provider = "youtube".into();
+    track.source_id = "abcdefghijk".into();
+    player.queue = Queue::restore(vec![track.clone()], 0);
+    player.focus(100).unwrap();
+    player.phase = Phase::Playing;
+    player.position = 12_345;
+    player.recorded = true;
+    player.audio(PlaybackEvent::Buffering(true)).await.unwrap();
+    assert!(player.phase == Phase::Loading);
+    player.audio(PlaybackEvent::Buffering(false)).await.unwrap();
+    assert!(player.phase == Phase::Playing);
+    player.audio(PlaybackEvent::Interrupted).await.unwrap();
+    assert_eq!(player.lookup.len(), 1);
+    assert_eq!(player.position, 12_345);
+    assert!(player.recorded);
+    assert_eq!(player.queue.current(), Some(&track));
+    assert!(player.audio(PlaybackEvent::Interrupted).await.is_err());
+    assert!(player.lookup.is_empty());
+    assert!(player.phase == Phase::Idle);
+}
+
+#[tokio::test]
 async fn player_waits_for_focus_cancels_pending_play_and_restores_queue_paused() {
     let dir = tempfile::tempdir().unwrap();
     let (events, _receiver) = mpsc::channel(16);

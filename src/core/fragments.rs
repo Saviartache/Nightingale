@@ -11,6 +11,11 @@ pub trait FragmentSource: Send + Sync {
     /// Return the media index and the start time of its first audio frame.
     fn fragment_at(&self, ms: u64) -> (usize, u64);
     fn fragment(&self, index: usize) -> BoxFuture<'_, Result<Arc<[u8]>, String>>;
+
+    /// Observe playback's existing downloads. A missing fragment must not start a request.
+    fn buffered_fragment(&self, _index: usize) -> BoxFuture<'_, Option<Arc<[u8]>>> {
+        Box::pin(std::future::ready(None))
+    }
 }
 
 #[derive(Clone)]
