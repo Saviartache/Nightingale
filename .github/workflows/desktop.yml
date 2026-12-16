@@ -1,4 +1,4 @@
-name: Nightingale installers
+name: release
 
 on:
   push:
@@ -24,10 +24,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-x64, runner: ubuntu-24.04, extension: deb }
-          - { name: windows-x64, runner: windows-2025, extension: exe }
-          - { name: macos-arm64, runner: macos-26, extension: pkg }
-          - { name: macos-x64, runner: macos-26-intel, extension: pkg }
+          - { name: linux-x64, runner: ubuntu-24.04, extension: tar.gz }
+          - { name: windows-x64, runner: windows-2025, extension: zip }
+          - { name: macos-arm64, runner: macos-26, extension: zip }
+          - { name: macos-x64, runner: macos-26-intel, extension: zip }
     steps:
       - name: Checkout client
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,12 +57,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libasound2-dev libdbus-1-dev libgtk-3-dev \
             libwayland-dev libxkbcommon-dev libx11-dev libxcb1-dev \
-            libegl1-mesa-dev libgl1-mesa-dev dpkg-dev desktop-file-utils
+            libegl1-mesa-dev libgl1-mesa-dev desktop-file-utils
           desktop-file-validate scripts/packaging/nightingale.desktop
-
-      - name: Install Inno Setup
-        if: runner.os == 'Windows'
-        run: choco install innosetup --version=6.7.1 -y --no-progress
 
       - run: rustup toolchain install
       - run: cargo fmt --all -- --check
@@ -75,18 +71,32 @@ jobs:
           cargo test --locked --no-default-features --features catalog --lib
           cargo test --locked --no-default-features --features adblock --lib
           cargo test --locked --no-default-features --features desktop --lib
-      - run: cmake -S scripts/packaging -B target/packaging
-      - if: runner.os == 'macOS'
-        run: cmake --build target/packaging --target package
-      - if: runner.os != 'macOS'
-        run: cpack --config target/packaging/CPackConfig.cmake -C Release
-      - if: runner.os == 'Linux'
-        run: dpkg-deb --info target/installers/*.deb
+      - name: Build standalone archive
+        run: cmake -P scripts/packaging/archive.cmake
+
+      - name: Verify extracted application
+        shell: bash
+        run: |
+          mkdir target/extracted
+          cd target/extracted
+          cmake -E tar xf ../../dist/nightingale-*-${{ matrix.name }}.${{ matrix.extension }}
+          case "$RUNNER_OS" in
+            Windows) cmp ../release/Nightingale.exe Nightingale.exe ;;
+            Linux)
+              test -x nightingale
+              cmp ../release/Nightingale nightingale
+              desktop-file-validate nightingale.desktop
+              ;;
+            macOS)
+              test -x Nightingale.app/Contents/MacOS/Nightingale
+              codesign --verify --strict Nightingale.app
+              ;;
+          esac
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.name }}
-          path: target/installers/*.${{ matrix.extension }}
+          path: dist/nightingale-*-${{ matrix.name }}.${{ matrix.extension }}
           if-no-files-found: error
           compression-level: 0
 
@@ -100,15 +110,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: installers
+          path: archives
           merge-multiple: true
-      - name: Publish installers and checksums
-        working-directory: installers
+      - name: Publish standalone archives and checksums
+        working-directory: archives
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          hashes=$(sha256sum -- *.deb *.exe *.pkg)
-          gh release create "$GITHUB_REF_NAME" ./*.deb ./*.exe ./*.pkg \
+          sha256sum -- *.zip *.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" ./*.zip ./*.tar.gz SHA256SUMS \
             --verify-tag --title "Nightingale $GITHUB_REF_NAME" \
-            --generate-notes --notes "$(printf '## SHA-256\n\n```\n%s\n```\n' "$hashes")"
+            --generate-notes --notes "$(printf '## SHA-256\n\n```\n%s\n```\n' "$(cat SHA256SUMS)")"
