@@ -1,6 +1,5 @@
 package io.github.saviartache.nightingale.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -39,7 +38,7 @@ internal fun Nightingale(search: Search, onImport: () -> Unit) {
             contentAlignment = Alignment.BottomCenter,
         ) {
             if (full) {
-                BackHandler { expanded = false }
+                PlatformBack { expanded = false }
                 NowPlaying(playback.value, catalog, collapse = { expanded = false }) {
                     expanded = false
                     panel = Panel.Queue
@@ -112,7 +111,7 @@ private fun Browser(
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 720.dp
-        BackHandler(!wide && drawer.isOpen || back != null) {
+        PlatformBack(!wide && drawer.isOpen || back != null) {
             if (!wide && drawer.isOpen) scope.launch { drawer.close() } else back?.invoke()
         }
         val menu: @Composable () -> Unit = { Sidebar(catalog, panel, navigate, theme, onImport) }

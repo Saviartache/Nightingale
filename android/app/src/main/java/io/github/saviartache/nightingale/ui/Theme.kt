@@ -1,7 +1,5 @@
 package io.github.saviartache.nightingale.ui
 
-import android.content.Context
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,7 +9,6 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,15 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.edit
-import androidx.core.view.WindowCompat
 
 internal val Control = RoundedCornerShape(4.dp)
 internal val Surface = RoundedCornerShape(8.dp)
@@ -66,31 +57,22 @@ private enum class Palette(val accent: Color) {
 
 @Composable
 internal fun AppTheme(expanded: Boolean, content: @Composable (() -> Unit) -> Unit) {
-    val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("appearance", Context.MODE_PRIVATE) }
-    var selected by remember(prefs) {
-        val name = prefs.getString("theme", null)
+    val (name, save) = rememberAppearance()
+    var selected by remember(name) {
         mutableStateOf(Palette.entries.find { it.name == name } ?: Palette.LightBlue)
     }
     val palette = if (expanded) Palette.Dark else selected
     val scheme = remember(palette) { palette.scheme() }
-    val typography = remember(context.assets) {
-        val font = FontFamily(Font("ZedMonoNerdFontMono-Regular.ttf", context.assets))
+    val font = appFont()
+    val typography = remember(font) {
         val body = TextStyle(fontFamily = font, fontSize = 14.sp, letterSpacing = 0.sp)
         Typography(bodyLarge = body, bodyMedium = body, labelLarge = body, titleMedium = body)
     }
-    val view = LocalView.current
-    val window = LocalActivity.current?.window
-    SideEffect {
-        if (window == null) return@SideEffect
-        val controller = WindowCompat.getInsetsController(window, view)
-        controller.isAppearanceLightStatusBars = palette != Palette.Dark
-        controller.isAppearanceLightNavigationBars = palette != Palette.Dark
-    }
+    SystemBars(palette == Palette.Dark)
     MaterialTheme(colorScheme = scheme, typography = typography) {
         content {
             selected = Palette.entries[(selected.ordinal + 1) % Palette.entries.size]
-            prefs.edit { putString("theme", selected.name) }
+            save(selected.name)
         }
     }
 }

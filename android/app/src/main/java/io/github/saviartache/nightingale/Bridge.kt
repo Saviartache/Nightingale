@@ -42,6 +42,10 @@ internal object Bridge {
 
     @Volatile private var ready = false
 
+    fun notice(message: String) {
+        notices.trySend(message)
+    }
+
     fun start(app: Application) {
         scope.launch {
             try {

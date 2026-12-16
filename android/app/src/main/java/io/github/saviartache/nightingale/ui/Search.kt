@@ -1,7 +1,5 @@
 package io.github.saviartache.nightingale.ui
 
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -22,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,10 +38,10 @@ internal class Search : ViewModel() {
         service = ""
     }
 
-    fun submit(context: Context, providers: List<String>) {
+    fun submit(providers: List<String>) {
         val target = searchTarget(query.text.toString(), service, providers)
         if (target == null) {
-            Toast.makeText(context, "Сервис недоступен. Выберите другой.", Toast.LENGTH_SHORT).show()
+            Bridge.notice("Сервис недоступен. Выберите другой.")
         } else {
             Bridge.send(target.action, target.value, target.index)
         }
@@ -72,12 +69,11 @@ internal fun SearchBar(
     onImport: () -> Unit,
     onSearch: () -> Unit,
 ) {
-    val context = LocalContext.current
     val focus = LocalFocusManager.current
     val submit = {
         focus.clearFocus()
         onSearch()
-        search.submit(context, providers)
+        search.submit(providers)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (open != null) Tool(Glyph.MENU, "Меню", onClick = open)
@@ -98,7 +94,6 @@ internal fun SearchBar(
 
 @Composable
 internal fun SourcePicker(providers: List<String>, search: Search, refresh: Boolean) {
-    val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
     val current = search.service
     Box {
@@ -111,7 +106,7 @@ internal fun SourcePicker(providers: List<String>, search: Search, refresh: Bool
                 ) {
                     search.service = provider
                     expanded = false
-                    if (refresh) search.submit(context, providers)
+                    if (refresh) search.submit(providers)
                 }
             }
         }

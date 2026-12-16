@@ -40,7 +40,7 @@ internal fun Settings(catalog: Catalog, player: Playback, theme: () -> Unit) {
             }
         }
     }
-    if (login) InputDialog(true) { login = false }
+    if (login) LoginDialog { login = false }
 }
 
 @Composable

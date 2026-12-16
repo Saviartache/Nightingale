@@ -16,8 +16,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import io.github.saviartache.nightingale.Bridge
 
 @Composable
@@ -52,8 +50,7 @@ internal fun PanelDialog(
     sensitive: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val policy = if (sensitive) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(securePolicy = policy)) {
+    Dialog(onDismissRequest = dismiss, properties = dialogProperties(sensitive)) {
         Column(
             Modifier.fillMaxWidth().card().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

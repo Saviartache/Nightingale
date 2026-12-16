@@ -57,6 +57,14 @@ internal object Glyph {
     const val LINK = 0xF0C1
 }
 
+private fun glyphText(symbol: Int): String {
+    if (symbol <= Char.MAX_VALUE.code) return symbol.toChar().toString()
+    val supplementary = symbol - 0x10000
+    val high = Char.MIN_HIGH_SURROGATE + (supplementary ushr 10)
+    val low = Char.MIN_LOW_SURROGATE + (supplementary and 0x3FF)
+    return "$high$low"
+}
+
 @Composable
 internal fun Mark(symbol: Int, size: Int = 30, tint: Color = colors.onSurface) {
     val scale = when (symbol) {
@@ -67,7 +75,7 @@ internal fun Mark(symbol: Int, size: Int = 30, tint: Color = colors.onSurface) {
     }
     val font = with(LocalDensity.current) { (size * scale).dp.toSp() }
     Text(
-        remember(symbol) { String(Character.toChars(symbol)) },
+        remember(symbol) { glyphText(symbol) },
         Modifier.clearAndSetSemantics {},
         fontSize = font, lineHeight = font, color = tint,
         maxLines = 1, overflow = TextOverflow.Visible,

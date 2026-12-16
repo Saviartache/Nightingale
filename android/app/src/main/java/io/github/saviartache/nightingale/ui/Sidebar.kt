@@ -1,6 +1,5 @@
 package io.github.saviartache.nightingale.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,14 +10,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.saviartache.nightingale.Bridge
 import io.github.saviartache.nightingale.Catalog
-import io.github.saviartache.nightingale.R
 
 @Composable
 internal fun Sidebar(
@@ -31,7 +28,7 @@ internal fun Sidebar(
     val page = catalog.page.takeIf { panel == Panel.Catalog }
     Column(Modifier.widthIn(max = 268.dp).fillMaxHeight().padding(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.nightingale), null, Modifier.padding(8.dp).size(28.dp))
+            Logo(Modifier.padding(8.dp).size(28.dp))
             Label("Nightingale", Modifier.weight(1f), size = 17)
             Tool(Glyph.THEME, "Сменить тему", onClick = theme)
         }

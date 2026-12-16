@@ -1,6 +1,5 @@
 package io.github.saviartache.nightingale.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,13 +9,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.saviartache.nightingale.Bridge
 import io.github.saviartache.nightingale.Catalog
-import io.github.saviartache.nightingale.R
 import io.github.saviartache.nightingale.Track
 
 @Composable
@@ -122,7 +119,7 @@ private fun Empty(page: String, onImport: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
-        if (page == "home") Image(painterResource(R.drawable.nightingale), null, Modifier.size(72.dp))
+        if (page == "home") Logo(Modifier.size(72.dp))
         Text(title, fontSize = 20.sp, color = colors.onSurface, textAlign = TextAlign.Center)
         Text(hint, fontSize = 13.sp, color = muted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp))
         if (page == "home") Action("Открыть файлы", onClick = onImport)
