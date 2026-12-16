@@ -49,15 +49,11 @@ async fn main() -> Result<(), String> {
 async fn run() -> Result<(), Box<dyn Error>> {
     let temp = tempfile::tempdir()?;
     let storage = Storage::at(temp.path().join("store"))?;
-    let client = nightingale::network::client()?;
-    let filters = nightingale::plugins::filters(&storage, &client);
-    let mut probe = Probe {
-        storage,
-        client,
-        filters,
-        registry: ProviderRegistry::default(),
-    };
     let mode = std::env::args().nth(1);
+    if mode.as_deref() == Some("--startup") {
+        return timeout(Duration::from_secs(240), startup(storage)).await?;
+    }
+    let mut probe = Probe::new(storage)?;
     if mode.as_deref() == Some("--services") {
         #[cfg(all(feature = "soundcloud", feature = "spotify"))]
         return timeout(Duration::from_secs(540), services::check(probe)).await?;
@@ -188,7 +184,33 @@ async fn run() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+async fn startup(storage: Storage) -> Result<(), Box<dyn Error>> {
+    for offset in [0, 12_000, 120_000] {
+        // Recreate every in-memory playback resource. Only the on-disk rules survive.
+        let mut probe = Probe::new(storage.clone())?;
+        probe
+            .registry
+            .register(YouTubeMusicProvider::new(probe.client.clone()))?;
+        let track = probe
+            .registry
+            .track_link(&format!("https://youtu.be/{TRACK}"))?;
+        println!("Starting at {offset} ms");
+        probe.start(track, false, offset).await?;
+    }
+    Ok(())
+}
+
 impl Probe {
+    fn new(storage: Storage) -> Result<Self, String> {
+        let client = nightingale::network::client()?;
+        Ok(Self {
+            filters: nightingale::plugins::filters(&storage, &client),
+            storage,
+            client,
+            registry: ProviderRegistry::default(),
+        })
+    }
+
     async fn download(&self, job: Download) -> Result<Track, Box<dyn Error>> {
         let db = Database::open(&self.storage)?;
         let (manager, events) = DownloadManager::new(
@@ -231,12 +253,21 @@ impl Probe {
     }
 
     async fn play(&self, track: Track, full: bool) -> Result<(), Box<dyn Error>> {
+        self.start(track, full, 0).await
+    }
+
+    async fn start(&self, track: Track, full: bool, offset: u64) -> Result<(), Box<dyn Error>> {
+        let started = std::time::Instant::now();
         let mut duration = track.duration_ms;
         let seek = matches!(track.provider.as_str(), "soundcloud" | "spotify")
             && duration > 12_000
             && !full;
         let local = track.local_path.clone();
+        if local.is_none() {
+            self.filters.prepare(&track.provider);
+        }
         let source = self.registry.resolve(track, false).await?;
+        println!("Source resolved in {:?}", started.elapsed());
         let mode = match (&source, local) {
             (
                 PlaybackSource::Direct(..)
@@ -254,21 +285,25 @@ impl Probe {
             self.filters.clone(),
         )?;
         let mut events = events.boxed();
-        player.play(source, 0, 0.0)?;
+        player.play(source, offset, 0.0)?;
         let mut position = 0;
         let mut seek_sent = false;
         loop {
             match timeout(Duration::from_secs(75), events.next()).await? {
                 Some(PlaybackEvent::Position(ms)) => {
+                    if position == 0 && offset != 0 && ms != offset {
+                        return Err(format!("Resumed at {ms} ms instead of {offset} ms").into());
+                    }
                     position = ms;
                     if seek && !seek_sent && ms >= 500 {
                         player.control(Control::Seek(10_000))?;
                         seek_sent = true;
-                    } else if !full && ms >= if seek { 10_500 } else { 500 } {
+                    } else if !full && ms >= if seek { 10_500 } else { offset + 500 } {
                         break;
                     }
                 }
                 Some(PlaybackEvent::Started(ms)) => {
+                    println!("Started in {:?}", started.elapsed());
                     if duration == 0 {
                         duration = ms;
                     }

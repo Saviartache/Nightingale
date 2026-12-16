@@ -11,7 +11,8 @@ use tokio::sync::OnceCell;
 #[path = "../../../../tests/plugins/providers/ranges.rs"]
 mod tests;
 
-const PREFIX: u64 = 128 * 1024;
+const PREFIX: u64 = 32 * 1024;
+const INITIAL_BUFFER: u64 = 128 * 1024;
 const BLOCK: u64 = 512 * 1024;
 const INVALID: &str = "YouTube вернул неверный фрагмент аудиодорожки";
 
@@ -45,7 +46,11 @@ fn bounds(position: u64, size: u64) -> Option<Range<u64>> {
     if position < PREFIX {
         return Some(0..PREFIX.min(size));
     }
-    let start = position - (position - PREFIX) % BLOCK;
+    // Let the decoder consume the prefix while a smaller second range fills.
+    if position < INITIAL_BUFFER {
+        return Some(PREFIX..INITIAL_BUFFER.min(size));
+    }
+    let start = position - (position - INITIAL_BUFFER) % BLOCK;
     Some(start..start.saturating_add(BLOCK).min(size))
 }
 

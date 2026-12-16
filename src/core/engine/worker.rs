@@ -41,7 +41,8 @@ pub(super) struct Worker {
     pub sample_rate: Arc<AtomicU32>,
 }
 
-type Decoded = (Decoder<Box<dyn Input>>, bool);
+// The time represented by the decoder's first sample, or None for forward-only input.
+type Decoded = (Decoder<Box<dyn Input>>, Option<Duration>);
 
 #[derive(Clone)]
 pub(super) struct Interrupt {
@@ -101,7 +102,7 @@ fn position_decoder(
     source: &PlaybackSource,
     request: &Request,
     duration: u64,
-    seekable: bool,
+    origin: Option<Duration>,
 ) -> Result<u64, &'static str> {
     let start = request.position;
     if start == 0 || (duration > 0 && start >= duration) {
@@ -115,11 +116,15 @@ fn position_decoder(
     }
     // Keep a forward-only stream at the first sample on open. Explicit seeks still
     // go through the decoder, which may support skipping forward.
-    if !seekable && request.seek_after.is_none() {
+    if origin.is_none() && request.seek_after.is_none() {
         return Ok(0);
     }
+    let relative = Duration::from_millis(start).saturating_sub(origin.unwrap_or_default());
+    if relative.is_zero() {
+        return Ok(start);
+    }
     decoder
-        .try_seek(Duration::from_millis(start))
+        .try_seek(relative)
         .map_err(|_| "Перемотка недоступна для этого источника")?;
     Ok(start)
 }
@@ -189,11 +194,11 @@ impl Worker {
                 interrupt.clone(),
                 failed.clone(),
             )?;
-            self.render(source, request, interrupt, previous, audio, true)?
+            self.render(source, request, interrupt, previous, audio, None)?
         } else {
-            let (decoder, seekable) =
+            let (decoder, origin) =
                 self.decode(source, request, interrupt.clone(), failed.clone())?;
-            self.render(source, request, interrupt, previous, decoder, seekable)?
+            self.render(source, request, interrupt, previous, decoder, origin)?
         };
         if failed.load(Ordering::Relaxed) {
             return Err("Соединение с источником прервано".into());
@@ -208,14 +213,14 @@ impl Worker {
         interrupt: &mut Interrupt,
         previous: Option<Device>,
         mut decoder: impl Source,
-        seekable: bool,
+        origin: Option<Duration>,
     ) -> Result<Device, String> {
         let duration = duration_ms(source, decoder.total_duration());
         let timeline = match duration {
             0 => request.duration_hint,
             ms => ms,
         };
-        let start = position_decoder(&mut decoder, source, request, duration, seekable)?;
+        let start = position_decoder(&mut decoder, source, request, duration, origin)?;
         let sample_rate = decoder.sample_rate().get();
         let rate = u64::from(decoder.channels().get()) * u64::from(sample_rate);
         let revision = request.revision;
@@ -256,6 +261,7 @@ impl Worker {
         interrupt: Interrupt,
         failed: Arc<AtomicBool>,
     ) -> Result<Decoded, String> {
+        let mut origin = Duration::ZERO;
         let (mut reader, len): (Box<dyn Input>, Option<u64>) = match source {
             PlaybackSource::Pcm(_) => return Err("Поток уже декодирован".into()),
             PlaybackSource::Fragments(stream) => {
@@ -266,7 +272,7 @@ impl Worker {
                     request.position,
                     failed,
                 )
-                .map(|decoder| (decoder, true));
+                .map(|decoder| (decoder, None));
             }
             PlaybackSource::Local(path) => {
                 let file = self.media.open_audio(path)?;
@@ -276,7 +282,7 @@ impl Worker {
             PlaybackSource::Segments(source) => {
                 let mut reader =
                     segments::Reader::open(&self.remote, interrupt, source, failed.clone())?;
-                reader.prime()?;
+                origin = reader.prime(request.position)?;
                 let length = reader.byte_len();
                 (Box::new(reader), Some(length))
             }
@@ -306,7 +312,7 @@ impl Worker {
         }
         builder
             .build()
-            .map(|decoder| (decoder, len.is_some()))
+            .map(|decoder| (decoder, len.map(|_| origin)))
             .map_err(|error| format!("Не удалось декодировать аудио · {error}"))
     }
 }

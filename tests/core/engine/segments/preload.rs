@@ -17,7 +17,7 @@ async fn preloaded_recording_survives_handoff_and_replay_without_provider_calls(
     spawn_blocking(move || {
         let (_sender, interrupt) = interrupt();
         let mut reader = Reader::open(&remote, interrupt, &active, Arc::default()).unwrap();
-        reader.prime().unwrap();
+        reader.prime(0).unwrap();
         let mut bytes = [0; 8];
         reader.read_exact(&mut bytes).unwrap();
         assert_eq!(&bytes, b"abcdefgh");
@@ -61,7 +61,7 @@ async fn priming_fills_the_remaining_chunks_without_a_preview_or_decoder_read() 
             source: Bank::default().activate(reader.source),
             ..reader
         };
-        reader.prime().unwrap();
+        reader.prime(0).unwrap();
         let (offset, reply) = rx.recv_timeout(DEADLINE).unwrap();
         assert_eq!(offset, RANGE as u64);
         assert!(!complete(&reader.source));
@@ -96,7 +96,7 @@ async fn dropping_a_primed_reader_cancels_the_inflight_download() {
             source: Bank::default().activate(reader.source),
             ..reader
         };
-        reader.prime().unwrap();
+        reader.prime(0).unwrap();
         let (_, reply) = rx.recv_timeout(DEADLINE).unwrap();
         drop(reader);
         expect_cancelled(reply);
@@ -190,7 +190,7 @@ async fn cached_playback_never_waits_for_a_filter_download() {
     spawn_blocking(move || {
         let (_sender, interrupt) = interrupt();
         let mut reader = Reader::open(&offline, interrupt, &source, Arc::default()).unwrap();
-        reader.prime().unwrap();
+        reader.prime(0).unwrap();
     })
     .await
     .unwrap();

@@ -38,7 +38,13 @@ fn start(
         ..Default::default()
     };
     let duration = duration_ms(source, decoder.total_duration());
-    let offset = position_decoder(&mut decoder, source, &request, duration, seekable)?;
+    let offset = position_decoder(
+        &mut decoder,
+        source,
+        &request,
+        duration,
+        seekable.then_some(Duration::ZERO),
+    )?;
     Ok((offset, decoder.count()))
 }
 
@@ -52,5 +58,26 @@ fn forward_only_streams_play_from_zero_on_resume_but_keep_explicit_seek_errors()
         assert!(start(&source, false, true).is_err());
         assert_eq!(start(&source, true, false), Ok((4, 32)));
         assert_eq!(start(&source, true, true), Ok((4, 32)));
+    }
+}
+
+#[test]
+fn resumed_audio_skips_only_the_remainder_and_reports_the_full_position() {
+    let data = crate::library::tests::wav();
+    let source = PlaybackSource::Direct("test", "fixture:song".into());
+    for (origin, remaining) in [(12_000, 32), (12_004, 64)] {
+        let mut decoder = Decoder::builder()
+            .with_data(Cursor::new(data.clone()))
+            .with_byte_len(data.len() as u64)
+            .build()
+            .unwrap();
+        let request = Request {
+            position: 12_004,
+            ..Default::default()
+        };
+        let origin = Some(Duration::from_millis(origin));
+        let start = position_decoder(&mut decoder, &source, &request, 30_000, origin);
+        assert_eq!(start, Ok(request.position));
+        assert_eq!(decoder.count(), remaining);
     }
 }

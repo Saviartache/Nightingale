@@ -1,5 +1,6 @@
 mod bank;
 pub(super) mod buffer;
+mod index;
 
 pub(super) use bank::Bank;
 pub(super) use buffer::complete;
@@ -72,6 +73,7 @@ pub(super) struct Reader {
     failed: Arc<AtomicBool>,
     length: u64,
     position: u64,
+    init: Option<index::Header>,
     last: Option<Chunk>,
     pending: Option<Pending<(Chunk, usize)>>,
     preload: Option<Pending<()>>,
@@ -91,6 +93,7 @@ impl Reader {
             failed,
             length: source.0.size(),
             position: 0,
+            init: None,
             last: None,
             pending: None,
             preload: None,
@@ -98,18 +101,45 @@ impl Reader {
     }
 
     pub fn byte_len(&self) -> u64 {
-        self.length
+        self.length - self.init.as_ref().map_or(0, |init| init.skipped)
     }
 
     // Surface network errors before the decoder maps them to an unknown format.
-    pub fn prime(&mut self) -> Result<(), String> {
-        self.last = Some(self.next_chunk()?.0);
+    pub fn prime(&mut self, ms: u64) -> Result<Duration, String> {
+        let prefix = self.next_chunk()?.0;
+        let origin = self.resume(prefix, ms)?;
         if buffer::supported(&self.source) && !complete(&self.source) {
             let source = self.source.clone();
-            let load = async move { buffer::fill(&source).await };
+            let start = self.position;
+            let load = async move { buffer::fill_from(&source, start).await };
             self.preload = Some(Pending(self.interrupt.runtime.spawn(load)));
         }
-        Ok(())
+        Ok(origin)
+    }
+
+    fn resume(&mut self, prefix: Chunk, ms: u64) -> Result<Duration, String> {
+        if ms != 0
+            && self.source.0.duration_ms().is_some_and(|end| ms < end)
+            && let Some(target) = index::target(&prefix.data, self.length, ms)
+        {
+            let (chunk, start) = match prefix.index(target.offset, self.length) {
+                Some(i) => (prefix.clone(), i),
+                None => self.interrupt.wait(fetch(
+                    &self.source,
+                    self.length,
+                    target.offset,
+                    READ_TIMEOUT,
+                ))??,
+            };
+            if index::relocatable(&chunk.data[start..]) {
+                self.position = target.offset;
+                self.init = Some(target.header(prefix.data));
+                self.last = Some(chunk);
+                return Ok(target.origin);
+            }
+        }
+        self.last = Some(prefix);
+        Ok(Duration::ZERO)
     }
 
     fn next_chunk(&mut self) -> Result<(Chunk, usize), String> {
@@ -147,6 +177,11 @@ impl Read for Reader {
         if buf.is_empty() || self.position == self.length {
             return Ok(0);
         }
+        if let Some(init) = &mut self.init
+            && init.data.limit() > 0
+        {
+            return init.data.read(buf);
+        }
         let cached = self
             .last
             .as_ref()
@@ -168,7 +203,7 @@ impl Read for Reader {
         buf[..count].copy_from_slice(&bytes[..count]);
         self.position += count as u64;
         let left = bytes.len() - count;
-        if chunk.data.len() >= 2 * READ_AHEAD && left <= READ_AHEAD {
+        if chunk.data.len() >= 32 * 1024 && left <= READ_AHEAD {
             self.read_ahead(self.position + left as u64);
         }
         Ok(count)
@@ -177,6 +212,9 @@ impl Read for Reader {
 
 impl Seek for Reader {
     fn seek(&mut self, from: SeekFrom) -> io::Result<u64> {
+        if self.init.is_some() {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
         let position = match from {
             SeekFrom::Start(n) => Some(n),
             SeekFrom::Current(n) => self.position.checked_add_signed(n),

@@ -4,17 +4,23 @@ use tokio::net::TcpListener;
 
 #[test]
 fn blocks_cover_each_byte_exactly_once_and_stop_at_eof() {
-    let size = PREFIX + BLOCK + 17;
+    let size = INITIAL_BUFFER + BLOCK + 17;
     for (pos, expected) in [
-        (0, 0..PREFIX),
+        (0, 0..32 * 1024),
         (PREFIX - 1, 0..PREFIX),
-        (PREFIX, PREFIX..PREFIX + BLOCK),
-        (PREFIX + BLOCK - 1, PREFIX..PREFIX + BLOCK),
-        (size - 1, PREFIX + BLOCK..size),
+        (PREFIX, PREFIX..INITIAL_BUFFER),
+        (INITIAL_BUFFER - 1, PREFIX..INITIAL_BUFFER),
+        (INITIAL_BUFFER, INITIAL_BUFFER..INITIAL_BUFFER + BLOCK),
+        (
+            INITIAL_BUFFER + BLOCK - 1,
+            INITIAL_BUFFER..INITIAL_BUFFER + BLOCK,
+        ),
+        (size - 1, INITIAL_BUFFER + BLOCK..size),
     ] {
         assert_eq!(bounds(pos, size), Some(expected));
     }
     assert_eq!(bounds(0, 17), Some(0..17));
+    assert_eq!(bounds(PREFIX, PREFIX + 1), Some(PREFIX..PREFIX + 1));
     assert_eq!(bounds(17, 17), None);
     assert_eq!(bounds(u64::MAX, 17), None);
     assert_eq!(bounds(0, 0), None);

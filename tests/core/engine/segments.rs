@@ -10,6 +10,8 @@ use tokio::{runtime::Handle, task::spawn_blocking};
 
 #[path = "segments/preload.rs"]
 mod preload_tests;
+#[path = "segments/resume.rs"]
+mod resume_tests;
 
 const URL: &str = "https://example.org/private/stream";
 
@@ -148,14 +150,14 @@ async fn player_reports_a_refusal_before_decoding_and_hides_signed_addresses() {
         let (_sender, interrupt) = interrupt();
         let mut reader = Reader::open(&remote, interrupt, &source, Arc::default()).unwrap();
         assert_eq!(
-            reader.prime().unwrap_err(),
+            reader.prime(0).unwrap_err(),
             "YouTube отклонил запрос аудио · HTTP 403"
         );
         reader.source = Segments(Arc::new(Audio {
             respond: |_| Err("https://example.org/secret?signature=hidden".into()),
             ..Audio::new()
         }));
-        let error = reader.prime().unwrap_err();
+        let error = reader.prime(0).unwrap_err();
         assert!(!error.contains("secret"));
         assert!(!error.contains("hidden"));
     })

@@ -38,14 +38,26 @@ pub(in crate::core::engine) fn complete(source: &Segments) -> bool {
 }
 
 pub(super) async fn fill(source: &Segments) -> Result<(), String> {
+    fill_from(source, 0).await
+}
+
+pub(super) async fn fill_from(source: &Segments, start: u64) -> Result<(), String> {
     let length = source.0.size();
-    let mut position = 0;
+    let mut position = start;
+    let mut wrapped = false;
     for _ in 0..MAX_CHUNKS {
-        if complete(source) || position == length {
+        if complete(source) || (wrapped && position >= start) {
             break;
         }
         let (chunk, _) = super::fetch(source, length, position, super::READ_TIMEOUT).await?;
         position = chunk.offset + chunk.data.len() as u64;
+        if position == length {
+            if wrapped || start == 0 {
+                break;
+            }
+            wrapped = true;
+            position = 0;
+        }
     }
     if complete(source) {
         Ok(())
