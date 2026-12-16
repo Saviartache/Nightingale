@@ -38,12 +38,20 @@ fn surface(theme: &iced::Theme) -> iced::Color {
     uikit::color::mix(palette.background, palette.text, surface::L3)
 }
 
+fn player_background(content: View<'_>) -> Grain<'_, Msg> {
+    let panel = Grain::new(content).background(surface);
+    if cfg!(windows) {
+        panel.intensity(0.02)
+    } else {
+        panel
+    }
+}
+
 pub(super) fn view<'a>(model: &'a Model, window: &Window) -> View<'a> {
     let panels = &window.panels;
     let compact = window.compact_height();
     if compact.is_none() && panels.super_mini() {
-        return Grain::new(header::compact(model, panels, SUPER_MINI_SIZE.height))
-            .background(surface)
+        return player_background(header::compact(model, panels, SUPER_MINI_SIZE.height))
             .radius(pill_radius())
             .w(Fill)
             .h(Fill)
@@ -71,7 +79,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &Window) -> View<'a> {
         .width(Fill)
         .into()
     };
-    let player = Grain::new(player).background(surface).radius(corners);
+    let player = player_background(player).radius(corners);
     let (fold_bands, fold_queue) = panels.folding_panels();
     let fold_bands = fold_bands || compact.is_some() && panels.bands;
     let fold_queue = fold_queue || compact.is_some() && panels.queue;

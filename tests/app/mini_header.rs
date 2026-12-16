@@ -3,6 +3,30 @@ use crate::platform::desktop::SUPER_MINI_SIZE;
 use iced::keyboard::{self, Modifiers};
 
 #[tokio::test]
+async fn grain_stays_subtle_and_consistent_in_both_mini_modes() {
+    let mut renderer = renderer().await;
+    let (_temp, model) = model();
+    let (mut window, _) = opened(MINI_SIZE);
+    let theme = uikit::ThemeType::Dark.to_iced_theme();
+    let mut contrast = |window: &chrome::Window, size| {
+        let frame = render::snapshot(&mut renderer, view(&model, window), size, &theme, 1);
+        // Empty strip between the track labels and the clock in both layouts.
+        let samples = (180..216).map(|x| frame[(x, 12)][1]);
+        samples.clone().max().unwrap() - samples.min().unwrap()
+    };
+    let regular = contrast(&window, MINI_SIZE);
+    let _ = window.toggle_super_mini();
+    mini_fold::advance(&mut window, 200);
+    let _ = window.update(chrome::Action::Resized(frame::outer(SUPER_MINI_SIZE)));
+    let compact = contrast(&window, SUPER_MINI_SIZE);
+    let limit = if cfg!(windows) { 8 } else { 18 };
+    for spread in [regular, compact] {
+        assert!((1..=limit).contains(&spread), "grain contrast = {spread}");
+    }
+    assert!(regular.abs_diff(compact) <= 1);
+}
+
+#[tokio::test]
 async fn alt_click_minimizes_the_window_and_only_affects_the_yellow_control() {
     let renderer = renderer().await;
     let (_temp, model) = model();
