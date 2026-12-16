@@ -20,6 +20,9 @@ fn callback_rejects_noncanonical_targets_and_ambiguous_authorization() {
         "/login?code=x&state=state_123&next=https://redirect.invalid/",
         "/login?state=state_123&code=x&code=y",
         "/login?state=state_123&code=x&error=access_denied",
+        "/login?state=state_123&code=x&error_description=invalid",
+        "/login?state=state_123&error=unknown&error=access_denied",
+        "/login?state=state_123&error=unknown&error_description=a&error_description=b",
         "/login?code=x&state=state_123&state=state_123",
         "/login?code=x&state=state_123&%73tate=wrong",
         "/login?state=state_123&code=",
@@ -33,6 +36,18 @@ fn callback_rejects_noncanonical_targets_and_ambiguous_authorization() {
     ] {
         assert!(parse(request(path, HOST).as_bytes(), HOST, STATE).is_none());
     }
+}
+
+#[test]
+fn denial_with_an_optional_description_is_final_and_never_echoes_the_message() {
+    let path = "/login?error=access_denied&error_description=secret&state=state_123";
+    let result = parse(request(path, HOST).as_bytes(), HOST, STATE);
+    assert_eq!(result, Some(Err(CANCELLED)));
+    let path = "/login?error_description=secret&state=state_123&error=unauthorized_client";
+    assert_eq!(
+        parse(request(path, HOST).as_bytes(), HOST, STATE),
+        Some(Err(FAILED))
+    );
 }
 
 #[test]

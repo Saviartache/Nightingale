@@ -1,20 +1,17 @@
-mod callback;
 #[cfg(feature = "desktop")]
 mod saved;
 
+use super::super::pkce::{self, REDIRECT, random};
 use super::web;
-use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use reqwest::{Client, Url, header};
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use std::time::Duration;
-use tokio::{net::TcpListener, time::Instant};
+use tokio::time::Instant;
 
 #[cfg(test)]
 #[path = "../../../../tests/plugins/providers/spotify/oauth.rs"]
 mod tests;
 
-const REDIRECT: &str = "http://127.0.0.1:8989/login";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 const INVALID: &str = "Spotify не подтвердил доступ. Войдите заново";
 const OFFLINE: &str = "Не удалось подключиться к Spotify";
@@ -87,44 +84,17 @@ async fn renew(client: &Client, id: &str, refresh: &str) -> Result<Token, Error>
     Ok(decode(&response, id, Some(refresh))?)
 }
 
-fn random() -> Result<String, String> {
-    let mut bytes = [0; 32];
-    getrandom::fill(&mut bytes).map_err(|_| "Не удалось запустить вход в Spotify")?;
-    Ok(BASE64_URL_SAFE_NO_PAD.encode(bytes))
-}
-
 fn authorize(id: &str, scopes: &str, state: &str, verifier: &str) -> Result<Url, String> {
-    if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Err("Проверьте Client ID приложения Spotify".into());
-    }
-    let challenge = BASE64_URL_SAFE_NO_PAD.encode(Sha256::digest(verifier));
     let mut url = Url::parse("https://accounts.spotify.com/authorize").expect("static URL");
-    url.query_pairs_mut()
-        .append_pair("response_type", "code")
-        .append_pair("client_id", id)
-        .append_pair("scope", scopes)
-        .append_pair("redirect_uri", REDIRECT)
-        .append_pair("state", state)
-        .append_pair("code_challenge_method", "S256")
-        .append_pair("code_challenge", &challenge);
-    Ok(url)
+    url.query_pairs_mut().append_pair("scope", scopes);
+    pkce::authorize(url, id, state, verifier)
 }
 
 pub(super) async fn login(client: &Client, id: &str, scopes: &str) -> Result<Token, String> {
     let state = random()?;
     let verifier = random()?;
     let url = authorize(id, scopes, &state, &verifier)?;
-    let redirect = Url::parse(REDIRECT).expect("fixed loopback callback");
-    let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, redirect.port().unwrap()))
-        .await
-        .map_err(|_| "Порт 8989 для входа в Spotify занят")?;
-    web::open(url).await?;
-    let code = tokio::time::timeout(
-        Duration::from_secs(180),
-        callback::receive(listener, &state),
-    )
-    .await
-    .map_err(|_| "Время входа в Spotify истекло")??;
+    let code = pkce::receive(url, &state).await?;
     let fields = [
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),
@@ -137,14 +107,7 @@ pub(super) async fn login(client: &Client, id: &str, scopes: &str) -> Result<Tok
 }
 
 async fn exchange(client: &Client, fields: &[(&str, &str)]) -> Result<String, Error> {
-    let mut form = Url::parse("about:blank").expect("static URL");
-    form.query_pairs_mut().extend_pairs(fields);
-    let response = client
-        .post(TOKEN_URL)
-        .timeout(Duration::from_secs(15))
-        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(form.query().expect("form fields").to_owned())
-        .send()
+    let response = pkce::exchange(client, TOKEN_URL, fields)
         .await
         .map_err(|_| OFFLINE.to_owned())?;
     if matches!(response.status().as_u16(), 400 | 401) {

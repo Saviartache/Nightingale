@@ -8,11 +8,11 @@ use tokio::{
 };
 
 #[cfg(test)]
-#[path = "../../../../../tests/plugins/providers/spotify/oauth/callback.rs"]
+#[path = "../../../../tests/plugins/providers/pkce/callback.rs"]
 mod tests;
 
-const FAILED: &str = "Не удалось принять ответ Spotify";
-const CANCELLED: &str = "Вход в Spotify отменён";
+const FAILED: &str = "Сервис не подтвердил вход";
+const CANCELLED: &str = "Вход отменён";
 const MAX_BYTES: usize = 8192;
 const MAX_CONNECTIONS: usize = 4;
 type Outcome = Result<String, &'static str>;
@@ -114,23 +114,35 @@ fn parse(bytes: &[u8], host: &str, state: &str) -> Option<Outcome> {
 }
 
 fn params(query: &str, state: &str) -> Option<Outcome> {
-    if query.contains('#') || query.split('&').count() != 2 {
+    if query.contains('#') || !(2..=3).contains(&query.split('&').count()) {
         return None;
     }
     let mut url = Url::parse("about:blank").ok()?;
     url.set_query(Some(query));
     let mut matched = false;
+    let mut description = false;
     let mut outcome = None;
     for (name, value) in url.query_pairs() {
         match name.as_ref() {
-            "state" if value == state => matched = true,
-            "code" if valid_code(&value) => outcome = Some(Ok(value.into_owned())),
-            "error" if value == "access_denied" => outcome = Some(Err(CANCELLED)),
-            "error" if !value.is_empty() => outcome = Some(Err(FAILED)),
+            "state" if !matched && value == state => matched = true,
+            "code" if outcome.is_none() && valid_code(&value) => {
+                outcome = Some(Ok(value.into_owned()))
+            }
+            "error" if outcome.is_none() && !value.is_empty() => {
+                outcome = Some(Err(if value == "access_denied" {
+                    CANCELLED
+                } else {
+                    FAILED
+                }));
+            }
+            "error_description" if !description => description = true,
             _ => return None,
         }
     }
-    if matched { outcome } else { None }
+    if !matched || description && !matches!(outcome, Some(Err(_))) {
+        return None;
+    }
+    outcome
 }
 
 fn valid_code(code: &str) -> bool {

@@ -134,16 +134,21 @@ fn account<'a>(model: &'a Model, id: &str, token: &'a str) -> Modal<'a, Msg> {
     let submit = Msg::Account(Action::SignIn);
     let field = TextInput::new("", token)
         .id("provider-token")
-        .secure(!browser)
+        .secure(id != "spotify")
         .on_input(|s| Msg::Input(Field::Token, s))
         .on_submit(submit.clone());
-    let help = if browser {
+    let help = if id == "spotify" {
         "Кабинет разработчика"
     } else {
         "Как получить токен"
     };
+    let title = match id {
+        "spotify" => format!("{name} · Client ID необязателен"),
+        _ if browser && token.trim().is_empty() => format!("{name} · Enter для входа в браузере"),
+        _ => format!("{name} · OAuth-токен"),
+    };
     form(model, field)
-        .title(format!("Вход · {name}"))
+        .title(title)
         .on_enter(submit)
         .frame_action(help, Msg::Account(Action::OAuth))
 }

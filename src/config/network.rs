@@ -104,6 +104,8 @@ pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     "image-cdn-fa.spotifycdn.com",
     #[cfg(feature = "yandex")]
     "api.music.yandex.net",
+    #[cfg(all(feature = "desktop", feature = "yandex"))]
+    "oauth.yandex.ru",
     #[cfg(feature = "yandex")]
     "avatars.yandex.net",
     #[cfg(feature = "yandex")]

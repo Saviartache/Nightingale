@@ -2,6 +2,8 @@ mod api;
 mod browse;
 mod catalog;
 mod links;
+#[cfg(feature = "desktop")]
+mod oauth;
 mod stream;
 
 use super::{

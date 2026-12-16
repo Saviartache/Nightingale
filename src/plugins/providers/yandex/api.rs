@@ -128,6 +128,11 @@ impl ProviderAccount for Api {
         self.session().header.is_some()
     }
 
+    #[cfg(feature = "desktop")]
+    fn browser_sign_in(&self) -> bool {
+        super::oauth::client_id().is_some()
+    }
+
     fn open_oauth(&self) -> Call<'static, ()> {
         Box::pin(async {
             let id = std::env::var("NIGHTINGALE_YANDEX_CLIENT_ID").ok();
@@ -141,6 +146,14 @@ impl ProviderAccount for Api {
         #[cfg(feature = "desktop")]
         let token = zeroize::Zeroizing::new(token);
         Box::pin(async move {
+            #[cfg(feature = "desktop")]
+            if token.trim().is_empty() && api.browser_sign_in() {
+                if api.session().revision != revision {
+                    return Err("Вход отменён".into());
+                }
+                let header = super::oauth::login(&api.client).await?;
+                return api.authenticate(revision, header).await;
+            }
             let header = authorization(&token)?;
             drop(token);
             api.authenticate(revision, header).await
@@ -169,7 +182,7 @@ fn oauth_url(client_id: Option<&str>) -> Result<Url, String> {
     Ok(url)
 }
 
-fn authorization(token: &str) -> Result<HeaderValue, String> {
+pub(super) fn authorization(token: &str) -> Result<HeaderValue, String> {
     let token = token.trim();
     let error = "Введите только OAuth-токен Яндекс Музыки";
     if !(1..=4096).contains(&token.len())

@@ -7,6 +7,8 @@ mod direct;
 #[cfg(feature = "hitmo")]
 mod hitmo;
 mod local;
+#[cfg(any(feature = "spotify", all(feature = "desktop", feature = "yandex")))]
+mod pkce;
 mod registry;
 #[cfg(feature = "services")]
 mod services;
