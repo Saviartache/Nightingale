@@ -49,6 +49,15 @@
   <sub>Мини-плеер в светлой и тёмной темах. Очередь и эквалайзер можно скрыть по отдельности.</sub>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: no-preference)" srcset="assets/screenshots/fullscreen-animated.svg">
+    <img src="assets/screenshots/fullscreen.svg" width="740" alt="Полноэкранный плеер Nightingale с жёлтой уткой на обложке и золотистыми волнами на тёмном фоне">
+  </picture>
+  <br>
+  <sub>В полноэкранном режиме обложка задаёт цвет волн, а музыка — их движение.</sub>
+</p>
+
 ## Технологии
 
 Плеер написан на Rust. За интерфейс отвечают Iced и rust-ui-kit, за звук — Rodio, за хранение медиатеки — SQLite.
