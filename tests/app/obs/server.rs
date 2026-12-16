@@ -157,6 +157,7 @@ async fn only_serves_embedded_assets_and_rejects_foreign_or_invalid_edits() {
         "/preview.js",
         "/selection.js",
         "/geometry.js",
+        "/guides.js",
         "/schema.json",
         "/icon.svg",
     ] {

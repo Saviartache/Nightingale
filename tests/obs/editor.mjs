@@ -22,6 +22,7 @@ class Element {
     if (this.registry) this.registry['#' + value] = this;
   }
   append(...children) { this.children.push(...children); }
+  contains(node) { return this === node || this.children.some(child => child.contains?.(node)); }
   after(...siblings) { this.siblings = siblings; }
   replaceChildren(...children) { this.children = children; }
   add(child) {
@@ -51,7 +52,7 @@ function frameFixture(dom) {
   for (const [, id] of read('index.html').matchAll(/id="([^"]+)"/g)) {
     nodes[id] = Object.assign(new Element(), { id, getBoundingClientRect: () => rectangle(120, 24) });
   }
-  nodes.cover.getBoundingClientRect = () => rectangle(120, 120);
+  nodes.cover.getBoundingClientRect = () => rectangle(120, 120, 100, 20);
   nodes.progress.getBoundingClientRect = () => rectangle(180, 2, 300, 152);
   nodes.duration.getBoundingClientRect = () => rectangle(40, 20);
   nodes.widget.getBoundingClientRect = () => rectangle(460, 150);
@@ -216,6 +217,7 @@ function drag(dx, dy, grip, options = {}) {
   assert.ok(target);
   viewport.onpointerdown(pointer(0, 0, { target, ...options }));
   viewport.onpointermove(pointer(dx, dy, options));
+  if (grip) guides();
   viewport.onpointerup(pointer(dx, dy, options));
   dom.layout(false);
 }
@@ -237,13 +239,112 @@ test('drag offsets use source pixels and stay within bounds', () => {
 test('hit selection compensates for widget fit and Alt moves the whole widget', () => {
   dom.hit = 'title';
   dom.nodes.widget.style.setProperty('--scale', '.5');
-  drag(20, 5);
+  drag(20, 5, '', { ctrlKey: true });
   assert.deepEqual(dom.hitPoint, [100, 50]);
   assert.equal(el['#layer'].value, 'title');
   assert.equal(el['#group'].value, 'title');
   assert.deepEqual(dom.preview.style, { ...defaults, titleX: 80, titleY: 20 });
-  drag(5, -10, '', { altKey: true });
+  drag(5, -10, '', { altKey: true, ctrlKey: true });
   assert.deepEqual(dom.preview.style, { ...defaults, titleX: 80, titleY: 20, x: 10, y: -20 });
+});
+
+function guides(x, y) {
+  for (const [guide, edge, point] of [[el['#guideX'], 'left', x], [el['#guideY'], 'top', y]]) {
+    assert.equal(guide.hidden, point === undefined);
+    if (!guide.hidden) assert.equal(guide.style[edge], point + 'px');
+  }
+}
+
+test('default snapping aligns each axis independently within five display pixels', () => {
+  assert.equal(el['#snap'].checked, true);
+  dom.hit = 'title';
+  const viewport = el['#viewport'];
+  guides();
+  viewport.onpointerdown(pointer());
+  // At half scale the widget center is x=165 and the canvas center is y=50.
+  viewport.onpointermove(pointer(80, 25));
+  assert.deepEqual(dom.preview.style, { ...defaults, titleX: 170, titleY: 50 });
+  guides(165);
+  viewport.onpointermove(pointer(79, 22));
+  assert.deepEqual(dom.preview.style, { ...defaults, titleX: 158, titleY: 38 });
+  guides(undefined, 50);
+  viewport.onpointermove(pointer(82, 22));
+  assert.deepEqual(dom.preview.style, { ...defaults, titleX: 170, titleY: 38 });
+  guides(165, 50);
+  viewport.onpointerup(pointer(82, 22));
+  guides();
+});
+
+test('Ctrl and Meta bypass active guides temporarily and the toggle disables snapping', () => {
+  dom.hit = 'title';
+  const viewport = el['#viewport'];
+  viewport.onpointerdown(pointer());
+  for (const modifier of ['ctrlKey', 'metaKey']) {
+    viewport.onpointermove(pointer(82, 22));
+    guides(165, 50);
+    const key = modifier === 'ctrlKey' ? 'Control' : 'Meta';
+    viewport.onkeydown({ key, [modifier]: true });
+    guides();
+    assert.deepEqual(dom.preview.style, { ...defaults, titleX: 164, titleY: 44 });
+    viewport.onkeyup({ key });
+    guides(165, 50);
+    viewport.onpointermove(pointer(82, 22, { [modifier]: true }));
+    assert.deepEqual(dom.preview.style, { ...defaults, titleX: 164, titleY: 44 });
+    guides();
+  }
+  viewport.onpointercancel(pointer());
+  assert.deepEqual(dom.preview.style, defaults);
+  el['#snap'].checked = false;
+  el['#snap'].onchange();
+  assert.equal(dom.stored, false);
+  viewport.onpointerdown(pointer());
+  viewport.onpointermove(pointer(82, 22));
+  assert.deepEqual(dom.preview.style, { ...defaults, titleX: 164, titleY: 44 });
+  guides();
+});
+
+test('the whole widget ignores child edges and its canvas guides stay inside the preview', () => {
+  const viewport = el['#viewport'];
+  dom.hit = 'title';
+  viewport.onpointerdown(pointer(0, 0, { altKey: true }));
+  viewport.onpointermove(pointer(58, 14));
+  assert.deepEqual(dom.preview.style, { ...defaults, x: 116, y: 28 });
+  guides();
+  viewport.onpointermove(pointer(31, -10));
+  assert.deepEqual(dom.preview.style, { ...defaults, x: 70, y: -25 });
+  guides(200, 50);
+  viewport.onpointermove(pointer(119, -4));
+  assert.deepEqual(dom.preview.style, { ...defaults, x: 240, y: 0 });
+  guides(399, 99);
+  viewport.onlostpointercapture(pointer());
+  guides();
+});
+
+test('custom HTML snaps to a sibling and skips its moving descendants under parent scaling', () => {
+  el['#example'].click();
+  const layer = (key, rect) => ({ key, label: key, node: Object.assign(new Element(), { getBoundingClientRect: () => rect }) });
+  const parent = layer('a1', rectangle(120, 60));
+  const child = layer('a2', rectangle(30, 20, 318, 82));
+  const hidden = layer('b2', rectangle(30, 20, 318, 82));
+  hidden.node.checkVisibility = () => false;
+  parent.node.append(child.node);
+  dom.nodes.markup.layers = [parent, child, hidden, layer('b1', rectangle(70, 30, 326, 88))];
+  dom.hit = parent.key;
+  dom.layout();
+  const viewport = el['#viewport'];
+  viewport.onpointerdown(pointer());
+  viewport.onpointermove(pointer(49, 16));
+  assert.deepEqual(dom.preview.style.htmlTransforms, { a1: [53, 76, 100, 100] });
+  guides(163, 44);
+  viewport.onkeydown({ key: 'Escape' });
+  assert.deepEqual(dom.preview.style.htmlTransforms, {});
+  guides();
+  viewport.onpointerdown(pointer());
+  viewport.onpointermove(pointer(49, 16));
+  guides(163, 44);
+  dom.nodes.markup.layers = [];
+  dom.layout();
+  guides();
 });
 
 test('menu selection reaches overlapping parts, and hiding one stops its drag', () => {
@@ -251,7 +352,7 @@ test('menu selection reaches overlapping parts, and hiding one stops its drag', 
   menu.value = 'artist';
   menu.onchange();
   dom.hit = 'title';
-  drag(5, 2);
+  drag(5, 2, '', { ctrlKey: true });
   assert.deepEqual(dom.preview.style, { ...defaults, artistX: 10, artistY: 4 });
   const viewport = el['#viewport'];
   viewport.onpointerdown(pointer());
@@ -262,11 +363,11 @@ test('menu selection reaches overlapping parts, and hiding one stops its drag', 
   assert.equal(el['#outline'].hidden, true);
   assert.equal(el['#group'].value, 'artist');
   assert.deepEqual(dom.preview.style, { ...defaults, artistX: 10, artistY: 4 });
-  drag(10, 4);
+  drag(10, 4, '', { ctrlKey: true });
   assert.equal(menu.value, 'title');
   menu.value = '';
   menu.onchange();
-  drag(2, 1);
+  drag(2, 1, '', { ctrlKey: true });
   assert.equal(dom.preview.style.x, 4);
   assert.equal(dom.preview.style.y, 2);
 });
@@ -276,7 +377,7 @@ test('a pointer three display pixels above a thin progress bar selects it and Es
   viewport.onpointerdown(pointer(110, 48));
   assert.deepEqual(dom.hitPoint, [320, 146]);
   assert.equal(el['#layer'].value, 'progress');
-  viewport.onpointermove(pointer(115, 52));
+  viewport.onpointermove(pointer(115, 52, { ctrlKey: true }));
   assert.deepEqual(dom.preview.style, { ...defaults, progressX: 10, progressY: 8 });
   viewport.onkeydown({ key: 'Escape' });
   viewport.onpointermove(pointer(120, 60));
@@ -311,11 +412,11 @@ test('grips resize the selected element, Shift unlocks axes and reset is local',
 test('custom layer transforms account for parent scaling and survive save, reset and undo', async () => {
   el['#example'].click();
   const key = 'f7a500ca';
-  const node = { hidden: false, getBoundingClientRect: () => rectangle(120, 60) };
+  const node = Object.assign(new Element(), { getBoundingClientRect: () => rectangle(120, 60) });
   dom.nodes.markup.layers = [{ key, node, label: 'strong' }];
   dom.hit = key;
   dom.layout();
-  drag(10, 5);
+  drag(10, 5, '', { ctrlKey: true });
   assert.equal(el['#layer'].value, key);
   assert.deepEqual(dom.preview.style.htmlTransforms, { [key]: [10, 20, 100, 100] });
   drag(15, 0, 'e');
@@ -329,6 +430,7 @@ test('custom layer transforms account for parent scaling and survive save, reset
   viewport.onkeydown({ key: 'ArrowRight', preventDefault() {} });
   viewport.onkeydown({ key: 'ArrowUp', shiftKey: true, preventDefault() {} });
   assert.deepEqual(dom.preview.style.htmlTransforms, { [key]: [19, 10, 125, 100] });
+  guides();
   assert.equal(el['#save'].disabled, false);
   el['#resetLayer'].click();
   assert.deepEqual(dom.preview.style.htmlTransforms, {});

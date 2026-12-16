@@ -80,6 +80,14 @@ section { padding: 16px 18px; gap: 12px }
   outline: 1px solid var(--line);
 }
 #viewport:active { cursor: grabbing }
+#guideX, #guideY {
+  position: absolute;
+  background: #ff65ba;
+  box-shadow: 0 0 1px #351126;
+  pointer-events: none;
+}
+#guideX { top: 0; bottom: 0; width: 1px }
+#guideY { left: 0; right: 0; height: 1px }
 .layers { margin-top: 2px }
 #layer { flex: 1; min-width: 100px }
 #outline {

@@ -1,4 +1,5 @@
-import { transform } from './geometry.js';
+import { transform, offsetBounds } from './geometry.js';
+import { guides } from './guides.js';
 
 const $ = selector => document.querySelector(selector);
 const parts = ['X', 'Y', 'ScaleX', 'ScaleY'];
@@ -6,7 +7,7 @@ const identity = [0, 0, 100, 100];
 const builtin = ['cover', 'status', 'provider', 'title', 'artist', 'album', 'quality', 'time', 'progress', 'duration'];
 const selector = builtin.map(id => '#' + id).join(',');
 
-function toolbar(viewport, t) {
+function toolbar(viewport, snap, t) {
   const bar = document.createElement('div');
   bar.className = 'bar layers';
   const label = document.createElement('label');
@@ -17,11 +18,11 @@ function toolbar(viewport, t) {
   const reset = document.createElement('button');
   reset.id = 'resetLayer';
   reset.textContent = t('Сбросить положение и размер', 'Reset position and size');
-  bar.append(label, menu, reset);
+  bar.append(label, menu, snap.label, reset);
   const help = document.createElement('p');
   help.textContent = t(
-    'Тяните за край или угол. Shift позволяет менять пропорции, Alt перемещает весь виджет.',
-    'Drag an edge or corner to resize. Hold Shift to change proportions or Alt to move the whole widget.',
+    'Тяните за край или угол. Shift меняет пропорции, Alt двигает весь виджет, Ctrl или ⌘ отключает привязку.',
+    'Drag an edge or corner to resize. Shift changes proportions, Alt moves the widget, Ctrl or ⌘ disables snapping.',
   );
   $('#stage').after(bar, help);
   viewport.tabIndex = 0;
@@ -64,14 +65,18 @@ function hit(doc, custom, x, y, scale) {
 
 function measure(doc, key, node, custom, values) {
   const [x, y, scaleX, scaleY] = values;
-  const { width, height } = node.getBoundingClientRect();
+  const { left, top, width, height } = node.getBoundingClientRect();
   const fit = Number(doc.getElementById('widget').style.getPropertyValue('--scale')) || 1;
   const [zoomX, zoomY] = custom ? doc.getElementById('markup').zoom(key) : [fit, fit];
-  return { x, y, scaleX, scaleY, width, height, zoomX, zoomY };
+  return { x, y, scaleX, scaleY, left, top, width, height, zoomX, zoomY };
 }
 
-function bindInteraction(viewport, { begin, read, write, select }) {
+function bindInteraction(viewport, { begin, read, write, select, snap }) {
   let drag;
+  function stop() {
+    drag = null;
+    snap.hide();
+  }
   viewport.onpointerdown = event => {
     if (!event.isPrimary || event.button !== 0 || drag) return;
     drag = begin(event);
@@ -79,38 +84,53 @@ function bindInteraction(viewport, { begin, read, write, select }) {
     viewport.focus({ preventScroll: true });
     viewport.setPointerCapture(event.pointerId);
   };
+  function move(event) {
+    const { values, grip, start } = drag;
+    let { dx, dy } = drag;
+    if (drag.align) {
+      if (event.ctrlKey || event.metaKey) snap.hide();
+      else [dx, dy] = drag.align(dx, dy);
+    }
+    write(start ? transform(start, grip, dx, dy, event.shiftKey) : [values[0] + dx, values[1] + dy]);
+  }
   viewport.onpointermove = event => {
     if (!drag || drag.event.pointerId !== event.pointerId) return;
-    const { event: down, factor, values, grip, start } = drag;
-    const dx = (event.clientX - down.clientX) / factor;
-    const dy = (event.clientY - down.clientY) / factor;
-    write(start ? transform(start, grip, dx, dy, event.shiftKey) : [values[0] + dx, values[1] + dy]);
+    drag.dx = (event.clientX - drag.event.clientX) / drag.factor;
+    drag.dy = (event.clientY - drag.event.clientY) / drag.factor;
+    move(event);
   };
   viewport.onpointerup = viewport.onlostpointercapture = event => {
-    if (drag?.event.pointerId === event.pointerId) drag = null;
+    if (drag?.event.pointerId === event.pointerId) stop();
   };
   viewport.onpointercancel = event => {
     if (!drag || drag.event.pointerId !== event.pointerId) return;
     write(drag.values);
-    drag = null;
+    stop();
   };
+  function modifier(event) {
+    if (drag?.align && drag.dx !== undefined && (event.key === 'Control' || event.key === 'Meta')) move(event);
+  }
+  viewport.onkeyup = modifier;
   viewport.onkeydown = event => {
     if (event.key === 'Escape') {
       if (drag) viewport.onpointercancel(drag.event);
       else select('');
       return;
     }
+    if (drag) return modifier(event);
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
-    if (!delta || drag) return;
+    if (!delta) return;
     event.preventDefault();
     const step = event.shiftKey ? 10 : 1;
-    write(read().map((value, i) => i > 1 ? value : Math.max(-7680, Math.min(7680, value + delta[i] * step))));
+    const { min, max } = offsetBounds;
+    write(read().map((value, i) => i > 1 ? value : Math.max(min, Math.min(max, value + delta[i] * step))));
   };
-  return () => { drag = null; };
+  return stop;
 }
 
 export function selection(schema, frame, viewport, style, apply, t) {
-  const { menu, reset, outline } = toolbar(viewport, t);
+  const snap = guides(viewport, t);
+  const { menu, reset, outline } = toolbar(viewport, snap, t);
   const bounds = ['x', 'y'].map(key => schema.fields.find(field => field.key === key));
   const scale = () => viewport.getBoundingClientRect().width / frame.width;
   const nodes = new Map();
@@ -172,17 +192,21 @@ export function selection(schema, frame, viewport, style, apply, t) {
     const factor = rect.width / frame.width;
     const x = (event.clientX - rect.left) / factor;
     const y = (event.clientY - rect.top) / factor;
-    const grip = event.target.dataset.grip || '';
+    const grip = event.altKey ? '' : event.target.dataset.grip || '';
     if (event.altKey || (pinned && !selected)) select('');
     else if (!grip && !(pinned && selected && contains(nodes.get(selected), x, y))) {
       select(hit(doc, style.customHtml, x, y, factor));
     }
     const values = read();
-    const start = selected && measure(doc, selected, nodes.get(selected), style.customHtml, values);
-    return { event, factor, values, grip, start };
+    const node = nodes.get(selected);
+    const start = node && measure(doc, selected, node, style.customHtml, values);
+    const root = doc.getElementById(style.customHtml ? 'markup' : 'widget');
+    const drag = { event, factor, values, grip, start };
+    drag.align = snap.prepare(drag, { frame, root, node, nodes, bounds });
+    return drag;
   }
 
-  const stop = bindInteraction(viewport, { begin, read, write, select });
+  const stop = bindInteraction(viewport, { begin, read, write, select, snap });
   menu.onchange = () => select(menu.value, { fromMenu: true });
   reset.onclick = () => write(identity);
   return (rebuild = true) => {

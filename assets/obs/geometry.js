@@ -1,4 +1,5 @@
 const LIMIT = 7680;
+export const offsetBounds = { min: -LIMIT, max: LIMIT };
 const MIN = 5;
 const MAX = 1000;
 
