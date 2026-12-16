@@ -170,7 +170,7 @@ impl Model {
                 }
                 self.play(source)
             }
-            Err(error) => self.error(error),
+            Err(error) => self.unavailable(error),
         }
     }
 

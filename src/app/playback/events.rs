@@ -1,4 +1,7 @@
 use super::*;
+use crate::core::queue::Repeat;
+
+const MAX_AUTO_SKIPS: u8 = 2;
 
 impl Model {
     pub(in crate::app) fn audio(&mut self, revision: u64, event: PlaybackEvent) -> Task<Message> {
@@ -16,6 +19,7 @@ impl Model {
                 next
             }
             PlaybackEvent::Started(duration) => {
+                self.player.auto_skips = 0;
                 self.player.queue.mark_played();
                 if duration != 0 {
                     self.player.duration = duration;
@@ -29,12 +33,35 @@ impl Model {
                 if self.config.auto_advance && self.player.playing && self.step_queue(true, true) {
                     // The worker has drained the previous source. Keep its device for handoff.
                     self.player.active = false;
-                    return self.start(0, false, Write::step(&self.player.queue, before));
+                    let next = self.start(0, false, Write::step(&self.player.queue, before));
+                    if self.player.queue.repeat != Repeat::One {
+                        self.player.auto_skips = MAX_AUTO_SKIPS;
+                    }
+                    return next;
                 }
                 self.player.queue.mark_played();
                 self.finish_track()
             }
         }
+    }
+
+    pub(super) fn unavailable(&mut self, error: String) -> Task<Message> {
+        let remaining = std::mem::take(&mut self.player.auto_skips);
+        if remaining == 0
+            || !self.config.auto_advance
+            || self.player.queue.repeat == Repeat::One
+            || !self.can_skip(true)
+        {
+            return self.error(error);
+        }
+        let before = self.player.queue.tracks.len();
+        if !self.step_queue(true, false) {
+            return self.error(error);
+        }
+        self.notify(Ok(format!("Трек пропущен · {error}")));
+        let next = self.start(0, false, Write::step(&self.player.queue, before));
+        self.player.auto_skips = remaining - 1;
+        next
     }
 
     fn failed(&mut self, error: String) -> Task<Message> {

@@ -8,6 +8,8 @@ mod navigation;
 mod past;
 #[path = "playback/prefetch.rs"]
 mod prefetch;
+#[path = "playback/unavailable.rs"]
+mod unavailable;
 
 use super::*;
 use crate::plugins::providers::{Call, MusicProvider, ProviderCapabilities};

@@ -35,6 +35,7 @@ pub(super) struct Playback {
     recorded: bool,
     checkpoint: u64,
     retry_cached: bool,
+    auto_skips: u8,
     sources: Sources,
     ahead: Ahead,
     continuation: continuation::State,
@@ -81,6 +82,7 @@ impl Playback {
             recorded: false,
             checkpoint: 0,
             retry_cached: false,
+            auto_skips: 0,
             sources: Sources::default(),
             ahead: Ahead::default(),
             continuation: continuation::State::default(),
@@ -220,6 +222,7 @@ impl Model {
     }
 
     pub(super) fn stop(&mut self) {
+        self.player.auto_skips = 0;
         self.cancel_prefetch();
         self.interrupt();
         self.publish();
@@ -246,6 +249,7 @@ impl Model {
             return Task::none();
         };
         self.interrupt();
+        self.player.auto_skips = 0;
         self.player.queued_only = false;
         self.player.position = position;
         self.player.duration = track.duration_ms;
