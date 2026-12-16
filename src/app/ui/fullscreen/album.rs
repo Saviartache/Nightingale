@@ -3,7 +3,9 @@ use iced::advanced::image::{Handle, Image, Renderer as _};
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
 use iced::time::Duration;
-use iced::{Animation, Element, Event, Length, Rectangle, Renderer, Size, Theme, window};
+use iced::{
+    Animation, Color, Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector, window,
+};
 use std::{cell::Cell, rc::Rc};
 
 // Iced updates the top of a stack first. The controls report the actual
@@ -14,11 +16,43 @@ pub(super) struct Slot(Rc<Cell<Placement>>);
 #[derive(Default, Clone, Copy)]
 struct Placement {
     side: f32,
-    rect: Rectangle,
+    bounds: Rectangle,
+    position: Position,
     fade: f32,
+    tint: Option<Color>,
+}
+
+#[derive(Default, Clone, Copy)]
+pub(super) struct Position {
+    side: f32,
+    offset: Vector,
+}
+
+impl Position {
+    pub(super) fn rect(self, bounds: Rectangle, fade: f32) -> Rectangle {
+        let side = self.side.min(bounds.width).min(bounds.height);
+        let center = bounds.center() + self.offset * (1.0 - fade);
+        Rectangle {
+            x: (center.x - side * 0.5).clamp(bounds.x, bounds.x + (bounds.width - side)),
+            y: (center.y - side * 0.5).clamp(bounds.y, bounds.y + (bounds.height - side)),
+            width: side,
+            height: side,
+        }
+    }
 }
 
 impl Slot {
+    pub(super) fn set_tint(&self, tint: Option<Color>) {
+        self.0.set(Placement {
+            tint,
+            ..self.0.get()
+        });
+    }
+
+    pub(super) fn tint(&self) -> Option<Color> {
+        self.0.get().tint
+    }
+
     pub(super) fn set_side(&self, side: f32) {
         self.0.set(Placement {
             side,
@@ -34,11 +68,10 @@ impl Slot {
             // A compact layout may leave no room for artwork beside the controls.
             bounds.width.min(bounds.height) * 0.68 * fade
         };
-        placement.rect = Rectangle {
-            x: bounds.center_x() - side * 0.5,
-            y: bounds.center_y() - side * 0.5,
-            width: side,
-            height: side,
+        placement.bounds = bounds;
+        placement.position = Position {
+            side,
+            offset: Vector::ZERO,
         };
         placement.fade = fade;
         self.0.set(placement);
@@ -46,13 +79,12 @@ impl Slot {
 
     fn place(&self, active: Rectangle) {
         let mut placement = self.0.get();
-        let offset = placement.rect.center() - active.center();
-        placement.rect = active + offset * placement.fade;
+        placement.position.offset = active.center() - placement.bounds.center();
         self.0.set(placement);
     }
 
-    pub(super) fn rect(&self) -> Rectangle {
-        self.0.get().rect
+    pub(super) fn position(&self) -> Position {
+        self.0.get().position
     }
 
     pub(super) fn fade(&self) -> f32 {
@@ -141,7 +173,8 @@ impl Widget<Msg, Theme, Renderer> for Reveal {
         if opacity > 0.0 {
             let mut image = Image::new(self.handle.clone()).opacity(opacity).snap(true);
             image.border_radius = radius::SURFACE.into();
-            let rect = self.slot.rect();
+            let placement = self.slot.0.get();
+            let rect = placement.position.rect(placement.bounds, placement.fade);
             renderer.draw_image(image, rect, rect);
         }
     }

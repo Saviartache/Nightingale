@@ -2,6 +2,9 @@ use super::*;
 use iced::advanced::renderer::Headless;
 use iced::window::RedrawRequest;
 
+#[path = "fullscreen_transition.rs"]
+mod transition;
+
 #[tokio::test]
 async fn artwork_tints_both_the_grid_and_the_timeline_until_the_track_changes() {
     let mut renderer = renderer().await;

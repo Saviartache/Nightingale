@@ -29,12 +29,15 @@ const TITLE_SIZE: f32 = 22.0;
 const ARTIST_SIZE: f32 = 16.0;
 
 fn artwork_theme(accent: Color) -> Theme {
+    let base = THEME.palette();
+    let primary = mix(accent, Color::WHITE, 0.44);
+    let background = mix(color!(0x050505), accent, 0.042);
     Theme::custom(
         "Nightingale",
         iced::theme::Palette {
-            primary: mix(accent, Color::WHITE, 0.44),
-            background: mix(color!(0x050505), accent, 0.042),
-            ..THEME.palette()
+            primary: mix(base.primary, primary, accent.a),
+            background: mix(base.background, background, accent.a),
+            ..base
         },
     )
 }
@@ -47,11 +50,10 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
     let slot = album::Slot::default();
     let pixels = grid::view(model, corner, accent, slot.clone());
     let layout = slot.clone();
-    let wash = match accent {
-        Some(color) => with_alpha(mix(NIGHT, color, 0.42), 0.22),
-        None => with_alpha(NIGHT, 0.06),
-    };
+    let palette = slot.clone();
     let backdrop = container(Space::new().width(Fill).height(Fill)).style(move |_| {
+        let tint = palette.tint().or(accent).unwrap_or(Color::TRANSPARENT);
+        let wash = with_alpha(mix(NIGHT, tint, 0.42 * tint.a), 0.06 + 0.16 * tint.a);
         container::Style::default()
             .background(wash)
             .border(iced::Border::default().rounded(iced::border::bottom(corner)))
@@ -80,13 +82,14 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
         .padding(if small { [16, 24] } else { [24, 48] })
         .into()
     });
-    let body: View<'_> = match accent {
-        Some(color) => themer(Some(artwork_theme(color)), body).into(),
-        None => body.into(),
-    };
     let pinned =
         model.fullscreen.queue_open || model.equalizer_focus.is_some() || model.notice.is_some();
-    stack![backdrop, pixels, idle::controls(body, pinned, layout)].into()
+    let controls = idle::controls(body.into(), pinned, layout);
+    let controls: View<'_> = match accent {
+        Some(color) => themer(Some(artwork_theme(color)), controls).into(),
+        None => controls,
+    };
+    stack![backdrop, pixels, controls].into()
 }
 
 fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {

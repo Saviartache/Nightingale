@@ -214,10 +214,11 @@ impl Widget<Msg, Theme, Renderer> for Controls<'_> {
         viewport: &Rectangle,
     ) {
         if tree.state.downcast_ref::<State>().fade < 1.0 {
+            let changing = self.slot.tint().map(super::artwork_theme);
             self.content.as_widget().draw(
                 &tree.children[0],
                 renderer,
-                theme,
+                changing.as_ref().unwrap_or(theme),
                 style,
                 layout,
                 cursor,

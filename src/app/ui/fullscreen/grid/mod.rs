@@ -1,4 +1,5 @@
 mod matte;
+mod morph;
 mod pipeline;
 
 #[cfg(test)]
@@ -12,6 +13,7 @@ use iced::mouse::Cursor;
 use iced::time::{Duration, Instant};
 use iced::widget::{image, shader};
 use iced::{Color, Event, Fill, Point, Rectangle, mouse, touch, window};
+use morph::{Artwork, LAYERS, Morph};
 
 pub(super) const INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const MAX_RIPPLES: usize = 8;
@@ -114,6 +116,8 @@ impl Response {
 struct Motion {
     last: Option<Instant>,
     next: Option<Instant>,
+    morph: Option<Morph>,
+    album: album::Position,
     phases: [f64; 3],
     bend: [f32; 3],
     revision: u64,
@@ -125,6 +129,14 @@ impl Motion {
     fn advance(&mut self, now: Instant, grid: &Grid, bounds: Rectangle) {
         let last = self.last.replace(now);
         let elapsed = now.duration_since(last.unwrap_or(now));
+        // A missing cover has no layout. Retain the outgoing cover's position
+        // relative to the window center until its last pixels have faded.
+        if grid.cover.is_some() {
+            self.album = grid.slot.position();
+        }
+        let morph = self.morph.get_or_insert_with(|| Morph::new(grid));
+        morph.advance(elapsed, grid);
+        grid.slot.set_tint(morph.tint());
         let dt = elapsed.as_secs_f64().min(0.1);
         let speed = f64::from(grid.options.speed);
         if self.revision != grid.revision || elapsed > Duration::from_millis(500) {
@@ -180,7 +192,7 @@ impl Motion {
 struct Frame {
     album: Rectangle,
     fade: f32,
-    cover: Option<image::Handle>,
+    layers: [Option<Artwork>; LAYERS],
     options: PixelGrid,
     accent: Option<Color>,
     phases: [f32; 3],
@@ -221,7 +233,8 @@ impl shader::Program<Msg> for Grid {
         match event {
             Event::Window(window::Event::RedrawRequested(now)) if bounds.area() > 0.0 => {
                 state.advance(*now, self, bounds);
-                (self.options.speed > 0.0 || !state.ripples.is_empty())
+                let moving = self.options.speed > 0.0 || !state.ripples.is_empty();
+                (moving || self.slot.tint().is_some())
                     .then(|| shader::Action::request_redraw_at(state.deadline(*now)))
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
@@ -247,12 +260,14 @@ impl Grid {
         for (row, ring) in ripples.iter_mut().zip(&state.ripples) {
             *row = ring.uniform();
         }
+        let morph = state.morph.as_ref();
+        let fade = self.slot.fade();
         Frame {
-            album: self.slot.rect() - iced::Vector::new(bounds.x, bounds.y),
-            fade: self.slot.fade(),
-            cover: self.cover.clone(),
+            album: state.album.rect(Rectangle::with_size(bounds.size()), fade),
+            fade,
+            layers: morph.map_or_else(|| Morph::new(self).layers, |art| art.layers.clone()),
             options: self.options,
-            accent: self.accent,
+            accent: self.slot.tint().or(self.accent),
             phases: state.phases.map(|phase| phase as f32),
             bend: state.bend,
             audio: state.audio,

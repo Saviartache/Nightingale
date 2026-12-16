@@ -12,13 +12,14 @@ struct Grid {
     count: f32,
     audio: vec4f, // bass, midrange, treble, attack
     accent: vec4f,
-    album: vec4f, // top left, logical side, texture side
+    album: vec4f, // top left, logical side, layer count
     fade: f32,
+    layers: array<vec4f, 3>, // texture side, index, early and late weights
     ripples: array<vec4f, 8>, // center, radius, amplitude
 }
 
 @group(0) @binding(0) var<uniform> grid: Grid;
-@group(0) @binding(1) var art: texture_2d<f32>;
+@group(0) @binding(1) var art: texture_2d_array<f32>;
 
 struct Vertex {
     @builtin(position) position: vec4f,
@@ -87,27 +88,47 @@ fn intensity(center: vec2f, cell: vec2f) -> vec2f {
     return saturate(vec2f(base, 0.0) + vec2f(pixels, soft + ring) * shade * contrast);
 }
 
-// Sample the thumbnail at cell centers, on the same lattice as the music.
-fn artwork(center: vec2f, energy: vec2f) -> vec4f {
-    let side = grid.album.w;
-    let offset = center - grid.album.xy;
-    let edge = min(offset, grid.album.z - offset);
-    if side < 1.0 || min(edge.x, edge.y) < 0.0 { return vec4f(0.0); }
-    let texel = min(floor(offset * (side / grid.album.z)), vec2f(side - 1.0));
-    let color = textureLoad(art, vec2i(texel), 0);
-    let feather = clamp(grid.album.z * 0.06, grid.pitch * 1.5, grid.pitch * 5.0);
-    let opacity = smoothstep(0.0, feather, min(edge.x, edge.y));
+fn thumbnail(uv: vec2f, layer: vec4f, light: f32) -> vec4f {
+    let side = layer.x;
+    let texel = min(floor(uv * side), vec2f(side - 1.0));
+    let color = textureLoad(art, vec2i(texel), i32(layer.y), 0);
     // Luma alone would mistake saturated blues and reds for shadows.
     let peak = max(color.r, max(color.g, color.b));
     let luma = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
     let value = mix(luma, peak, 0.75);
-    let light = dot(energy, vec2f(0.8, 0.2));
     let priority = smoothstep(0.05, 0.38 + 0.26 * light, value);
 
     // Light the original hue, lifting midtones while reserving headroom for white.
     let neutral = min(color.r, min(color.g, color.b));
     let exposure = mix(0.88 - 0.19 * neutral, 1.0, light) + 0.46 * (1.0 - peak);
-    return vec4f(color.rgb * exposure, color.a * opacity * priority);
+    return vec4f(color.rgb * exposure, color.a * priority);
+}
+
+fn artwork(center: vec2f, cell: vec2f, energy: vec2f) -> vec4f {
+    let offset = center - grid.album.xy;
+    let edge = min(offset, grid.album.z - offset);
+    if grid.album.w < 1.0 || min(edge.x, edge.y) < 0.0 { return vec4f(0.0); }
+    let uv = offset / grid.album.z;
+    let light = dot(energy, vec2f(0.8, 0.2));
+    var color: vec4f;
+    if grid.album.w == 1.0 && grid.layers[0].w == 1.0 && grid.layers[0].z == 1.0 {
+        color = thumbnail(uv, grid.layers[0], light);
+    } else {
+        // Fixed delays let neighboring cells change in soft clusters.
+        let cluster = sin(cell.x * 0.31 + sin(cell.y * 0.44)) * cos(cell.y * 0.27);
+        let delay = 0.2 + 0.2 * cluster + 0.6 * hash(cell);
+        // Weight the lit pixels by visible area, preserving holes in each mask.
+        for (var i = 0u; i < u32(grid.album.w); i++) {
+            let layer = grid.layers[i];
+            let pixel = thumbnail(uv, layer, light);
+            let weight = mix(layer.z, layer.w, delay);
+            color += vec4f(pixel.rgb, 1.0) * (pixel.a * weight);
+        }
+        color = vec4f(color.rgb / max(color.a, 0.00001), color.a);
+    }
+    let feather = clamp(grid.album.z * 0.06, grid.pitch * 1.5, grid.pitch * 5.0);
+    color.a *= smoothstep(0.0, feather, min(edge.x, edge.y));
+    return color;
 }
 
 @vertex
@@ -126,7 +147,7 @@ fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index: u
     let energy = intensity(center, cell);
     out.light = energy.x;
     out.aura = energy.y;
-    out.cover = artwork(center, energy);
+    out.cover = artwork(center, cell, energy);
     out.opacity = select(0.975, grid.fade, vertex >= 4u);
     return out;
 }

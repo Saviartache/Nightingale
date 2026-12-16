@@ -25,6 +25,87 @@ fn grid() -> Grid {
 }
 
 #[test]
+fn fast_skips_keep_pixel_weights_normalized_and_release_old_images() {
+    let mut grid = grid();
+    let mut state = Motion::default();
+    let start = Instant::now();
+    let mut last = None;
+    for frame in 0..96 {
+        if frame < 36 && frame % 4 == 0 {
+            let cover = image::Handle::from_rgba(1, 1, vec![frame as u8, 0, 225, 255]);
+            last = Some(cover.id());
+            grid.cover = Some(cover);
+            grid.accent = Some(Color::from_rgb(0.0, frame as f32 / 64.0, 1.0));
+        }
+        grid.revision += 1;
+        state.advance(start + INTERVAL * frame, &grid, BOUNDS);
+        let frame = grid.frame(&state, BOUNDS);
+        for channel in 0..2 {
+            let weight: f32 = frame
+                .layers
+                .iter()
+                .flatten()
+                .map(|a| a.weight[channel])
+                .sum();
+            assert!((weight - 1.0).abs() < 0.00001);
+        }
+    }
+    assert!(grid.slot.tint().is_none());
+    let frame = grid.frame(&state, BOUNDS);
+    let mut visible = frame.layers.iter().flatten();
+    assert_eq!(visible.next().map(|a| a.cover.id()), last);
+    assert!(visible.next().is_none());
+    assert_eq!(frame.accent, grid.accent);
+}
+
+#[test]
+fn a_fourth_cover_never_flashes_the_skipped_third_image() {
+    let mut grid = grid();
+    let mut state = Motion::default();
+    let start = Instant::now();
+    let mut skipped = None;
+    for (ms, color) in [(0, 0), (100, 1), (300, 2), (350, 3)] {
+        let cover = image::Handle::from_rgba(1, 1, vec![color, 0, 0, 255]);
+        if color == 2 {
+            skipped = Some(cover.id());
+        }
+        grid.cover = Some(cover);
+        state.advance(start + Duration::from_millis(ms), &grid, BOUNDS);
+    }
+    for ms in (350..=1200).step_by(10) {
+        state.advance(start + Duration::from_millis(ms), &grid, BOUNDS);
+        for art in grid.frame(&state, BOUNDS).layers.iter().flatten() {
+            if Some(art.cover.id()) == skipped {
+                assert!(art.weight[0] < 0.05 && art.weight[1] < 0.05);
+            }
+        }
+    }
+    assert!(grid.slot.tint().is_none());
+}
+
+#[test]
+fn a_disappearing_cover_follows_the_window_center_and_idle_controls() {
+    let mut grid = grid();
+    let mut state = Motion::default();
+    let now = Instant::now();
+    grid.cover = Some(image::Handle::from_rgba(1, 1, vec![255; 4]));
+    grid.slot.set_side(300.0);
+    grid.slot.begin_frame(BOUNDS, 1.0);
+    state.advance(now, &grid, BOUNDS);
+    grid.cover = None;
+    grid.slot = album::Slot::default();
+    let wide = Rectangle {
+        width: 1400.0,
+        ..BOUNDS
+    };
+    grid.slot.begin_frame(wide, 1.0);
+    state.advance(now + INTERVAL, &grid, wide);
+    let frame = grid.frame(&state, wide);
+    assert_eq!(frame.album.center(), Point::new(700.0, 300.0));
+    assert_eq!(frame.album.width, 300.0);
+}
+
+#[test]
 fn redraws_keep_their_cadence_without_a_backlog_after_a_stall() {
     let mut state = Motion::default();
     let now = Instant::now();
@@ -151,11 +232,12 @@ async fn artwork_preserves_highlights_and_lets_the_line_through_its_shadows() {
     }
     let bounds = Rectangle::with_size(iced::Size::new(448.0, 448.0));
     let mut render = |cover| {
-        let mut frame = grid().frame(&Motion::default(), bounds);
-        frame.accent = Some(Color::from_rgb(0.13, 0.52, 1.0));
+        let mut grid = grid();
+        grid.cover = cover;
+        grid.accent = Some(Color::from_rgb(0.13, 0.52, 1.0));
+        let mut frame = grid.frame(&Motion::default(), bounds);
         frame.audio = [0.9; 4];
         frame.album = bounds;
-        frame.cover = cover;
         renderer.reset(bounds);
         renderer.draw_primitive(bounds, pipeline::Layer(Some(frame)));
         let pixels =

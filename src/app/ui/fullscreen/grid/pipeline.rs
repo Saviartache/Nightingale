@@ -1,11 +1,11 @@
-use super::{Frame, MAX_RIPPLES, matte};
+use super::{Frame, LAYERS, MAX_RIPPLES, matte};
 use iced::advanced::image;
 use iced::widget::shader;
 use iced::{Rectangle, wgpu};
 
 const SOURCE: &str = include_str!("pixel_grid.wgsl");
 
-const HEADER: usize = 8;
+const HEADER: usize = 8 + LAYERS;
 const TEXTURE_SIDE: u32 = 128;
 type Uniforms = [[f32; 4]; HEADER + MAX_RIPPLES];
 
@@ -21,7 +21,7 @@ pub(super) struct Pipeline {
     buffer: wgpu::Buffer,
     group: wgpu::BindGroup,
     texture: wgpu::Texture,
-    uploaded: Option<image::Id>,
+    uploaded: [Option<image::Id>; LAYERS],
     linear: bool,
     cells: u32,
     fading: bool,
@@ -89,7 +89,7 @@ impl shader::Pipeline for Pipeline {
             buffer,
             group,
             texture,
-            uploaded: None,
+            uploaded: [None; LAYERS],
             linear: format.is_srgb(),
             cells: 0,
             fading: false,
@@ -103,7 +103,7 @@ fn album_texture(device: &wgpu::Device) -> wgpu::Texture {
         size: wgpu::Extent3d {
             width: TEXTURE_SIDE,
             height: TEXTURE_SIDE,
-            depth_or_array_layers: 1,
+            depth_or_array_layers: LAYERS as u32,
         },
         mip_level_count: 1,
         sample_count: 1,
@@ -116,13 +116,13 @@ fn album_texture(device: &wgpu::Device) -> wgpu::Texture {
 }
 
 impl Pipeline {
-    fn upload(&mut self, queue: &wgpu::Queue, cover: Option<&image::Handle>) -> f32 {
-        let Some(image::Handle::Rgba {
+    fn upload(&mut self, queue: &wgpu::Queue, layer: usize, cover: &image::Handle) -> f32 {
+        let image::Handle::Rgba {
             id,
             width,
             height,
             pixels,
-        }) = cover
+        } = cover
         else {
             return 0.0;
         };
@@ -133,10 +133,12 @@ impl Pipeline {
             return 0.0;
         }
         // The cached preview and its replacement icon have distinct handles.
-        if self.uploaded != Some(*id) {
+        if self.uploaded[layer] != Some(*id) {
             let masked = matte::soften(pixels, *width as usize);
+            let mut destination = self.texture.as_image_copy();
+            destination.origin.z = layer as u32;
             queue.write_texture(
-                self.texture.as_image_copy(),
+                destination,
                 masked.as_deref().unwrap_or(pixels),
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
@@ -149,7 +151,7 @@ impl Pipeline {
                     depth_or_array_layers: 1,
                 },
             );
-            self.uploaded = Some(*id);
+            self.uploaded[layer] = Some(*id);
         }
         *width as f32
     }
@@ -217,15 +219,23 @@ impl Frame {
         data[3] = [bass, mid, treble, self.count as f32];
         data[4] = self.audio;
         if let Some(color) = self.accent {
-            data[5] = [color.r, color.g, color.b, 1.0];
+            data[5] = [color.r, color.g, color.b, color.a];
         }
-        let side = if self.album.width > 0.0 {
-            pipeline.upload(queue, self.cover.as_ref())
-        } else {
-            0.0
-        };
-        data[6] = [self.album.x, self.album.y, self.album.width, side];
+        data[6] = [self.album.x, self.album.y, self.album.width, 0.0];
         data[7][0] = self.fade;
+        if self.album.width > 0.0 {
+            let mut count = 0;
+            for (i, slot) in self.layers.iter().enumerate() {
+                let Some(art) = slot else { continue };
+                let side = pipeline.upload(queue, i, &art.cover);
+                if side > 0.0 {
+                    let [early, late] = art.weight;
+                    data[8 + count] = [side, i as f32, early, late];
+                    count += 1;
+                }
+            }
+            data[6][3] = count as f32;
+        }
         pipeline.fading = self.fade > 0.0 && self.fade < 1.0;
         data[HEADER..].copy_from_slice(&self.ripples);
         let columns = (bounds.width / pitch).ceil() as u32;
