@@ -16,16 +16,17 @@ import io.github.saviartache.nightingale.Transfer
 
 @Composable
 internal fun Library(catalog: Catalog, open: () -> Unit) {
+    val lang = LocalLanguage.current
     var create by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Playlist?>(null) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("Мои плейлисты", Modifier.weight(1f).padding(start = 4.dp), size = 20)
-            Tool(Glyph.ADD_PLAYLIST, "Новый плейлист", Face.Primary) { create = true }
+            Label(lang.myPlaylists, Modifier.weight(1f).padding(start = 4.dp), size = 20)
+            Tool(Glyph.ADD_PLAYLIST, lang.newPlaylist, Face.Primary) { create = true }
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outline)
         if (catalog.playlists.isEmpty()) {
-            MenuRow(Glyph.PLUS, "Создать первый плейлист") { create = true }
+            MenuRow(Glyph.PLUS, lang.firstPlaylist) { create = true }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(catalog.playlists, key = { it.id }) { playlist ->
@@ -36,14 +37,14 @@ internal fun Library(catalog: Catalog, open: () -> Unit) {
                             open()
                         }
                     }
-                    Tool(Glyph.DELETE, "Удалить плейлист") { deleting = playlist }
+                    Tool(Glyph.DELETE, lang.deletePlaylist) { deleting = playlist }
                 }
             }
         }
     }
     if (create) InputDialog(false) { create = false }
     deleting?.let {
-        Confirm("Удалить плейлист?", "«${it.name}»", "Удалить", { deleting = null }) {
+        Confirm(lang.confirmDelete, lang.pick("«${it.name}»", "“${it.name}”"), lang.delete, { deleting = null }) {
             Bridge.send("delete", number = it.id)
         }
     }
@@ -51,8 +52,9 @@ internal fun Library(catalog: Catalog, open: () -> Unit) {
 
 @Composable
 internal fun AddToPlaylist(playlists: List<Playlist>, track: String, dismiss: () -> Unit) {
+    val lang = LocalLanguage.current
     var create by remember { mutableStateOf(false) }
-    PanelDialog("В плейлист", dismiss) {
+    PanelDialog(lang.addToPlaylist, dismiss) {
         LazyColumn(Modifier.heightIn(max = 180.dp)) {
             items(playlists, key = { it.id }) {
                 MenuRow(Glyph.PLAYLIST, it.name) {
@@ -61,24 +63,25 @@ internal fun AddToPlaylist(playlists: List<Playlist>, track: String, dismiss: ()
                 }
             }
         }
-        MenuRow(Glyph.ADD_PLAYLIST, "Новый плейлист") { create = true }
+        MenuRow(Glyph.ADD_PLAYLIST, lang.newPlaylist) { create = true }
     }
     if (create) InputDialog(false) { create = false }
 }
 
 @Composable
 internal fun Download(item: Transfer) {
+    val lang = LocalLanguage.current
     val status = when (item.state) {
-        "running" -> "Скачивание"
-        "queued" -> "В очереди"
-        "paused" -> "Пауза"
-        else -> "Ошибка"
+        "running" -> lang.downloading
+        "queued" -> lang.queued
+        "paused" -> lang.paused
+        else -> lang.error
     }
     val paused = item.state == "paused" || item.state == "failed"
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Label(item.title)
-            Label("$status · ${item.bytes / 1024} КиБ", size = 12, tint = muted)
+            Label("$status · ${item.bytes / 1024} ${lang.kib}", size = 12, tint = muted)
             if (item.total > 0) {
                 LinearProgressIndicator(
                     progress = { (item.bytes.toFloat() / item.total).coerceIn(0f, 1f) },
@@ -86,9 +89,9 @@ internal fun Download(item: Transfer) {
                 )
             }
         }
-        Tool(if (paused) Glyph.PLAY else Glyph.PAUSE, if (paused) "Продолжить" else "Приостановить") {
+        Tool(if (paused) Glyph.PLAY else Glyph.PAUSE, if (paused) lang.resume else lang.pauseDownload) {
             Bridge.send(if (paused) "resumeDownload" else "pauseDownload", item.id)
         }
-        Tool(Glyph.CLOSE, "Отменить загрузку") { Bridge.send("cancelDownload", item.id) }
+        Tool(Glyph.CLOSE, lang.cancelDownload) { Bridge.send("cancelDownload", item.id) }
     }
 }

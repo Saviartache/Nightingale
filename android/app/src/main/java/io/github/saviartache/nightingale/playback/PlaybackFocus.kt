@@ -40,7 +40,7 @@ internal class PlaybackFocus(private val context: Context) {
         if (!active) return
         if (request == null && !acquire()) {
             pause()
-            Toast.makeText(context, "Звук занят другим приложением", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, Bridge.language.value.audioBusy, Toast.LENGTH_SHORT).show()
             return
         }
         prepare(playback.loading)

@@ -66,25 +66,28 @@ internal class DemoLibrary(empty: Boolean) {
         playlist = if (target == "playlist") id else 0
     }
 
-    fun importTrack(): String {
+    fun importTrack(): LocalizedMessage {
         val track = DemoMusic.imports.firstOrNull { it.id !in songs }
-            ?: return "Все демонстрационные файлы уже в медиатеке"
+            ?: return LocalizedMessage("Все демонстрационные файлы уже в медиатеке", "All demo files are in your library")
         songs = linkedMapOf(track.id to track).also { it.putAll(songs) }
         browse("home")
-        return "Добавлено · ${track.title}"
+        return LocalizedMessage("Добавлено · ${track.title}", "Added · ${track.title}")
     }
 
-    fun command(action: String, value: String, number: Long): String? {
+    fun command(action: String, value: String, number: Long): LocalizedMessage? {
         when (action) {
             "browse" -> browse(value, number)
             "search" -> {
                 provider = if (number == 0L) null else {
-                    providers.keys.elementAtOrNull(number.toInt() - 1) ?: return "Сервис недоступен"
+                    providers.keys.elementAtOrNull(number.toInt() - 1)
+                        ?: return LocalizedMessage("Сервис недоступен", "Service unavailable")
                 }
                 query = value.trim()
                 browse("search")
             }
-            "link" -> return "В предпросмотре доступны только демонстрационные треки"
+            "link" -> return LocalizedMessage(
+                "В предпросмотре доступны только демонстрационные треки", "Only demo tracks are available in the preview",
+            )
             "favorite" -> songs[value]?.let { songs[value] = it.copy(favorite = !it.favorite) }
             "login" -> {
                 providers = DemoMusic.providers + ("yandex" to "Яндекс Музыка")
@@ -101,24 +104,29 @@ internal class DemoLibrary(empty: Boolean) {
         return null
     }
 
-    private fun editPlaylist(action: String, value: String, id: Long): String? {
+    private fun editPlaylist(action: String, value: String, id: Long): LocalizedMessage? {
         if (action == "create") {
             val name = value.trim()
-            if (name.isBlank()) return "Введите название плейлиста"
-            if (playlists.keys.any { it.name == name }) return "Плейлист с таким названием уже есть"
+            if (name.isBlank()) return LocalizedMessage("Введите название плейлиста", "Enter a playlist name")
+            if (playlists.keys.any { it.name == name }) {
+                return LocalizedMessage("Плейлист с таким названием уже есть", "A playlist with this name already exists")
+            }
             playlists[Playlist(nextId++, name)] = linkedSetOf()
             return null
         }
-        val item = playlists.keys.find { it.id == id } ?: return "Плейлист не найден"
+        val item = playlists.keys.find { it.id == id }
+            ?: return LocalizedMessage("Плейлист не найден", "Playlist not found")
         when (action) {
             "delete" -> {
                 playlists.remove(item)
                 if (playlist == id) browse("home")
             }
             "add" -> {
-                if (value !in songs) return "Трек не найден"
-                if (!playlists.getValue(item).add(value)) return "Трек уже есть в плейлисте"
-                return "Трек добавлен в плейлист"
+                if (value !in songs) return LocalizedMessage("Трек не найден", "Track not found")
+                if (!playlists.getValue(item).add(value)) {
+                    return LocalizedMessage("Трек уже есть в плейлисте", "This track is already in the playlist")
+                }
+                return LocalizedMessage("Трек добавлен в плейлист", "Track added to playlist")
             }
             "remove" -> playlists.getValue(item).remove(value)
         }

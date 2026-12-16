@@ -34,7 +34,8 @@ internal fun TrackRow(
             else -> Bridge.send("select", track.id)
         }
     }
-    val action = if (playing) "Пауза" else "Слушать"
+    val lang = LocalLanguage.current
+    val action = if (playing) lang.pause else lang.listen
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Tool(
             if (playing) Glyph.PAUSE else Glyph.PLAY, "$action · ${track.title}",
@@ -69,7 +70,7 @@ internal fun TrackRow(
             if (!compact && duration != null) Label(duration, size = 11, tint = muted)
         }
         Tool(
-            Glyph.STAR, if (track.favorite) "Убрать из избранного" else "В избранное",
+            Glyph.STAR, if (track.favorite) lang.unfavorite else lang.favorite,
             if (track.favorite) Face.Primary else Face.Neutral,
         ) { Bridge.send("favorite", track.id) }
         TrackMenu(catalog, track, queue)
@@ -78,6 +79,7 @@ internal fun TrackRow(
 
 @Composable
 private fun TrackMenu(catalog: Catalog, track: Track, queue: Boolean) {
+    val lang = LocalLanguage.current
     var menu by remember(track.id) { mutableStateOf(false) }
     var add by remember(track.id) { mutableStateOf(false) }
     fun perform(action: String, number: Long = 0L) {
@@ -85,7 +87,7 @@ private fun TrackMenu(catalog: Catalog, track: Track, queue: Boolean) {
         Bridge.send(action, track.id, number)
     }
     Box {
-        Tool(Glyph.MORE, "Действия · ${track.title}") { menu = true }
+        Tool(Glyph.MORE, "${lang.actions} · ${track.title}") { menu = true }
         DropdownMenu(
             expanded = menu, onDismissRequest = { menu = false },
             modifier = Modifier.width(264.dp), shape = Surface, containerColor = colors.surface,
@@ -97,19 +99,19 @@ private fun TrackMenu(catalog: Catalog, track: Track, queue: Boolean) {
                 Label(track.title, size = 15)
                 val detail = listOf(track.artist, track.album).filter(String::isNotBlank).joinToString(" · ")
                 if (detail.isNotEmpty()) Label(detail, size = 12, tint = muted)
-                if (track.quality.isNotBlank()) Label(track.quality, size = 11, tint = muted)
+                if (track.quality.isNotBlank()) Label(lang.quality(track.quality), size = 11, tint = muted)
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.outline)
-            if (!queue) MenuRow(Glyph.PLUS, "В конец очереди") { perform("append") }
-            MenuRow(Glyph.ADD_PLAYLIST, "В плейлист") {
+            if (!queue) MenuRow(Glyph.PLUS, lang.append) { perform("append") }
+            MenuRow(Glyph.ADD_PLAYLIST, lang.addToPlaylist) {
                 menu = false
                 add = true
             }
             if (!track.local && track.provider in catalog.downloadable && catalog.transfers.none { it.id == track.id }) {
-                MenuRow(Glyph.DOWNLOAD, "Скачать") { perform("download") }
+                MenuRow(Glyph.DOWNLOAD, lang.download) { perform("download") }
             }
             if (catalog.page == "playlist" && !queue) {
-                MenuRow(Glyph.DELETE, "Убрать из плейлиста") { perform("remove", catalog.playlist) }
+                MenuRow(Glyph.DELETE, lang.removeFromPlaylist) { perform("remove", catalog.playlist) }
             }
         }
     }
@@ -145,6 +147,6 @@ internal fun ProviderMark(track: Track, full: Boolean = false) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Mark(badge.symbol, 20, ink)
-        if (full) Label(badge.name, size = 11, tint = ink)
+        if (full) Label(LocalLanguage.current.provider(badge.name), size = 11, tint = ink)
     }
 }

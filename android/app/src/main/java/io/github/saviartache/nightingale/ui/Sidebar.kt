@@ -25,6 +25,7 @@ internal fun Sidebar(
     theme: () -> Unit,
     onImport: () -> Unit,
 ) {
+    val lang = LocalLanguage.current
     val page = catalog.page.takeIf { panel == Panel.Catalog }
     Column(
         Modifier.widthIn(max = 268.dp).fillMaxHeight().padding(12.dp),
@@ -33,27 +34,27 @@ internal fun Sidebar(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Logo(Modifier.padding(8.dp).size(28.dp))
             Label("Nightingale", Modifier.weight(1f), size = 17)
-            Tool(Glyph.THEME, "Сменить тему", onClick = theme)
+            Tool(Glyph.THEME, lang.changeTheme, onClick = theme)
         }
         LazyColumn(Modifier.weight(1f)) {
             item {
-                MenuRow(Glyph.HOME, "Главная", page == "home") { navigate(Panel.Catalog, "home") }
-                MenuRow(Glyph.LIBRARY, "Медиатека", panel == Panel.Library) { navigate(Panel.Library, null) }
-                MenuRow(Glyph.STAR, "Избранное", page == "favorites") { navigate(Panel.Catalog, "favorites") }
-                Section("Плеер")
-                MenuRow(Glyph.HISTORY, "История", page == "history") { navigate(Panel.Catalog, "history") }
-                MenuRow(Glyph.QUEUE, "Очередь", panel == Panel.Queue, catalog.queue.size) {
+                MenuRow(Glyph.HOME, lang.home, page == "home") { navigate(Panel.Catalog, "home") }
+                MenuRow(Glyph.LIBRARY, lang.library, panel == Panel.Library) { navigate(Panel.Library, null) }
+                MenuRow(Glyph.STAR, lang.favorites, page == "favorites") { navigate(Panel.Catalog, "favorites") }
+                Section(lang.player)
+                MenuRow(Glyph.HISTORY, lang.history, page == "history") { navigate(Panel.Catalog, "history") }
+                MenuRow(Glyph.QUEUE, lang.queue, panel == Panel.Queue, catalog.queue.size) {
                     navigate(Panel.Queue, null)
                 }
-                Section("На устройстве")
-                MenuRow(Glyph.DOWNLOADS, "Загрузки", page == "downloads", catalog.transfers.size) {
+                Section(lang.onDevice)
+                MenuRow(Glyph.DOWNLOADS, lang.downloads, page == "downloads", catalog.transfers.size) {
                     navigate(Panel.Catalog, "downloads")
                 }
-                MenuRow(Glyph.FOLDER, "Импорт файлов") {
+                MenuRow(Glyph.FOLDER, lang.importFiles) {
                     navigate(Panel.Catalog, "home")
                     onImport()
                 }
-                if (catalog.playlists.isNotEmpty()) Section("Плейлисты")
+                if (catalog.playlists.isNotEmpty()) Section(lang.playlists)
             }
             items(catalog.playlists, key = { it.id }) { playlist ->
                 MenuRow(Glyph.PLAYLIST, playlist.name, page == "playlist" && catalog.playlist == playlist.id) {
@@ -62,7 +63,7 @@ internal fun Sidebar(
                 }
             }
         }
-        MenuRow(Glyph.SETTINGS, "Настройки", panel == Panel.Settings) { navigate(Panel.Settings, null) }
+        MenuRow(Glyph.SETTINGS, lang.settings, panel == Panel.Settings) { navigate(Panel.Settings, null) }
     }
 }
 

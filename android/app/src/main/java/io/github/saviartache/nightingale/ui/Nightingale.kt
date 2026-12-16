@@ -15,13 +15,26 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.saviartache.nightingale.Bridge
 import io.github.saviartache.nightingale.Catalog
+import io.github.saviartache.nightingale.Language
+import io.github.saviartache.nightingale.LocalizedMessage
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 internal enum class Panel { Catalog, Library, Queue, Settings }
 
+internal val LocalLanguage = staticCompositionLocalOf { Language.Ru }
+
 @Composable
 internal fun Nightingale(search: Search, onImport: () -> Unit) {
+    val language by Bridge.language.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalLanguage provides language) {
+        PlayerScreen(search, onImport)
+    }
+}
+
+@Composable
+private fun PlayerScreen(search: Search, onImport: () -> Unit) {
+    val language = rememberUpdatedState(LocalLanguage.current)
     val catalog by Bridge.catalog.collectAsStateWithLifecycle()
     val playback = Bridge.playback.collectAsStateWithLifecycle()
     val current by remember { derivedStateOf { playback.value.track } }
@@ -31,7 +44,7 @@ internal fun Nightingale(search: Search, onImport: () -> Unit) {
     val full = expanded && current != null
     val messages = remember { SnackbarHostState() }
     LaunchedEffect(messages) {
-        Bridge.messages.collectLatest { messages.showSnackbar(it) }
+        Bridge.messages.collectLatest { messages.showSnackbar(NoticeText(it, language)) }
     }
     AppTheme(full) { theme ->
         Box(
@@ -75,6 +88,16 @@ internal fun Nightingale(search: Search, onImport: () -> Unit) {
     }
 }
 
+private class NoticeText(
+    private val notice: LocalizedMessage,
+    private val language: State<Language>,
+) : SnackbarVisuals {
+    override val message get() = notice.text(language.value)
+    override val duration = SnackbarDuration.Short
+    override val actionLabel: String? = null
+    override val withDismissAction = false
+}
+
 @Composable
 private fun Notice(data: SnackbarData) {
     MaterialSurface(
@@ -93,7 +116,7 @@ private fun Notice(data: SnackbarData) {
                 data.visuals.message, Modifier.weight(1f).padding(vertical = 12.dp),
                 maxLines = 4, overflow = TextOverflow.Ellipsis,
             )
-            Tool(Glyph.CLOSE, "Закрыть уведомление", Face.Content, onClick = data::dismiss)
+            Tool(Glyph.CLOSE, LocalLanguage.current.dismiss, Face.Content, onClick = data::dismiss)
         }
     }
 }

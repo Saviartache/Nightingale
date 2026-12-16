@@ -41,7 +41,8 @@ kotlin {
     }
     sourceSets.commonMain {
         kotlin.srcDir(appSources)
-        kotlin.exclude { it.file.isFile && it.file.startsWith(appSources) && it.name != "Models.kt" }
+        val shared = setOf("Models.kt", "Language.kt")
+        kotlin.exclude { it.file.isFile && it.file.startsWith(appSources) && it.name !in shared }
         dependencies {
             implementation("org.jetbrains.compose.components:components-resources:1.13.0")
         }

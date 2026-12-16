@@ -8,6 +8,7 @@ mod player;
 pub use client::Client;
 use nightingale::core::Track;
 use nightingale::database::Database;
+use nightingale::i18n::Language;
 use nightingale::network::{self, Filters};
 use nightingale::plugins::{self, providers::ProviderRegistry};
 use nightingale::storage::Storage;
@@ -65,9 +66,12 @@ impl Services {
         }
     }
 
-    async fn error(&self, message: impl ToString) {
-        self.emit(json!({"type": "message", "message": message.to_string()}))
-            .await;
+    async fn notice(&self, message: impl AsRef<str>) {
+        let ru = message.as_ref();
+        self.emit(json!({
+            "type": "message", "message": ru, "messageEn": Language::En.message(ru),
+        }))
+        .await;
     }
 }
 

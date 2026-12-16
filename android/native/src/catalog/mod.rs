@@ -49,7 +49,7 @@ pub(crate) async fn run(
         login: FuturesUnordered::new(),
     };
     if let Err(error) = catalog.library().await {
-        catalog.services.error(error).await;
+        catalog.services.notice(error).await;
     }
     catalog.browser.open(&catalog.services, Page::Home).await;
     loop {
@@ -67,14 +67,14 @@ pub(crate) async fn run(
             Some(event) = transfers.next() => catalog.transfer(event).await,
         };
         if let Err(error) = result {
-            catalog.services.error(error).await;
+            catalog.services.notice(error).await;
         }
     }
     drop(catalog.manager);
     while transfers.next().await.is_some() {}
     while let Some(result) = catalog.imports.next().await {
         if let Err(error) = result {
-            catalog.services.error(error).await;
+            catalog.services.notice(error).await;
         }
     }
 }
@@ -132,7 +132,9 @@ impl Catalog {
 
     async fn imported(&mut self, result: Result<Track, String>) -> Result<(), String> {
         let track = result?;
-        notice(&self.services, &format!("Добавлено · {}", track.title)).await;
+        self.services
+            .notice(format!("Добавлено · {}", track.title))
+            .await;
         self.changed(track).await
     }
 
@@ -141,7 +143,7 @@ impl Catalog {
         match event {
             DownloadEvent::Progress(p) => transfer::progress(s, p).await,
             DownloadEvent::Completed(track) => {
-                notice(s, &format!("Скачано · {}", track.title)).await;
+                s.notice(format!("Скачано · {}", track.title)).await;
                 self.changed(track).await?;
             }
             DownloadEvent::Removed(id) => {
@@ -156,8 +158,4 @@ impl Catalog {
         }
         Ok(())
     }
-}
-
-async fn notice(s: &Services, message: &str) {
-    s.emit(json!({"type": "message", "message": message})).await;
 }

@@ -1,5 +1,6 @@
 package io.github.saviartache.nightingale
 
+import kotlinx.browser.document
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.w3c.dom.events.Event
 
 internal object Bridge {
     private val scope = CoroutineScope(Dispatchers.Default)
@@ -18,15 +20,24 @@ internal object Bridge {
     private var player = DemoPlayer(library)
     private val rows = MutableStateFlow(library.snapshot(player.queue))
     private val current = MutableStateFlow(player.snapshot())
-    private val notices = MutableSharedFlow<String>(
+    private val locale = MutableStateFlow(Language.from(document.documentElement?.getAttribute("lang")))
+    private val notices = MutableSharedFlow<LocalizedMessage>(
         extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
     val catalog = rows.asStateFlow()
     val playback = current.asStateFlow()
     val messages = notices.asSharedFlow()
+    val language = locale.asStateFlow()
 
-    fun notice(message: String) {
+    fun setLanguage(value: Language) {
+        if (locale.value == value) return
+        document.documentElement?.setAttribute("lang", value.code)
+        locale.value = value
+        document.dispatchEvent(Event("nightingale-language"))
+    }
+
+    fun notice(message: LocalizedMessage) {
         notices.tryEmit(message)
     }
 

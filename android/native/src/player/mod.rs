@@ -102,7 +102,7 @@ impl Player {
                 Some(source) = self.lookup.next() => self.resolved(source),
                 event = self.events.next() => {
                     let Some((revision, event)) = event else {
-                        self.services.error("Аудиопоток недоступен").await;
+                        self.services.notice("Аудиопоток недоступен").await;
                         break;
                     };
                     if revision != self.engine.revision() { continue; }
@@ -114,7 +114,7 @@ impl Player {
                 }
             };
             if let Err(error) = result {
-                self.services.error(error).await;
+                self.services.notice(error).await;
             }
             self.publish().await;
         }

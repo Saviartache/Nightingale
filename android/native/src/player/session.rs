@@ -31,7 +31,7 @@ impl Player {
         if self.last_save_attempt.abs_diff(position) >= 10_000
             && let Err(error) = self.checkpoint().await
         {
-            self.services.error(error).await;
+            self.services.notice(error).await;
         }
     }
 

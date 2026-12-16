@@ -13,28 +13,28 @@
         <div class="brand"><img src="icon.svg" width="32" height="32" alt="">Nightingale <span>Android</span></div>
         <div class="tools">
             <label>
-                <select id="device" aria-label="Размер экрана">
-                    <option value="390x844">Телефон</option>
-                    <option value="320x640">Компактный</option>
-                    <option value="820x1180">Планшет</option>
-                    <option value="auto">В размер окна</option>
+                <select id="device" aria-label="Размер экрана" data-en="Screen size">
+                    <option value="390x844" data-en="Phone">Телефон</option>
+                    <option value="320x640" data-en="Compact">Компактный</option>
+                    <option value="820x1180" data-en="Tablet">Планшет</option>
+                    <option value="auto" data-en="Fit to window">В размер окна</option>
                 </select>
             </label>
-            <button id="rotate" aria-label="Повернуть экран" title="Повернуть экран">
+            <button id="rotate" aria-label="Повернуть экран" title="Повернуть экран" data-en="Rotate screen">
                 <svg viewBox="0 0 24 24"><rect x="7" y="5" width="10" height="14" rx="2" transform="rotate(-35 12 12)"/>
                     <path d="M3 9V4h5M3 4a11 11 0 0 1 18 2M21 15v5h-5m5 0a11 11 0 0 1-18-2"/></svg>
             </button>
             <output id="dimensions" for="device rotate"></output>
         </div>
         <div class="data">
-            <label><input id="demo" type="checkbox" checked>Демоданные</label>
-            <button id="reset" title="Сбросить предпросмотр" aria-label="Сбросить предпросмотр">
+            <label><input id="demo" type="checkbox" checked><span data-en="Demo data">Демоданные</span></label>
+            <button id="reset" title="Сбросить предпросмотр" aria-label="Сбросить предпросмотр" data-en="Reset preview">
                 <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.3 7M3 4v7h7"/></svg>
             </button>
         </div>
     </header>
     <main>
-        <iframe title="Интерфейс Nightingale для Android" id="screen" src="screen.html"></iframe>
+        <iframe title="Интерфейс Nightingale для Android" data-en="Nightingale for Android" id="screen" src="screen.html"></iframe>
     </main>
 </body>
 </html>

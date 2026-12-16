@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import io.github.saviartache.nightingale.Bridge
 import java.util.concurrent.ExecutionException
 
 @Composable
@@ -22,7 +23,7 @@ internal fun ConnectPlayback() {
                 try {
                     binding.get()
                 } catch (_: ExecutionException) {
-                    Toast.makeText(context, "Служба воспроизведения недоступна", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, Bridge.language.value.noPlayback, Toast.LENGTH_LONG).show()
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                 }

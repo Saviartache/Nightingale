@@ -2,7 +2,9 @@ package io.github.saviartache.nightingale
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
+import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,24 +35,35 @@ private object Native {
 internal object Bridge {
     // Both the activity and the playback service can outlive each other.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val notices = Channel<String>(8, BufferOverflow.DROP_OLDEST)
+    private val notices = Channel<LocalizedMessage>(8, BufferOverflow.DROP_OLDEST)
+    private lateinit var appearance: SharedPreferences
+    private val locale = MutableStateFlow(Language.Ru)
     private val state = MutableStateFlow(Catalog())
     private val player = MutableStateFlow(Playback())
     val messages = notices.receiveAsFlow()
     val catalog = state.asStateFlow()
     val playback = player.asStateFlow()
+    val language = locale.asStateFlow()
 
     @Volatile private var ready = false
 
-    fun notice(message: String) {
+    fun notice(message: LocalizedMessage) {
         notices.trySend(message)
     }
 
+    fun setLanguage(value: Language) {
+        if (locale.value == value) return
+        appearance.edit { putString("language", value.code) }
+        locale.value = value
+    }
+
     fun start(app: Application) {
+        appearance = app.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+        locale.value = Language.from(appearance.getString("language", null))
         scope.launch {
             try {
                 if (!Native.start(app, app.filesDir.absolutePath)) {
-                    failed("Не удалось открыть хранилище Nightingale")
+                    failed("Не удалось открыть хранилище Nightingale", "Couldn’t open Nightingale storage")
                     return@launch
                 }
                 ready = true
@@ -59,39 +72,39 @@ internal object Bridge {
                     try {
                         accept(JSONObject(event))
                     } catch (_: JSONException) {
-                        notices.trySend("Плеер вернул некорректные данные")
+                        notice(LocalizedMessage("Плеер вернул некорректные данные", "Invalid player response"))
                     }
                 }
-                failed("Служба Nightingale остановлена")
+                failed("Служба Nightingale остановлена", "The Nightingale service has stopped")
             } catch (_: LinkageError) {
-                failed("Не удалось загрузить библиотеку Nightingale")
+                failed("Не удалось загрузить библиотеку Nightingale", "Couldn’t load the Nightingale library")
             } catch (_: RuntimeException) {
-                failed("Не удалось запустить плеер")
+                failed("Не удалось запустить плеер", "Couldn’t start the player")
             }
         }
     }
 
-    private fun failed(reason: String) {
+    private fun failed(ru: String, en: String) {
         ready = false
         state.value = state.value.copy(busy = false)
         player.value = Playback()
-        notices.trySend(reason)
+        notice(LocalizedMessage(ru, en))
     }
 
     private fun accept(data: JSONObject) {
         when (val type = data.getString("type")) {
             "playback" -> player.value = data.playback()
             "position" -> player.value = player.value.copy(position = data.getLong("position"))
-            "message" -> notices.trySend(data.getString("message"))
+            "message" -> notice(LocalizedMessage(data.getString("message"), data.getString("messageEn")))
             else -> state.value = state.value.applyEvent(type, data)
         }
     }
 
     fun send(action: String, value: String = "", number: Long = 0L) {
         if (!ready) {
-            notices.trySend("Плеер ещё не готов")
+            notice(LocalizedMessage("Плеер ещё не готов", "The player isn’t ready yet"))
         } else if (!Native.send(action, value, number)) {
-            notices.trySend("Не удалось выполнить команду, повторите действие")
+            notice(LocalizedMessage("Не удалось выполнить команду, повторите действие", "Command failed. Try again."))
         }
     }
 
@@ -101,7 +114,7 @@ internal object Bridge {
         scope.launch {
             for (uri in uris) {
                 val success = importAudio(app, uri) { name -> ready && Native.send("import", name, 0) }
-                if (!success) notices.trySend("Не удалось импортировать аудиофайл")
+                if (!success) notice(LocalizedMessage("Не удалось импортировать аудиофайл", "Couldn’t import the audio file"))
             }
         }
     }

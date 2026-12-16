@@ -86,9 +86,10 @@ internal fun dialogProperties(sensitive: Boolean) = DialogProperties()
 
 @Composable
 internal fun LoginDialog(dismiss: () -> Unit) {
-    PanelDialog("Яндекс Музыка", dismiss) {
-        Text("В предпросмотре используется демоаккаунт.", color = muted)
-        Action("Показать подключённый сервис") {
+    val lang = LocalLanguage.current
+    PanelDialog(lang.yandexMusic, dismiss) {
+        Text(lang.pick("В предпросмотре используется демоаккаунт.", "The preview uses a demo account."), color = muted)
+        Action(lang.pick("Показать подключённый сервис", "Show connected service")) {
             Bridge.send("login")
             dismiss()
         }

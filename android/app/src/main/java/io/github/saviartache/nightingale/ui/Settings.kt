@@ -16,30 +16,57 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.saviartache.nightingale.Bridge
 import io.github.saviartache.nightingale.Catalog
+import io.github.saviartache.nightingale.Language
 import io.github.saviartache.nightingale.Playback
 import kotlin.math.roundToLong
 
 @Composable
 internal fun Settings(catalog: Catalog, player: Playback, theme: () -> Unit) {
+    val lang = LocalLanguage.current
     var login by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Label("Настройки", Modifier.padding(vertical = 10.dp), size = 20)
+        Label(lang.settings, Modifier.padding(vertical = 10.dp), size = 20)
         Column(Modifier.fillMaxWidth().card()) {
-            MenuRow(Glyph.THEME, "Сменить тему", onClick = theme)
+            LanguagePicker(lang)
+            MenuRow(Glyph.THEME, lang.changeTheme, onClick = theme)
         }
-        Section("Воспроизведение")
+        Section(lang.playback)
         AudioSettings(player, catalog.presets, Modifier.fillMaxWidth().card().padding(16.dp))
-        Section("Сервисы")
+        Section(lang.services)
         Column(Modifier.fillMaxWidth().card()) {
-            MenuRow(0xF06C4, if (catalog.yandex) "Яндекс Музыка · Выйти" else "Яндекс Музыка · Войти") {
+            val action = if (catalog.yandex) lang.signOut else lang.signIn
+            MenuRow(0xF06C4, "${lang.yandexMusic} · $action") {
                 if (catalog.yandex) Bridge.send("logout") else login = true
             }
         }
     }
     if (login) LoginDialog { login = false }
+}
+
+@Composable
+private fun LanguagePicker(current: Language) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Label(current.language, Modifier.weight(1f))
+        Box {
+            PickerButton(current.label) { expanded = true }
+            PickerMenu(expanded, { expanded = false }, width = 168.dp) {
+                for (language in Language.entries) {
+                    val active = language == current
+                    MenuRow(if (active) Glyph.CHECK else Glyph.SETTINGS, language.label, active) {
+                        expanded = false
+                        Bridge.setLanguage(language)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -53,15 +80,16 @@ internal fun AudioSettings(player: Playback, presets: List<String>, modifier: Mo
 
 @Composable
 private fun Equalizer(current: String, presets: List<String>) {
+    val lang = LocalLanguage.current
     var expanded by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label("Эквалайзер")
+        Label(lang.equalizer)
         BoxWithConstraints {
-            PickerButton(current.ifEmpty { "Выключен" }, fullWidth = true) { expanded = true }
+            PickerButton(lang.preset(current), fullWidth = true) { expanded = true }
             PickerMenu(expanded, { expanded = false }, width = minOf(maxWidth, 380.dp)) {
                 for (preset in listOf("") + presets) {
                     val active = current == preset
-                    MenuRow(if (active) Glyph.CHECK else Glyph.SLIDERS, preset.ifEmpty { "Выключен" }, active) {
+                    MenuRow(if (active) Glyph.CHECK else Glyph.SLIDERS, lang.preset(preset), active) {
                         expanded = false
                         Bridge.send("preset", preset)
                     }
@@ -73,14 +101,15 @@ private fun Equalizer(current: String, presets: List<String>) {
 
 @Composable
 private fun PlaybackSpeed(current: Float) {
+    val lang = LocalLanguage.current
     var speed by remember { mutableStateOf<Float?>(null) }
     val value = speed ?: current
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("Скорость", Modifier.weight(1f))
+            Label(lang.speed, Modifier.weight(1f))
             Label("${(value * 100).roundToLong()} %", tint = colors.primary)
         }
-        Rail("Скорость", value, .5f..2f, steps = 29, change = { speed = it }) {
+        Rail(lang.speed, value, .5f..2f, steps = 29, change = { speed = it }) {
             speed?.let { Bridge.send("speed", number = (it * 100).roundToLong()) }
             speed = null
         }

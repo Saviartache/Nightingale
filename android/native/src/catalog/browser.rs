@@ -75,7 +75,7 @@ impl Browser {
             if let Some(error) = self.failure.take()
                 && (self.tracks.is_empty() || !matches!(self.page, Page::Search(_, None)))
             {
-                s.error(error).await;
+                s.notice(error).await;
             }
         }
     }

@@ -6,6 +6,21 @@ const rotate = document.querySelector("#rotate");
 const demo = document.querySelector("#demo");
 let landscape = false;
 
+const labels = Array.from(document.querySelectorAll("[data-en]"), node => ({
+    node, ru: node.getAttribute("aria-label") || node.title || node.textContent,
+}));
+
+function localize() {
+    const lang = screenFrame.contentDocument?.documentElement?.lang === "en" ? "en" : "ru";
+    document.documentElement.lang = lang;
+    for (const {node, ru} of labels) {
+        const label = lang === "en" ? node.dataset.en : ru;
+        if (node.hasAttribute("aria-label")) node.setAttribute("aria-label", label);
+        if (node.title) node.title = label;
+        if (node.matches("option, span")) node.textContent = label;
+    }
+}
+
 function resize() {
     const auto = device.value === "auto";
     const gap = auto ? 0 : 44;
@@ -27,6 +42,9 @@ function restart() {
 }
 
 new ResizeObserver(resize).observe(stage);
+screenFrame.addEventListener("load", localize);
+screenFrame.addEventListener("nightingale-language", localize);
+localize();
 device.addEventListener("change", resize);
 rotate.addEventListener("click", () => {
     landscape = !landscape;

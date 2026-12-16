@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import io.github.saviartache.nightingale.Bridge
+import io.github.saviartache.nightingale.LocalizedMessage
 
 @Stable
 internal class Search : ViewModel() {
@@ -42,7 +43,7 @@ internal class Search : ViewModel() {
     fun submit(providers: List<String>) {
         val target = searchTarget(query.text.toString(), service, providers)
         if (target == null) {
-            Bridge.notice("Сервис недоступен. Выберите другой.")
+            Bridge.notice(LocalizedMessage("Сервис недоступен. Выберите другой.", "Service unavailable. Choose another."))
         } else {
             Bridge.send(target.action, target.value, target.index)
         }
@@ -70,6 +71,7 @@ internal fun SearchBar(
     onImport: () -> Unit,
     onSearch: () -> Unit,
 ) {
+    val lang = LocalLanguage.current
     val focus = LocalFocusManager.current
     val submit = {
         focus.clearFocus()
@@ -81,16 +83,17 @@ internal fun SearchBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (open != null) Tool(Glyph.MENU, "Меню", onClick = open)
-        Box(Modifier.weight(1f)) {
+        if (open != null) Tool(Glyph.MENU, lang.menu, onClick = open)
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val hint = if (maxWidth < 196.dp) lang.shortSearchHint else lang.searchHint
             EntryField(
                 search.query,
-                search.service.ifEmpty { "Поиск или ссылка" },
+                lang.provider(search.service).ifEmpty { hint },
                 search = true, submit = submit,
             )
         }
-        Tool(Glyph.SEARCH, "Найти", onClick = submit)
-        Tool(Glyph.FOLDER, "Импорт файлов", Face.Primary) {
+        Tool(Glyph.SEARCH, lang.find, onClick = submit)
+        Tool(Glyph.FOLDER, lang.importFiles, Face.Primary) {
             focus.clearFocus()
             onImport()
         }
@@ -99,15 +102,16 @@ internal fun SearchBar(
 
 @Composable
 internal fun SourcePicker(providers: List<String>, search: Search, refresh: Boolean) {
+    val lang = LocalLanguage.current
     var expanded by remember { mutableStateOf(false) }
     val current = search.service
     Box {
-        PickerButton(current.ifEmpty { "Все сервисы" }) { expanded = true }
+        PickerButton(lang.provider(current).ifEmpty { lang.allServices }) { expanded = true }
         PickerMenu(expanded, { expanded = false }) {
             for (provider in listOf("") + providers) {
                 MenuRow(
                     if (current == provider) Glyph.CHECK else Glyph.SEARCH,
-                    provider.ifEmpty { "Все сервисы" }, current == provider,
+                    lang.provider(provider).ifEmpty { lang.allServices }, current == provider,
                 ) {
                     search.service = provider
                     expanded = false

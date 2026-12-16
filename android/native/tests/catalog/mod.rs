@@ -169,6 +169,16 @@ async fn playlist_and_favorites_share_the_same_catalog() {
     let library = app.expect(|e| e["playlists"][0]["name"] == "Songs").await;
     let playlist = library["playlists"][0]["id"].as_i64().unwrap();
     app.send("add", id, playlist).await;
+    let added = app.expect(|e| e["type"] == "message").await;
+    assert_eq!(added["message"], "Трек добавлен в плейлист");
+    assert_eq!(added["messageEn"], "Track added to playlist");
+    app.send("add", id, playlist).await;
+    let duplicate = app.expect(|e| e["type"] == "message").await;
+    assert_eq!(duplicate["message"], "Трек уже есть в плейлисте");
+    assert_eq!(
+        duplicate["messageEn"],
+        "This track is already in the playlist"
+    );
     app.send("browse", "playlist", playlist).await;
     app.expect(|e| e["page"] == "playlist" && e["tracks"][0]["id"] == id)
         .await;

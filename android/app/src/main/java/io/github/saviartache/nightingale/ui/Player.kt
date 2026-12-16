@@ -26,7 +26,7 @@ internal fun MiniPlayer(player: Playback, expand: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier.weight(1f).clip(Control)
-                    .clickable(onClickLabel = "Развернуть плеер", role = Role.Button, onClick = expand)
+                    .clickable(onClickLabel = LocalLanguage.current.expand, role = Role.Button, onClick = expand)
                     .heightIn(min = 48.dp).padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -49,7 +49,7 @@ internal fun MiniPlayer(player: Playback, expand: () -> Unit) {
 @Composable
 private fun Titles(player: Playback, big: Boolean) {
     val track = player.track ?: return
-    val detail = if (player.loading) "Подключаем аудиопоток…" else track.artist.ifEmpty { track.album }
+    val detail = if (player.loading) LocalLanguage.current.connecting else track.artist.ifEmpty { track.album }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Label(track.title, size = if (big) 21 else 14)
         if (detail.isNotEmpty()) Label(detail, size = if (big) 16 else 12, tint = muted)
@@ -58,24 +58,25 @@ private fun Titles(player: Playback, big: Boolean) {
 
 @Composable
 private fun Transport(player: Playback, full: Boolean) {
+    val lang = LocalLanguage.current
     if (full) {
         Tool(
-            Glyph.SHUFFLE, if (player.shuffle) "Отключить перемешивание" else "Перемешать",
+            Glyph.SHUFFLE, if (player.shuffle) lang.stopShuffle else lang.shuffle,
             if (player.shuffle) Face.Selected else Face.Tool,
         ) { Bridge.send("shuffle") }
     }
-    Tool(Glyph.PREVIOUS, "Предыдущий трек") { Bridge.send("previous") }
+    Tool(Glyph.PREVIOUS, lang.previous) { Bridge.send("previous") }
     val playing = player.playing || player.loading
     Tool(
-        if (playing) Glyph.PAUSE else Glyph.PLAY, if (playing) "Пауза" else "Воспроизвести",
+        if (playing) Glyph.PAUSE else Glyph.PLAY, if (playing) lang.pause else lang.play,
         if (full) Face.White else Face.Primary,
     ) { Bridge.send(if (playing) "pause" else "play") }
-    Tool(Glyph.NEXT, "Следующий трек", enabled = player.next) { Bridge.send("next") }
+    Tool(Glyph.NEXT, lang.next, enabled = player.next) { Bridge.send("next") }
     if (full) {
         val label = when (player.repeat) {
-            1 -> "Повтор очереди"
-            2 -> "Повтор трека"
-            else -> "Повтор выключен"
+            1 -> lang.repeatQueue
+            2 -> lang.repeatTrack
+            else -> lang.repeatOff
         }
         Tool(
             if (player.repeat == 2) Glyph.REPEAT_ONE else Glyph.REPEAT, label,
@@ -87,6 +88,7 @@ private fun Transport(player: Playback, full: Boolean) {
 @Composable
 internal fun NowPlaying(player: Playback, catalog: Catalog, collapse: () -> Unit, queue: () -> Unit) {
     val track = player.track ?: return
+    val lang = LocalLanguage.current
     var settings by remember { mutableStateOf(false) }
     val shade = remember {
         Brush.verticalGradient(0f to Night, .42f to Color(0xFF24243D), 1f to Night)
@@ -100,10 +102,10 @@ internal fun NowPlaying(player: Playback, catalog: Catalog, collapse: () -> Unit
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Tool(Glyph.DOWN, "Свернуть плеер", onClick = collapse)
-            Label("Сейчас играет", Modifier.weight(1f), 17)
-            Tool(Glyph.SLIDERS, "Настройки звука") { settings = true }
-            Tool(Glyph.QUEUE, "Очередь", onClick = queue)
+            Tool(Glyph.DOWN, lang.collapse, onClick = collapse)
+            Label(lang.nowPlaying, Modifier.weight(1f), 17)
+            Tool(Glyph.SLIDERS, lang.soundSettings) { settings = true }
+            Tool(Glyph.QUEUE, lang.queue, onClick = queue)
         }
         BoxWithConstraints(Modifier.weight(1f).widthIn(max = 1024.dp).fillMaxWidth()) {
             val landscape = maxWidth > maxHeight && maxWidth >= 540.dp
@@ -131,7 +133,7 @@ internal fun NowPlaying(player: Playback, catalog: Catalog, collapse: () -> Unit
         }
     }
     if (settings) {
-        PanelDialog("Звук", { settings = false }) {
+        PanelDialog(lang.sound, { settings = false }) {
             AudioSettings(player, catalog.presets, Modifier.verticalScroll(rememberScrollState()))
         }
     }
@@ -140,11 +142,13 @@ internal fun NowPlaying(player: Playback, catalog: Catalog, collapse: () -> Unit
 @Composable
 private fun Controls(player: Playback, modifier: Modifier) {
     val track = player.track ?: return
+    val lang = LocalLanguage.current
+    val quality = remember(lang, track.quality) { lang.quality(track.quality) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Titles(player, true)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ProviderMark(track, full = true)
-            Label(track.quality, size = 12, tint = muted)
+            Label(quality, size = 12, tint = muted)
         }
         Row(
             Modifier.fillMaxWidth(),
@@ -157,7 +161,7 @@ private fun Controls(player: Playback, modifier: Modifier) {
             Label(clock(target?.roundToLong() ?: player.position), size = 12)
             if (duration > 0) {
                 Rail(
-                    "Перемотка", target ?: player.position.toFloat(), 0f..duration.toFloat(),
+                    lang.seek, target ?: player.position.toFloat(), 0f..duration.toFloat(),
                     Modifier.weight(1f), change = { target = it },
                 ) {
                     target?.let { Bridge.send("seek", number = it.roundToLong()) }

@@ -31,7 +31,7 @@ pub(super) async fn progress(s: &Services, item: Progress) {
         Status::Running => "running",
         Status::Paused => "paused",
         Status::Failed(error) => {
-            s.error(error).await;
+            s.notice(error).await;
             "failed"
         }
         Status::Complete => "removed",

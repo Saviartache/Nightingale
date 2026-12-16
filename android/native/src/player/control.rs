@@ -96,9 +96,7 @@ impl Player {
                 if append {
                     self.queue.push(tracks.swap_remove(index));
                     self.save_queue().await?;
-                    self.services
-                        .emit(json!({"type":"message", "message":"Добавлено в очередь"}))
-                        .await;
+                    self.services.notice("Добавлено в очередь").await;
                 } else {
                     self.queue
                         .play_from(Queue::restore(tracks, index), None, false);

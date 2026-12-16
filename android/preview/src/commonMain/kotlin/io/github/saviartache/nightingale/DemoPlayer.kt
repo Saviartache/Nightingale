@@ -52,13 +52,13 @@ internal class DemoPlayer(private val library: DemoLibrary) {
         switch(id, true)
     }
 
-    private fun append(id: String): String? {
+    private fun append(id: String): LocalizedMessage? {
         if (library.get(id) == null) return null
-        if (state.track?.id == id) return "Этот трек уже выбран"
+        if (state.track?.id == id) return LocalizedMessage("Этот трек уже выбран", "This track is already selected")
         order = (order - id) + id
         queue = (queue - id) + id
         if (state.track == null) switch(id, false)
-        return "Добавлено в очередь"
+        return LocalizedMessage("Добавлено в очередь", "Added to queue")
     }
 
     private fun step(forward: Boolean, ended: Boolean = false) {
@@ -84,7 +84,7 @@ internal class DemoPlayer(private val library: DemoLibrary) {
         else state = state.copy(position = next)
     }
 
-    fun command(action: String, value: String, number: Long, catalog: Catalog): String? {
+    fun command(action: String, value: String, number: Long, catalog: Catalog): LocalizedMessage? {
         when (action) {
             "select" -> select(value, catalog)
             "append" -> return append(value)

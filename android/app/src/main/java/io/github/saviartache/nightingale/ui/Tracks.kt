@@ -45,7 +45,7 @@ internal fun Tracks(
             LazyColumn(Modifier.fillMaxSize()) {
                 if (transfers) {
                     items(catalog.transfers) { Download(it) }
-                    if (rows.isNotEmpty()) item { Section("Скачано") }
+                    if (rows.isNotEmpty()) item { Section(LocalLanguage.current.downloaded) }
                 }
                 items(rows) { track ->
                     val active = current == track.id
@@ -58,7 +58,7 @@ internal fun Tracks(
                         }
                         if (!busy) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Tool(Glyph.DOWN, "Загрузить ещё", Face.Neutral) { Bridge.send("more") }
+                                Tool(Glyph.DOWN, LocalLanguage.current.loadMore, Face.Neutral) { Bridge.send("more") }
                             }
                         }
                     }
@@ -77,21 +77,22 @@ private fun Header(
     search: Search,
     back: (() -> Unit)?,
 ) {
+    val lang = LocalLanguage.current
     val title = when (page) {
-        "favorites" -> "Избранное"
-        "history" -> "Недавно слушали"
-        "downloads" -> "Загрузки"
-        "playlist" -> catalog.playlists.find { it.id == catalog.playlist }?.name ?: "Плейлист"
-        "queue" -> "Очередь"
-        "search" -> "Поиск"
-        else -> "Всё"
+        "favorites" -> lang.favorites
+        "history" -> lang.recent
+        "downloads" -> lang.downloads
+        "playlist" -> catalog.playlists.find { it.id == catalog.playlist }?.name ?: lang.playlist
+        "queue" -> lang.queue
+        "search" -> lang.search
+        else -> lang.all
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (back != null) Tool(Glyph.BACK, "Назад", onClick = back)
+        if (back != null) Tool(Glyph.BACK, lang.back, onClick = back)
         Label(title, Modifier.weight(1f).padding(start = 4.dp), size = 20)
         if ((page == "home" || page == "search") && catalog.providers.isNotEmpty()) {
             SourcePicker(catalog.providers, search, page == "search")
@@ -99,12 +100,12 @@ private fun Header(
         when {
             page == "queue" && first != null -> {
                 Label(catalog.queue.size.toString(), size = 12, tint = muted)
-                Tool(Glyph.DELETE, "Очистить очередь") { Bridge.send("clear") }
+                Tool(Glyph.DELETE, lang.clearQueue) { Bridge.send("clear") }
             }
             catalog.busy && page != "queue" -> {
                 CircularProgressIndicator(Modifier.padding(14.dp).size(20.dp), strokeWidth = 2.dp)
             }
-            first != null -> Tool(Glyph.PLAY, "Слушать с начала", Face.Primary) {
+            first != null -> Tool(Glyph.PLAY, lang.playFirst, Face.Primary) {
                 Bridge.send("select", first.id)
             }
         }
@@ -113,15 +114,8 @@ private fun Header(
 
 @Composable
 private fun Empty(page: String, onImport: () -> Unit) {
-    val (title, hint) = when (page) {
-        "queue" -> "Очередь пуста" to "Выберите трек или добавьте его через меню."
-        "search" -> "Нет совпадений" to "Попробуйте другое название трека или исполнителя."
-        "downloads" -> "Нет загрузок" to "Скачанные треки можно слушать без интернета."
-        "favorites" -> "Нет избранных треков" to "Нажмите звезду рядом с названием трека."
-        "history" -> "История пуста" to "Здесь появятся прослушанные треки."
-        "playlist" -> "Плейлист пуст" to "Добавьте треки через меню рядом с названием."
-        else -> "Nightingale" to "Найдите музыку, вставьте ссылку или откройте файлы на устройстве."
-    }
+    val lang = LocalLanguage.current
+    val (title, hint) = lang.emptyPage(page)
     Column(
         Modifier.fillMaxSize().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -130,7 +124,7 @@ private fun Empty(page: String, onImport: () -> Unit) {
         if (page == "home") Logo(Modifier.size(72.dp))
         Text(title, fontSize = 20.sp, color = colors.onSurface, textAlign = TextAlign.Center)
         Text(hint, fontSize = 13.sp, color = muted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp))
-        if (page == "home") Action("Открыть файлы", onClick = onImport)
+        if (page == "home") Action(lang.openFiles, onClick = onImport)
     }
 }
 

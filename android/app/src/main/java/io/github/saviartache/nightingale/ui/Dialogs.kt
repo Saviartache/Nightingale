@@ -59,7 +59,7 @@ internal fun PanelDialog(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Label(title, Modifier.weight(1f), size = 18)
-                Box(Modifier.offset(x = 10.dp)) { Tool(Glyph.CLOSE, "Закрыть", onClick = dismiss) }
+                Box(Modifier.offset(x = 10.dp)) { Tool(Glyph.CLOSE, LocalLanguage.current.close, onClick = dismiss) }
             }
             content()
         }
@@ -69,8 +69,9 @@ internal fun PanelDialog(
 @Composable
 internal fun InputDialog(login: Boolean, dismiss: () -> Unit) {
     val field = remember { TextFieldState() }
-    val title = if (login) "Яндекс Музыка" else "Новый плейлист"
-    val hint = if (login) "OAuth-токен" else "Название"
+    val lang = LocalLanguage.current
+    val title = if (login) lang.yandexMusic else lang.newPlaylist
+    val hint = if (login) lang.token else lang.playlistName
     val submit = {
         if (field.text.isNotBlank()) {
             Bridge.send(if (login) "login" else "create", field.text.toString().trim())
@@ -84,11 +85,10 @@ internal fun InputDialog(login: Boolean, dismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (login) {
-                Text("Для прослушивания нужна подписка Плюс. Вход действует до завершения процесса.",
-                    color = muted, fontSize = 12.sp)
+                Text(lang.subscription, color = muted, fontSize = 12.sp)
             }
             EntryField(field, hint, secret = login, submit = submit)
-            Action(if (login) "Войти" else "Создать", field.text.isNotBlank(), submit)
+            Action(if (login) lang.signIn else lang.create, field.text.isNotBlank(), submit)
         }
     }
 }
@@ -102,7 +102,7 @@ internal fun Confirm(title: String, description: String, action: String, dismiss
                 accept()
                 dismiss()
             }
-            Label("Отмена", Modifier.clickable(role = Role.Button, onClick = dismiss).padding(vertical = 14.dp))
+            Label(LocalLanguage.current.cancel, Modifier.clickable(role = Role.Button, onClick = dismiss).padding(vertical = 14.dp))
         }
     }
 }

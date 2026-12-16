@@ -65,7 +65,7 @@ impl Catalog {
                 if !s.db.add_track(id, s.providers.bookmark(&track)).await? {
                     return Err("Трек уже есть в плейлисте".into());
                 }
-                super::notice(s, "Трек добавлен в плейлист").await;
+                s.notice("Трек добавлен в плейлист").await;
             }
             "remove" => s.db.remove_from_playlist(id, value).await?,
             _ => return Err("Неизвестная команда плейлиста".into()),
@@ -103,7 +103,7 @@ impl Catalog {
             .providers
             .configure_filters(&self.services.filters, config.block_ads);
         self.library().await?;
-        super::notice(&self.services, "Яндекс Музыка · вход выполнен").await;
+        self.services.notice("Яндекс Музыка · вход выполнен").await;
         Ok(())
     }
 
