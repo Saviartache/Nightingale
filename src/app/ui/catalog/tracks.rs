@@ -23,7 +23,7 @@ pub(super) fn finish<'a>(model: &'a Model, mut list: Column<'a, Msg>) -> View<'a
         list = list.push(loading::rows(LOADING_ROWS));
     } else if catalog.request.is_none() {
         if let Some(page) = catalog.remote_page {
-            list = list.push(remote_footer(catalog.generation, page));
+            list = list.push(remote_footer(model, page));
         } else if catalog.more {
             let more = icons::button(glyph::CHEVRON_DOWN)
                 .variant(ButtonVariant::Neutral)
@@ -34,7 +34,8 @@ pub(super) fn finish<'a>(model: &'a Model, mut list: Column<'a, Msg>) -> View<'a
     List::Catalog.view(list)
 }
 
-fn remote_footer(ticket: u64, page: RemotePage) -> View<'static> {
+fn remote_footer(model: &Model, page: RemotePage) -> View<'static> {
+    let ticket = model.catalog.generation;
     match page {
         RemotePage::Next(_) => sensor(loading::rows(LOADING_ROWS))
             .key((ticket, page))
@@ -43,7 +44,14 @@ fn remote_footer(ticket: u64, page: RemotePage) -> View<'static> {
             .into(),
         RemotePage::Retry(_) => {
             let retry = icons::button(glyph::REFRESH).on_press(Msg::MoreRemote(ticket, page));
-            container(retry).center_x(Fill).into()
+            let names = model.catalog.search.retry_names(&model.providers);
+            let action = tooltip(
+                retry,
+                text(format!("Повторить поиск · {names}")),
+                tooltip::Position::Top,
+            )
+            .style(uikit::container::card);
+            container(action).center_x(Fill).into()
         }
     }
 }

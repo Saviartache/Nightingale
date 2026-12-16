@@ -66,6 +66,8 @@ fn unavailable_tracks_are_never_returned_as_playable() {
     let disabled = format!(r#"{{"data":{ITEM}}}"#).replace("true", "false");
     assert!(catalog::metadata(&disabled, SONG, "DvpNO").is_err());
     assert!(catalog::tracks(r#"{"data":[{}]}"#, 10).is_err());
+    let mixed = format!(r#"{{"data":[null,{{}},{ITEM}]}}"#);
+    assert_eq!(catalog::tracks(&mixed, 10).unwrap()[0].source_id, SONG);
 }
 
 #[test]

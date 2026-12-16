@@ -1,6 +1,27 @@
 use super::{Matches, Message, Page, Service, Track, opened_catalog};
 use crate::app::RemotePage;
 
+#[tokio::test]
+async fn partial_search_failure_is_retryable_without_interrupting_working_services() {
+    let (_temp, mut model) = opened_catalog().await;
+    model.providers = Default::default();
+    model.providers.register(Service("test")).unwrap();
+    model.providers.register(Service("slow")).unwrap();
+    model.catalog.page = Page::Search("song".into());
+    let ticket = model.catalog.generation;
+    let _ = model.start_search();
+    let _ = model.update(Message::Remote(ticket, 0, "slow", Err("offline".into())));
+    assert!(model.notice.is_none());
+    let results = Matches::Tracks(vec![Service("test").track("song")]);
+    let _ = model.update(Message::Remote(ticket, 0, "test", Ok(results)));
+    assert!(model.notice.is_none());
+    assert_eq!(model.rows().len(), 1);
+    assert_eq!(model.catalog.remote_page, Some(RemotePage::Retry(0)));
+    let _ = model.update(Message::MoreRemote(ticket, RemotePage::Retry(0)));
+    let _ = model.update(Message::Remote(ticket, 0, "slow", Err("offline".into())));
+    assert_eq!(model.notice, Some((true, "offline".into())));
+}
+
 fn batch(offset: usize) -> Vec<Track> {
     (offset..offset + 10)
         .map(|index| Service("test").track(&index.to_string()))

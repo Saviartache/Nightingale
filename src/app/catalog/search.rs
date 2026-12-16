@@ -15,9 +15,20 @@ pub enum Matches {
 pub(in crate::app) struct Search {
     pending: BTreeMap<&'static str, usize>,
     next: BTreeMap<&'static str, RemotePage>,
+    first_error: Option<String>,
+    received: bool,
 }
 
 impl Search {
+    pub(in crate::app) fn retry_names(&self, providers: &ProviderRegistry) -> String {
+        self.next
+            .iter()
+            .filter(|(_, page)| matches!(page, RemotePage::Retry(_)))
+            .filter_map(|(id, _)| providers.find(id).map(|p| p.name()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
     pub(super) fn complete(&self) -> bool {
         self.pending.is_empty()
             && self
@@ -148,6 +159,8 @@ impl Model {
         let query = query.clone();
         let db = self.db.clone();
         let providers = self.providers.clone();
+        catalog.search.received = false;
+        catalog.search.first_error = None;
         catalog
             .search
             .pending
@@ -189,6 +202,7 @@ impl Model {
         }
         search.pending.remove(id);
         search.next.remove(id);
+        search.received |= result.is_ok();
         let count = match result {
             Ok(Matches::Tracks(found)) => {
                 let count = found.len();
@@ -207,7 +221,7 @@ impl Model {
             }
             Err(error) => {
                 search.next.insert(id, RemotePage::Retry(offset));
-                self.notify(Err(error));
+                search.first_error.get_or_insert(error);
                 0
             }
         };
@@ -223,6 +237,11 @@ impl Model {
                     RemotePage::Next(n) => (false, *n),
                     RemotePage::Retry(n) => (true, *n),
                 });
+            if !search.received
+                && let Some(error) = search.first_error.take()
+            {
+                self.notify(Err(error));
+            }
         }
         Task::batch([self.extend_catalog_queue(previous), self.load_art()])
     }

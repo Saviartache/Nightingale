@@ -84,6 +84,7 @@ pub(super) async fn fetch(
         }
         Page::PublicPlaylist(provider, id) => {
             let tracks = providers.get(provider)?.playlist(id).await?;
+            search::validate_tracks(provider, &tracks)?;
             db.merge_saved(tracks).await?
         }
         Page::Artist(name) => db.artist(name).await?,
@@ -101,6 +102,7 @@ pub(super) async fn fetch(
         }
         Page::Service(provider) => {
             let tracks = providers.get(provider)?.recommendations().await?;
+            search::validate_tracks(provider, &tracks)?;
             db.merge_saved(tracks).await?
         }
         _ => Vec::new(),

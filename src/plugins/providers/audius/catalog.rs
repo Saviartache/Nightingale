@@ -126,12 +126,29 @@ pub(super) async fn read(client: &Client, path: &str, key: &str) -> Result<Track
 }
 
 pub(super) fn tracks(raw: &str, limit: usize) -> Result<Vec<Track>, String> {
-    let Response { data }: Response<Vec<Song>> = serde_json::from_str(raw).map_err(|_| BAD_DATA)?;
-    Ok(data
-        .into_iter()
-        .filter_map(Song::track)
-        .take(limit)
-        .collect())
+    let Response { data }: Response<Vec<Row>> = serde_json::from_str(raw).map_err(|_| BAD_DATA)?;
+    let mut songs = Vec::with_capacity(data.len().min(limit));
+    let mut malformed = 0;
+    for row in data {
+        if songs.len() == limit {
+            break;
+        }
+        match row {
+            Row::Song(song) => songs.extend(song.track()),
+            Row::Invalid(_) => malformed += 1,
+        }
+    }
+    if songs.is_empty() && malformed != 0 {
+        return Err(BAD_DATA.into());
+    }
+    Ok(songs)
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Row {
+    Song(Song),
+    Invalid(serde::de::IgnoredAny),
 }
 
 pub(super) async fn list(
