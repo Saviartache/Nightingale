@@ -26,6 +26,7 @@ pub enum Action {
     RecordHistory(bool),
     ShowArtwork(bool),
     PixelGrid(PixelGrid),
+    SaveGrid,
     LineFocus(Option<usize>),
     PreloadNext(bool),
     AutoAdvance(bool),
@@ -99,8 +100,12 @@ impl Model {
                 if !grid.valid() {
                     return self.error("Недопустимые параметры пиксельной сетки".into());
                 }
-                self.config.pixel_grid = grid;
+                if self.config.pixel_grid != grid {
+                    self.config.pixel_grid = grid;
+                    return self.schedule_grid_save();
+                }
             }
+            Action::SaveGrid => return self.save_grid_when_idle(),
             Action::PreloadNext(on) => {
                 self.config.preload_next = on;
                 return self.prefetch();

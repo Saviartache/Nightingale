@@ -111,7 +111,8 @@ async fn leaving_fullscreen_resets_the_effects_panel_and_shutdown_saves_the_mix(
     grid.effects.bloom = 0.6;
     grid.effects.echo = 0.2;
     let change = Message::Preference(preferences::Action::PixelGrid(grid));
-    assert_eq!(app.update(change).units(), 0);
+    let timer = app.update(change);
+    assert_eq!(timer.units(), 1);
     let _ = app.update(Message::Fullscreen);
     let _ = app.update(Message::Fullscreen);
     let model = app.model.as_mut().unwrap();
@@ -119,6 +120,7 @@ async fn leaving_fullscreen_resets_the_effects_panel_and_shutdown_saves_the_mix(
     assert_eq!(model.config.pixel_grid, grid);
     assert_eq!(model.storage.config().unwrap().pixel_grid, original);
 
+    // Closing must flush the current mix even if the debounce timer never ran.
     model.saving.stopped = true;
     let mut exit = into_stream(model.update(Message::Close)).unwrap();
     let Some(Output(Message::Exit(result))) = exit.next().await else {

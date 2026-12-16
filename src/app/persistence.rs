@@ -1,6 +1,7 @@
 use super::*;
 use crate::core::queue::Repeat;
 use crate::database::{ContextCursor, PlaybackAppend, SavedPlayback};
+use tokio::time::{Duration, Instant, sleep_until};
 
 #[cfg(test)]
 #[path = "../../tests/app/persistence.rs"]
@@ -36,6 +37,8 @@ enum ConfigWrite {
 #[derive(Default)]
 pub(super) struct Saving {
     config: ConfigWrite,
+    grid_deadline: Option<Instant>,
+    grid_timer_running: bool,
     running: Option<Write>,
     pending: Option<Write>,
     context: Option<ContextCursor>,
@@ -179,7 +182,32 @@ impl Model {
         self.finish()
     }
 
+    pub(super) fn schedule_grid_save(&mut self) -> Task<Message> {
+        self.saving.grid_deadline = Some(Instant::now() + Duration::from_millis(300));
+        // A drag only moves the deadline. Reuse the timer even if another
+        // preference saved a snapshot between two edits.
+        if self.saving.grid_timer_running {
+            return Task::none();
+        }
+        self.save_grid_when_idle()
+    }
+
+    pub(super) fn save_grid_when_idle(&mut self) -> Task<Message> {
+        self.saving.grid_timer_running = false;
+        let Some(deadline) = self.saving.grid_deadline else {
+            return Task::none();
+        };
+        if Instant::now() >= deadline {
+            return self.save_config();
+        }
+        self.saving.grid_timer_running = true;
+        Task::perform(async move { sleep_until(deadline).await }, |()| {
+            Message::Preference(preferences::Action::SaveGrid)
+        })
+    }
+
     pub(super) fn save_config(&mut self) -> Task<Message> {
+        self.saving.grid_deadline = None;
         if self.saving.config != ConfigWrite::Idle {
             self.saving.config = ConfigWrite::Pending;
             return Task::none();
@@ -227,6 +255,8 @@ impl Model {
             return Task::none();
         }
         self.saving.resume = self.player.is_playing();
+        self.saving.grid_deadline = None;
+        self.saving.grid_timer_running = false;
         self.stop();
         self.saving.closing = true;
         self.saving.restore = restore;
