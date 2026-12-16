@@ -227,7 +227,7 @@ impl shader::Primitive for Layer {
 impl Frame {
     fn write_effects(&self, data: &mut Uniforms) {
         let fx = &self.options.effects;
-        data[EFFECTS + 3] = [fx.thickness, fx.spacing, fx.detail, fx.vertical_gap];
+        data[EFFECTS + 3] = tuning::geometry(fx);
         data[TUNING..HISTORY].copy_from_slice(&tuning::uniforms(fx));
         if !fx.has_filters() {
             return;

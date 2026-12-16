@@ -90,6 +90,70 @@ async fn line_effects_work_alone_together_and_after_reset() {
     assert!(original == render(off, 0.8));
 }
 
+// Measure the height of a single illuminated curve in three different parts
+// of the window, so straightening a bend cannot pass as a small translation.
+fn curve_heights(frame: &[u8]) -> [f32; 3] {
+    std::array::from_fn(|i| {
+        let mut light = 0.0;
+        let mut moment = 0.0;
+        for y in 0..700 {
+            for x in 70 + 210 * i..210 + 210 * i {
+                let weight = f32::from(frame[(y * 700 + x) * 4 + 1].saturating_sub(24));
+                light += weight;
+                moment += weight * y as f32;
+            }
+        }
+        moment / light
+    })
+}
+
+#[tokio::test]
+async fn vertical_gap_starts_from_the_current_bends_and_offsets() {
+    let mut renderer = crate::app::ui::buttons::renderer().await;
+    if renderer.name() != "wgpu" {
+        return;
+    }
+    let bounds = Rectangle::with_size(iced::Size::new(700.0, 700.0));
+    let mut render = |band: usize, gap, fade| {
+        let mut frame = grid().frame(&Motion::default(), bounds);
+        let fx = &mut frame.options.effects;
+        fx.vertical_gap = gap;
+        for (i, line) in fx.lines.iter_mut().enumerate() {
+            line.brightness = f32::from(i == band);
+            line.offset = [0.02, -0.035, -0.01][i];
+        }
+        let current = sample(0.0);
+        frame.phases = current.phases;
+        frame.bend = current.bend;
+        frame.audio = current.audio;
+        frame.fade = fade;
+        renderer.reset(bounds);
+        renderer.draw_primitive(bounds, pipeline::Layer(Some(frame)));
+        Headless::screenshot(&mut renderer, iced::Size::new(700, 700), 1.0, Color::BLACK)
+    };
+    for (band, direction) in [1.0, 0.0, -1.0].into_iter().enumerate() {
+        for fade in [0.0, 1.0] {
+            let original = render(band, 0.0, fade);
+            let before = curve_heights(&original);
+            for gap in [0.01, 0.1] {
+                let frame = render(band, gap, fade);
+                if band == 1 {
+                    assert!(frame == original, "middle line moved at {gap}");
+                }
+                for (y, start) in curve_heights(&frame).into_iter().zip(before) {
+                    let delta = y - start;
+                    if band != 1 {
+                        assert!(delta * direction > 0.0, "wrong direction at {gap}");
+                    }
+                    let expected = 700.0 * gap * 0.22 * direction;
+                    assert!((delta - expected).abs() < 3.0, "{band} at {gap}: {delta}");
+                }
+            }
+            assert!(render(band, 0.0, fade) == original);
+        }
+    }
+}
+
 #[tokio::test]
 async fn vertical_gap_keeps_three_thick_bands_distinct_and_centered_during_fades() {
     let mut renderer = crate::app::ui::buttons::renderer().await;
@@ -117,7 +181,8 @@ async fn vertical_gap_keeps_three_thick_bands_distinct_and_centered_during_fades
 
     let spread = render(1.0, 0.0);
     assert!(spread == render(1.0, 1.0));
-    let close = render(0.01, 0.0);
+    // At 76% the outer axes reach the former minimum gap for thick lines.
+    let close = render(0.76, 1.0);
     let light = |pixels: &[u8], y: usize| {
         pixels[(y - 10) * 2800..(y + 10) * 2800]
             .iter()

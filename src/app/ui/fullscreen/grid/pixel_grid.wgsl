@@ -22,7 +22,7 @@ struct Grid {
     light_fx: vec4f, // blur, bloom, outline, sparkle
     motion_fx: vec4f, // trails, echo, mirror, twist
     color_fx: vec4f, // prism, spectrum, pulse, glitch
-    geometry: vec4f, // thickness, bend spread, detail, vertical gap
+    geometry: vec4f, // thickness, bend spread, detail, separation strength
     axes: vec3f,
     room: vec3f,
     widths: vec3f,
@@ -90,7 +90,7 @@ struct Light {
 fn intensity(center: vec2f, cell: vec2f) -> Light {
     let p = center / grid.size - 0.5;
     let shift = (1.0 - grid.fade) * min(0.08, 60.0 / grid.size.y);
-    let y = select(p.y + shift, p.y, custom && grid.geometry.w > 0.0);
+    let y = p.y + shift * select(1.0, 1.0 - grid.geometry.w, custom);
     var x = p.x;
     if custom && grid.color_fx.w > 0.0 { x += glitch(cell.y); }
     let lines = profile(x, LineSample(grid.phases, grid.bend, grid.audio));

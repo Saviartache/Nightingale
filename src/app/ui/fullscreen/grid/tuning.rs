@@ -2,16 +2,20 @@ use crate::storage::LineEffects;
 
 pub(super) const ROWS: usize = 7;
 
+pub(super) fn geometry(fx: &LineEffects) -> [f32; 4] {
+    // Leave the first fifth as pure translation. Ease in the clearance
+    // limits before the outer curves can reach the edges of the window.
+    let t = ((fx.vertical_gap - 0.20) / 0.65).clamp(0.0, 1.0);
+    let guard = t * t * (3.0 - 2.0 * t);
+    [fx.thickness, fx.spacing, fx.detail, guard]
+}
+
 // Transpose once per frame. The current lines and all delayed samples share
 // the same axes and limits, even when the audio changes abruptly.
 pub(super) fn uniforms(fx: &LineEffects) -> [[f32; 4]; ROWS] {
     let lines = fx.lines;
     let offsets = lines.map(|line| line.offset);
-    let (axes, room) = if fx.vertical_gap > 0.0 {
-        lanes(fx, offsets)
-    } else {
-        (offsets, [0.0; 3])
-    };
+    let (axes, room) = lanes(fx.vertical_gap, offsets);
     [
         axes,
         room,
@@ -24,18 +28,21 @@ pub(super) fn uniforms(fx: &LineEffects) -> [[f32; 4]; ROWS] {
     .map(|[bass, mid, high]| [bass, mid, high, 0.0])
 }
 
-fn lanes(fx: &LineEffects, [low, mid, high]: [f32; 3]) -> ([f32; 3], [f32; 3]) {
-    let widest = fx
-        .lines
-        .iter()
-        .map(|line| line.thickness)
-        .fold(0.0, f32::max);
-    let minimum = 0.09 + 0.06 * (widest * fx.thickness).min(2.5);
-    let gap = minimum + (0.35 - minimum) * fx.vertical_gap;
-    // Keep the middle anchor fixed. Even extreme manual offsets must leave
-    // space for the other two lines between that anchor and the window edges.
-    let bottom = (low + gap).max(mid + 0.06).min(0.46);
-    let top = (high - gap).min(mid - 0.06).max(-0.46);
+fn lanes(amount: f32, offsets: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    if amount == 0.0 {
+        return (offsets, [0.0; 3]);
+    }
+    let [low, mid, high] = offsets;
+    // Only the far end of the slider needs guaranteed clearance. Start at
+    // each actual offset, with fine travel near zero regardless of thickness.
+    let bottom = (low + 0.35).max(mid + 0.06).min(0.46);
+    let top = (high - 0.35).min(mid - 0.06).max(-0.46);
+    let travel = amount * (0.6 + 0.4 * amount);
+    let axes = [
+        low + (bottom - low) * travel,
+        mid,
+        high + (top - high) * travel,
+    ];
     let below = (bottom - mid) * 0.5;
     let above = (mid - top) * 0.5;
     let room = [
@@ -43,5 +50,5 @@ fn lanes(fx: &LineEffects, [low, mid, high]: [f32; 3]) -> ([f32; 3], [f32; 3]) {
         below.min(above),
         above.min(top + 0.5),
     ];
-    ([bottom, mid, top], room)
+    (axes, room)
 }

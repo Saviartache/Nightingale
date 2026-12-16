@@ -27,11 +27,6 @@ fn profile(x: f32, s: LineSample) -> Profile {
     var strength = vec3f(0.43, 0.34, 0.29) + signal * 0.82;
     var center = curves(x, s.phases, s.bend);
     if !custom { return Profile(center, spread, strength); }
-    let separated = grid.geometry.w > 0.0;
-    if separated {
-        // Pin the midpoint of each bend to its axis without flattening its ends.
-        center -= curves(0.0, s.phases, s.bend) * (1.0 - smoothstep(0.0, 0.25, abs(x)));
-    }
     if grid.motion_fx.w > 0.0 {
         let twist = sin(x * 15.0 * grid.geometry.z + s.phases.y * 0.62);
         center = mix(center, center.yzx, grid.motion_fx.w * (0.5 + 0.5 * twist));
@@ -54,11 +49,15 @@ fn profile(x: f32, s: LineSample) -> Profile {
     }
     center *= grid.amplitude;
     spread *= grid.geometry.x * grid.widths;
-    if separated {
-        // Reserve room for the bright core before spending the rest on motion.
-        spread = min(spread, grid.room * 0.46);
-        let reach = min(grid.room * 0.80, grid.room - 1.15 * spread);
-        center *= reach * inverseSqrt(0.014 + center * center);
+    let guard = grid.geometry.w;
+    if guard > 0.0 {
+        // Keep the original bend and width for fine adjustments. Ease only
+        // the wider settings into the space reserved around each axis.
+        let width = min(spread, grid.room * 0.46);
+        let reach = min(grid.room * 0.80, grid.room - 1.15 * width);
+        let limited = center * reach * inverseSqrt(reach * reach + center * center);
+        center = mix(center, limited, guard);
+        spread = mix(spread, width, guard);
     }
     return Profile(grid.axes + center, spread, strength * grid.brightness);
 }
@@ -67,8 +66,10 @@ fn profile(x: f32, s: LineSample) -> Profile {
 // grid, click ripples and the artwork outside this mask.
 fn lane_light(y: f32, center: vec3f) -> f32 {
     let span = center.xy - center.yz;
-    let distance = abs((2.0 * y - center.xy - center.yz) / span);
-    return 0.05 + 0.95 * smoothstep(0.0, 0.65, min(distance.x, distance.y));
+    let distance = abs(2.0 * y - center.xy - center.yz) / max(span, vec2f(0.001));
+    let valleys = smoothstep(vec2f(0.0), vec2f(0.06), span)
+        * (1.0 - smoothstep(vec2f(0.0), vec2f(0.65), distance));
+    return 1.0 - 0.95 * grid.geometry.w * max(valleys.x, valleys.y);
 }
 
 // Integrate a fading ribbon between recorded positions. Echo uses only the
