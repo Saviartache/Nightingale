@@ -48,6 +48,8 @@ val rustLibrary = tasks.register<Exec>("buildRust") {
     workingDir(native)
     val ndk = sdk.get().dir("ndk/$ndkRevision")
     environment("ANDROID_NDK_HOME", ndk.asFile)
+    environment("ANDROID_NDK_ROOT", ndk.asFile)
+    environment("ANDROID_NDK", ndk.asFile)
     commandLine("cargo", "ndk", "-t", abi, "-p", "26", "-o", libraries.get().asFile,
         "build", "--release", "--locked")
     inputs.files(native.resolve("Cargo.toml"), native.resolve("Cargo.lock"), repo.resolve("Cargo.toml"),
@@ -58,7 +60,9 @@ val rustLibrary = tasks.register<Exec>("buildRust") {
     outputs.dir(libraries)
 }
 
-tasks.named("preBuild") { dependsOn(rustLibrary) }
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(rustLibrary)
+}
 
 val verifierVersion = native.resolve("Cargo.lock").readLines().let { lines ->
     val index = lines.indexOf("name = \"rustls-platform-verifier-android\"")

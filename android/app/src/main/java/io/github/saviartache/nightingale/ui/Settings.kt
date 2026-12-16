@@ -1,13 +1,12 @@
 package io.github.saviartache.nightingale.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +73,6 @@ internal fun AudioSettings(player: Playback, presets: List<String>) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Rail(
     description: String,
@@ -85,11 +83,11 @@ internal fun Rail(
     change: (Float) -> Unit,
     commit: () -> Unit,
 ) {
+    val state = remember(steps, range) { SliderState(value, steps, range) }
+    state.value = value.coerceIn(range)
     Slider(
-        value = value.coerceIn(range), valueRange = range, steps = steps,
-        onValueChange = change, onValueChangeFinished = commit,
+        state = state, onValueChange = change, onValueChangeFinished = commit,
         modifier = modifier.semantics { contentDescription = description },
-        interactionSource = remember { MutableInteractionSource() },
         thumb = { Spacer(Modifier.size(13.dp).background(colors.primary, CircleShape)) },
         track = {
             val fraction = (value - range.start) / (range.endInclusive - range.start)
