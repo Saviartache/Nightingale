@@ -1,4 +1,4 @@
-use super::{AudioInput, Clip, Interrupt, Meta, Response, Slot};
+use super::{AudioInput, Client, Clip, Interrupt, Meta, Response, Slot, network};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -35,13 +35,14 @@ impl Drop for Transfer {
 impl Transfer {
     pub fn start(
         runtime: &Handle,
+        client: Client,
         slot: Slot,
         response: Response,
         meta: Meta,
         length: usize,
     ) -> Arc<Self> {
         let (sender, body) = watch::channel(Body::Loading(Vec::with_capacity(length)));
-        let task = runtime.spawn(receive(sender, slot, response, meta, length));
+        let task = runtime.spawn(receive(sender, client, slot, response, meta, length));
         Arc::new(Self {
             body,
             length,
@@ -73,12 +74,34 @@ impl Transfer {
 // leaves the received bytes playable, without publishing an incomplete clip.
 async fn receive(
     sender: watch::Sender<Body>,
+    client: Client,
     slot: Slot,
     mut response: Response,
     meta: Meta,
-    mut remaining: usize,
+    length: usize,
 ) {
-    while let Ok(Some(chunk)) = response.chunk().await {
+    let mut remaining = length;
+    let mut resume_after = 1;
+    let mut retries = 0;
+    loop {
+        let Ok(Some(chunk)) = response.chunk().await else {
+            let start = length - remaining;
+            if !meta.resumable() || start < resume_after || retries >= 3 {
+                return;
+            }
+            retries += 1;
+            resume_after = start + 256 * 1024;
+            tokio::time::sleep(std::time::Duration::from_millis(150 * retries)).await;
+            let request = meta.range(&client, slot.url(), start as u64);
+            let Ok(tail) = network::get(request).await else {
+                return;
+            };
+            if tail.url() != slot.url() || !meta.valid_range(&tail, start as u64, length as u64) {
+                return;
+            }
+            response = tail;
+            continue;
+        };
         let Some(left) = remaining.checked_sub(chunk.len()) else {
             return;
         };

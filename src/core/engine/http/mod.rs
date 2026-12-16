@@ -223,6 +223,7 @@ impl Remote {
         if let Some(len) = meta.recording_len() {
             let transfer = Transfer::start(
                 &tokio::runtime::Handle::current(),
+                self.client.clone(),
                 slot.clone(),
                 response,
                 meta,

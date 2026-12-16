@@ -1,5 +1,5 @@
 use super::{
-    Client, Clip, Interrupt, MIN_CAPTURE, Meta, Response, Slot, Staged, Transfer, header, network,
+    Client, Clip, Interrupt, MIN_CAPTURE, Meta, Response, Slot, Staged, Transfer, network,
 };
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{
@@ -107,6 +107,7 @@ impl HttpReader {
         }
         Some(Transfer::start(
             &self.interrupt.runtime,
+            self.client.clone(),
             self.slot.clone(),
             self.response.take()?,
             self.meta.clone(),
@@ -189,15 +190,7 @@ impl HttpReader {
     }
 
     fn range(&self, start: u64) -> reqwest::RequestBuilder {
-        let mut request = self
-            .client
-            .get(self.slot.url().clone())
-            .header(header::ACCEPT_ENCODING, "identity")
-            .header(header::RANGE, format!("bytes={start}-"));
-        if let Some(tag) = &self.meta.validator {
-            request = request.header(header::IF_RANGE, tag.clone());
-        }
-        request
+        self.meta.range(&self.client, self.slot.url(), start)
     }
 
     fn change_range(&mut self, start: u64) -> io::Result<()> {

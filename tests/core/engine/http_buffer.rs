@@ -177,6 +177,48 @@ async fn claiming_a_prefetch_keeps_its_socket_and_bytes_across_seeks() {
 }
 
 #[tokio::test]
+async fn interrupted_shared_recording_requires_the_original_exact_tail_before_caching() {
+    for (tag, start, caching, valid) in [
+        ("initial", 4, "public", true),
+        ("changed", 4, "public", false),
+        ("initial", 3, "public", false),
+        ("initial", 4, "no-store", false),
+    ] {
+        let (remote, listener, url) = setup().await;
+        let slot = remote.cache.slot("test", url);
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = accept(&listener).await;
+            socket
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nETag: \"initial\"\r\n\
+                      Accept-Ranges: bytes\r\nConnection: close\r\n\r\nhead",
+                )
+                .await
+                .unwrap();
+            drop(socket);
+            let (mut socket, headers) = accept(&listener).await;
+            assert!(headers.contains("range: bytes=4-\r\n"));
+            assert!(headers.contains("if-range: \"initial\"\r\n"));
+            let reply = format!(
+                "HTTP/1.1 206 Partial Content\r\nContent-Length: 4\r\nETag: \"{tag}\"\r\n\
+                 Content-Range: bytes {start}-7/8\r\nCache-Control: {caching}\r\n\r\ntail"
+            );
+            socket.write_all(reply.as_bytes()).await.unwrap();
+        });
+        let result = tokio::time::timeout(LIMIT, remote.load(slot.clone(), true))
+            .await
+            .unwrap();
+        assert_eq!(result.is_ok(), valid);
+        server.await.unwrap();
+        if valid {
+            assert_eq!(slot.cached().unwrap().as_ref(), b"headtail");
+        } else {
+            assert!(slot.cached().is_none());
+        }
+    }
+}
+
+#[tokio::test]
 async fn truncated_transfer_plays_its_prefix_then_fails_without_poisoning_cache() {
     let (remote, listener, url) = setup().await;
     let server = tokio::spawn(async move {

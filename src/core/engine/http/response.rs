@@ -1,5 +1,5 @@
 use super::{PREFIX, network};
-use reqwest::{Response, StatusCode, header};
+use reqwest::{Client, RequestBuilder, Response, StatusCode, Url, header};
 
 #[derive(Clone)]
 pub(super) struct Meta {
@@ -33,13 +33,7 @@ impl Meta {
                 })
             })
             .cloned();
-        let cacheable = headers.get_all(header::CACHE_CONTROL).iter().all(|value| {
-            value.to_str().is_ok_and(|directives| {
-                !directives
-                    .split(',')
-                    .any(|s| s.trim().eq_ignore_ascii_case("no-store"))
-            })
-        });
+        let cacheable = cacheable(response);
         Ok(Self {
             length,
             seekable,
@@ -50,6 +44,17 @@ impl Meta {
 
     pub fn resumable(&self) -> bool {
         self.seekable && self.validator.is_some()
+    }
+
+    pub fn range(&self, client: &Client, url: &Url, start: u64) -> RequestBuilder {
+        let mut request = client
+            .get(url.clone())
+            .header(header::ACCEPT_ENCODING, "identity")
+            .header(header::RANGE, format!("bytes={start}-"));
+        if let Some(tag) = &self.validator {
+            request = request.header(header::IF_RANGE, tag.clone());
+        }
+        request
     }
 
     pub fn recording_len(&self) -> Option<usize> {
@@ -70,6 +75,7 @@ impl Meta {
         let expected = format!("bytes {start}-{}/{length}", length - 1);
         response.status() == StatusCode::PARTIAL_CONTENT
             && identity(response)
+            && (!self.cacheable || cacheable(response))
             && response
                 .content_length()
                 .is_none_or(|len| len == length - start)
@@ -86,6 +92,20 @@ impl Meta {
                 response.headers().get(name).is_none_or(|v| v == tag)
             })
     }
+}
+
+fn cacheable(response: &Response) -> bool {
+    response
+        .headers()
+        .get_all(header::CACHE_CONTROL)
+        .iter()
+        .all(|value| {
+            value.to_str().is_ok_and(|directives| {
+                !directives
+                    .split(',')
+                    .any(|s| s.trim().eq_ignore_ascii_case("no-store"))
+            })
+        })
 }
 
 // Some media endpoints send 206 even for a request without a Range header.
