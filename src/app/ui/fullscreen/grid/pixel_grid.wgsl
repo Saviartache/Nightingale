@@ -88,6 +88,11 @@ fn intensity(center: vec2f, cell: vec2f) -> vec2f {
     return saturate(vec2f(base, 0.0) + vec2f(pixels, soft + ring) * shade * contrast);
 }
 
+fn neighbor_light(texel: vec2i, layer: i32) -> f32 {
+    let c = textureLoad(art, texel, layer, 0);
+    return c.a * dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722));
+}
+
 fn thumbnail(uv: vec2f, layer: vec4f, light: f32) -> vec4f {
     let side = layer.x;
     let texel = min(floor(uv * side), vec2f(side - 1.0));
@@ -96,7 +101,20 @@ fn thumbnail(uv: vec2f, layer: vec4f, light: f32) -> vec4f {
     let peak = max(color.r, max(color.g, color.b));
     let luma = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
     let value = mix(luma, peak, 0.75);
-    let priority = smoothstep(0.05, 0.38 + 0.26 * light, value);
+    var priority = smoothstep(0.05, 0.38 + 0.26 * light, value);
+
+    // Keep fine dark features silhouetted against the restored highlights.
+    // Broad shadows still transmit the music.
+    let radius = dot(uv - 0.5, uv - 0.5);
+    if side >= 16.0 && radius < 0.10 && priority < 1.0 {
+        let p = vec2i(texel);
+        let index = i32(layer.y);
+        let step = vec2i(max(1, i32(round(side * 0.045))), 0);
+        let horizontal = max(neighbor_light(p - step, index), neighbor_light(p + step, index));
+        let vertical = max(neighbor_light(p - step.yx, index), neighbor_light(p + step.yx, index));
+        let detail = smoothstep(0.08, 0.48, max(horizontal, vertical) - luma);
+        priority = max(priority, 0.94 * detail * (1.0 - smoothstep(0.025, 0.10, radius)));
+    }
 
     // Light the original hue, lifting midtones while reserving headroom for white.
     let neutral = min(color.r, min(color.g, color.b));

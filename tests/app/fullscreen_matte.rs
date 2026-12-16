@@ -4,6 +4,49 @@ use ::image::{Rgba, RgbaImage};
 const PINK: [u8; 4] = [240, 16, 164, 255];
 
 #[test]
+fn light_subject_connected_to_the_backdrop_recovers_towards_the_center() {
+    let paper = [237, 224, 219, 255];
+    let cheek = [251, 235, 220, 255];
+    let image = RgbaImage::from_fn(128, 128, |x, y| {
+        Rgba(match (x, y) {
+            (40..=81, 40..=80) if y != 64 => cheek,
+            (68..=78, 64) | (60..=88, 30..=39) | (27..=98, 81..=112) => [14, 11, 9, 255],
+            _ => paper,
+        })
+    });
+    let masked = RgbaImage::from_raw(128, 128, soften(&image, 128).unwrap()).unwrap();
+    let alpha = |x, y| masked[(x, y)][3];
+    assert!(alpha(8, 64) < 64);
+    assert!(alpha(64, 64) > 225);
+    assert!(alpha(50, 58) > 210 && alpha(55, 45) > 195);
+    assert!(alpha(32, 64) < alpha(48, 64));
+    for x in 1..=64 {
+        assert!(alpha(x, 64).abs_diff(alpha(x - 1, 64)) <= 16);
+    }
+    for (x, y, px) in image.enumerate_pixels() {
+        assert_eq!(px.0[..3], masked[(x, y)].0[..3]);
+        assert!(masked[(x, y)][3] <= px[3]);
+    }
+}
+
+#[test]
+fn solid_fields_do_not_gain_a_bright_disc_in_the_center() {
+    for color in [PINK, [250, 245, 241, 255]] {
+        let output = soften(&color.repeat(128 * 128), 128).unwrap();
+        assert!(output.as_chunks::<4>().0.iter().all(|p| p[3] < 64));
+    }
+    let footer = RgbaImage::from_fn(128, 128, |_, y| {
+        Rgba(if y < 100 {
+            [250, 245, 241, 255]
+        } else {
+            [0, 0, 0, 255]
+        })
+    });
+    let output = soften(&footer, 128).unwrap();
+    assert!(output[(64 * 128 + 64) * 4 + 3] < 64);
+}
+
+#[test]
 fn follows_noisy_background_around_the_subject_but_not_inside_its_outline() {
     let image = RgbaImage::from_fn(128, 128, |x, y| {
         let noise = ((x * 19 + y * 31) % 11) as u8;

@@ -280,6 +280,31 @@ async fn artwork_preserves_highlights_and_lets_the_line_through_its_shadows() {
     assert!(peaks > 12);
     let center = art[(227, 227)];
     assert!(center[0] > 200 && center[1] < 80, "{center:?}");
+
+    // At the same music peak, a small dark mark on a bright subject should
+    // retain its contrast, while a broad shadow should let the peak through.
+    let cells = (178..276).step_by(7);
+    let peak = cells
+        .clone()
+        .flat_map(|x| cells.clone().map(move |y| (x, y)))
+        .max_by_key(|&p| bare[p][1])
+        .unwrap();
+    assert!(bare[peak][1] > 210);
+    let (cx, cy) = (peak.0 * 128 / 448, peak.1 * 128 / 448);
+    let feature = |radius| {
+        let art = ::image::RgbaImage::from_fn(128, 128, |x, y| {
+            ::image::Rgba(if x.abs_diff(64).max(y.abs_diff(64)) > 34 {
+                [255; 4]
+            } else if x.abs_diff(cx).max(y.abs_diff(cy)) <= radius {
+                [10, 10, 10, 255]
+            } else {
+                [255, 216, 193, 255]
+            })
+        });
+        Some(image::Handle::from_rgba(128, 128, art.into_raw()))
+    };
+    assert!(render(feature(2))[peak][1] < 70);
+    assert!(render(feature(18))[peak][1] > 200);
 }
 
 #[cfg(feature = "desktop-test")]
