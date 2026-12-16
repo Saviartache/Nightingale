@@ -1,0 +1,56 @@
+:root {
+    color-scheme: dark;
+    font: 14px system-ui, sans-serif;
+    background: #191b21;
+    color: #e2e4e9;
+}
+body { margin: 0; height: 100dvh; display: flex; flex-direction: column }
+header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 20px;
+    background: #121214;
+    border-bottom: 1px solid #31353f;
+}
+.brand, .tools, .data, label { display: flex; align-items: center; gap: 10px }
+.brand { font-size: 16px; font-weight: 600 }
+.brand span, output { font: 13px ui-monospace, monospace; color: #a7adbc }
+.data { justify-self: end }
+label { cursor: pointer; gap: 6px }
+input { accent-color: #9c9fff; height: 16px; width: 16px }
+button, select {
+    font: inherit;
+    background: #22252b;
+    border: 1px solid #383d47;
+    padding: 0 10px;
+    border-radius: 6px;
+    height: 36px;
+    cursor: pointer;
+}
+button { display: grid; place-items: center; width: 36px; padding: 0 }
+button:hover:enabled, select:hover { background: #31353f }
+button:disabled { opacity: .4; cursor: default }
+svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+main {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    background: radial-gradient(#30333d 1px, transparent 1px) center / 20px 20px;
+}
+iframe { position: absolute; border: 0; top: 50%; left: 50%; background: #f4f5f8 }
+.framed {
+    border-radius: 16px;
+    box-shadow: 0 0 0 7px #090a0d, 0 0 0 8px #484c57, 0 14px 44px #0006;
+}
+@media (max-width: 800px) {
+    .brand { display: none }
+    header { grid-template-columns: 1fr auto; padding: 8px; gap: 4px }
+}
+@media (max-width: 520px) {
+    output { display: none }
+    .tools, .data { gap: 4px }
+    header { font-size: 12px }
+    select { max-width: 108px; padding: 4px }
+}
