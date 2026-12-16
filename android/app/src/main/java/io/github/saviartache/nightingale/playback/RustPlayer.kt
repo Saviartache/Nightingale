@@ -123,7 +123,9 @@ internal class RustPlayer(private val pauseAudio: (Boolean) -> Unit) : SimpleBas
                 Bridge.send("previous")
             seekCommand == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM ->
                 Bridge.send("seek", number = positionMs.coerceIn(0, duration.coerceAtLeast(0)))
-            else -> return Futures.immediateFailedFuture(UnsupportedOperationException("Unsupported seek command"))
+            else -> return Futures.immediateFailedFuture<Void>(
+                UnsupportedOperationException("Unsupported seek command"),
+            )
         }
         return Futures.immediateVoidFuture()
     }
