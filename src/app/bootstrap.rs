@@ -119,6 +119,7 @@ impl Bootstrap {
             filters,
             config,
             preferences: preferences::State::default(),
+            line_focus: None,
             login: account::Login::default(),
             native,
             manager,

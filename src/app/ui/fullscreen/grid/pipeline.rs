@@ -1,4 +1,4 @@
-use super::{Frame, LAYERS, MAX_RIPPLES, matte};
+use super::{Frame, LAYERS, MAX_RIPPLES, matte, tuning};
 use iced::advanced::image;
 use iced::widget::shader;
 use iced::{Rectangle, wgpu};
@@ -12,7 +12,8 @@ const SOURCE: &str = concat!(
 const HEADER: usize = 8 + LAYERS;
 const TEXTURE_SIDE: u32 = 128;
 const EFFECTS: usize = HEADER + MAX_RIPPLES;
-const HISTORY: usize = EFFECTS + 4;
+const TUNING: usize = EFFECTS + 4;
+const HISTORY: usize = TUNING + tuning::ROWS;
 const ROWS: usize = HISTORY + 4 * 3;
 type Uniforms = [[f32; 4]; ROWS];
 
@@ -225,8 +226,9 @@ impl shader::Primitive for Layer {
 
 impl Frame {
     fn write_effects(&self, data: &mut Uniforms) {
-        let fx = self.options.effects;
-        data[EFFECTS + 3] = [fx.thickness, fx.spacing, fx.detail, 0.0];
+        let fx = &self.options.effects;
+        data[EFFECTS + 3] = [fx.thickness, fx.spacing, fx.detail, fx.vertical_gap];
+        data[TUNING..HISTORY].copy_from_slice(&tuning::uniforms(fx));
         if !fx.has_filters() {
             return;
         }

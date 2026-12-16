@@ -19,7 +19,7 @@ use tempfile::NamedTempFile;
 #[cfg(feature = "desktop")]
 pub use accounts::AccountGrant;
 pub use config::{Config, PixelGrid};
-pub use line_effects::LineEffects;
+pub use line_effects::{LineEffects, LineTuning};
 #[cfg(feature = "catalog")]
 pub(crate) use media::{MAX_BYTES, file_hash, media_digest, stream_hash};
 

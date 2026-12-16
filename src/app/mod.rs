@@ -99,6 +99,7 @@ pub(crate) struct Model {
     filters: Filters,
     config: Config,
     preferences: preferences::State,
+    line_focus: Option<usize>,
     login: account::Login,
     native: NativePlaybackEngine,
     manager: DownloadManager,

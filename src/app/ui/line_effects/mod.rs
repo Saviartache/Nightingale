@@ -1,3 +1,4 @@
+mod individual;
 mod presets;
 
 use super::*;
@@ -8,10 +9,18 @@ use std::ops::RangeInclusive;
 use uikit::layout::{Grid, Sizable};
 use uikit::widgets::Slider;
 
-pub(super) fn view(lang: Language, grid: PixelGrid, close: Option<Msg>) -> View<'static> {
+pub(super) fn view(model: &Model, close: Option<Msg>) -> View<'static> {
+    let lang = model.config.language;
+    let grid = model.config.pixel_grid;
     let floating = close.is_some();
     let columns = if floating { 2 } else { 4 };
-    let defaults = LineEffects::default();
+    let (defaults, sliders) = if let Some(i) = model.line_focus {
+        let mut reset = grid.effects;
+        reset.lines[i] = Default::default();
+        (reset, individual::controls(lang, grid, i, columns))
+    } else {
+        (LineEffects::default(), general(lang, grid, columns))
+    };
     let reset = icons::button(glyph::UNDO)
         .variant(ButtonVariant::Neutral)
         .on_press_maybe((grid.effects != defaults).then(|| change(grid, defaults)));
@@ -19,7 +28,22 @@ pub(super) fn view(lang: Language, grid: PixelGrid, close: Option<Msg>) -> View<
     let header = row![title, reset, close.map(|msg| tool(glyph::CLOSE, msg))]
         .align_y(Center)
         .spacing(gap::SM);
-    let options = presets::choices(lang);
+    let tabs = individual::tabs(lang, model.line_focus);
+    let panel = column![header, tabs, sliders].spacing(gap::SM).width(Fill);
+    if floating {
+        List::Dialog(630.0).view(panel)
+    } else {
+        panel.into()
+    }
+}
+
+fn general(lang: Language, grid: PixelGrid, columns: usize) -> View<'static> {
+    let mut options = presets::choices(lang);
+    // Only the default preset resets individual lines and their positions.
+    for Choice(_, preset) in &mut options[1..] {
+        preset.lines = grid.effects.lines;
+        preset.vertical_gap = grid.effects.vertical_gap;
+    }
     let selected = options
         .iter()
         .find(|item| item.1 == grid.effects)
@@ -31,20 +55,16 @@ pub(super) fn view(lang: Language, grid: PixelGrid, close: Option<Msg>) -> View<
         uikit::control::CONTROL_HEIGHT,
         move |Choice(_, effects)| change(grid, effects),
     );
-    let sliders = column![
+    column![
         picker,
         shape(lang, grid, columns),
+        vertical_gap(lang, grid),
         iced::widget::rule::horizontal(1),
         muted(lang.mix_hint()),
         mix(lang, grid, columns),
     ]
-    .spacing(gap::SM);
-    let body = if floating {
-        List::Dialog(540.0).view(sliders)
-    } else {
-        sliders.into()
-    };
-    column![header, body].spacing(gap::SM).width(Fill).into()
+    .spacing(gap::SM)
+    .into()
 }
 
 fn change(grid: PixelGrid, effects: LineEffects) -> Msg {
@@ -84,6 +104,25 @@ fn shape(lang: Language, grid: PixelGrid, columns: usize) -> Grid<'static, Msg> 
             ),
             delay.compact().h(22.0),
         ])
+}
+
+fn vertical_gap(lang: Language, grid: PixelGrid) -> View<'static> {
+    let fx = grid.effects;
+    let amount = (fx.vertical_gap * 100.0).round() as u16;
+    let value = if amount == 0 {
+        lang.off().to_owned()
+    } else {
+        format!("{amount}%")
+    };
+    let slider = Slider::new(0..=100, amount, move |v| {
+        let vertical_gap = f32::from(v) / 100.0;
+        change(grid, LineEffects { vertical_gap, ..fx })
+    });
+    column![
+        caption(lang.vertical_gap(), value),
+        slider.compact().h(22.0)
+    ]
+    .into()
 }
 
 fn mix(lang: Language, grid: PixelGrid, columns: usize) -> Grid<'static, Msg> {

@@ -42,7 +42,6 @@ labels! {
     pixels: "пкс", "px";
     glow: "Свечение", "Glow";
     speed: "Скорость", "Speed";
-    effects: "Эффекты", "Effects";
     line_effects: "Эффекты линий", "Line effects";
     mix_hint: "Нажатие на название включает и выключает эффект.",
         "Click an effect name to turn it on or off.";
@@ -55,7 +54,19 @@ labels! {
     stardust: "Звёздная пыль", "Stardust";
     vhs: "Видеокассета", "VHS";
     thickness: "Толщина", "Thickness";
-    line_spacing: "Расстояние", "Separation";
+    line_spacing: "Размах изгибов", "Bend spread";
+    vertical_gap: "Вертикальный интервал", "Vertical spacing";
+    line_general: "Общие", "General";
+    line_upper: "Верхняя", "Upper";
+    line_middle: "Средняя", "Middle";
+    line_lower: "Нижняя", "Lower";
+    line_offset: "Смещение по вертикали", "Vertical offset";
+    amplitude: "Амплитуда", "Amplitude";
+    brightness: "Яркость", "Brightness";
+    sensitivity: "Отклик на звук", "Audio response";
+    band_bass: "Низкие частоты", "Bass";
+    band_mids: "Средние частоты", "Midrange";
+    band_treble: "Высокие частоты", "Treble";
     detail: "Детализация", "Detail";
     delay: "Задержка", "Delay";
     milliseconds: "мс", "ms";

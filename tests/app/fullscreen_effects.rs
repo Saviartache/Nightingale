@@ -76,6 +76,7 @@ async fn line_effects_work_alone_together_and_after_reset() {
     check("glitch", |e| e.glitch = 0.7);
     check("thickness", |e| e.thickness = 0.5);
     check("spacing", |e| e.spacing = 1.8);
+    check("vertical_gap", |e| e.vertical_gap = 0.8);
     check("detail", |e| e.detail = 1.7);
 
     // Both geometry and color must remain independently adjustable in the full mix.
@@ -87,4 +88,48 @@ async fn line_effects_work_alone_together_and_after_reset() {
     assert!(changed(&mixed, &render(straight, 0.8)));
     assert!(changed(&mixed, &render(plain, 0.8)));
     assert!(original == render(off, 0.8));
+}
+
+#[tokio::test]
+async fn vertical_gap_keeps_three_thick_bands_distinct_and_centered_during_fades() {
+    let mut renderer = crate::app::ui::buttons::renderer().await;
+    if renderer.name() != "wgpu" {
+        return;
+    }
+    let bounds = Rectangle::with_size(iced::Size::new(700.0, 700.0));
+    let mut render = |vertical_gap, fade| {
+        let mut frame = grid().frame(&Motion::default(), bounds);
+        frame.options.effects = LineEffects {
+            thickness: 2.5,
+            vertical_gap,
+            pulse: 1.0,
+            twist: 1.0,
+            ..LineEffects::default()
+        };
+        frame.audio = [1.0; 4];
+        frame.bend = [1.0; 3];
+        frame.phases = sample(0.0).phases;
+        frame.fade = fade;
+        renderer.reset(bounds);
+        renderer.draw_primitive(bounds, pipeline::Layer(Some(frame)));
+        Headless::screenshot(&mut renderer, iced::Size::new(700, 700), 1.0, Color::BLACK)
+    };
+
+    let spread = render(1.0, 0.0);
+    assert!(spread == render(1.0, 1.0));
+    let close = render(0.01, 0.0);
+    let light = |pixels: &[u8], y: usize| {
+        pixels[(y - 10) * 2800..(y + 10) * 2800]
+            .iter()
+            .step_by(4)
+            .map(|&v| u32::from(v))
+            .sum::<u32>()
+    };
+    for (frame, offset) in [(&spread, 245), (&close, 168)] {
+        for side in [350 - offset, 350 + offset] {
+            let valley = light(frame, (350 + side) / 2);
+            assert!(light(frame, side) > 2 * valley, "outer line at {side}");
+            assert!(light(frame, 350) > 2 * valley, "middle line at {offset}");
+        }
+    }
 }

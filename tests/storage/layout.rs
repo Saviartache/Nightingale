@@ -32,6 +32,7 @@ fn line_effects_mix_and_persist_without_enabling_other_effects() {
         super::LineEffects {
             thickness: 1.0,
             spacing: 1.0,
+            vertical_gap: 0.0,
             detail: 1.0,
             blur: 0.25,
             trails: 0.6,
@@ -42,6 +43,7 @@ fn line_effects_mix_and_persist_without_enabling_other_effects() {
     assert!(config.pixel_grid.effects.is_active());
     config.pixel_grid.effects.thickness = 0.25;
     config.pixel_grid.effects.spacing = 0.0;
+    config.pixel_grid.effects.vertical_gap = 0.75;
     config.pixel_grid.effects.detail = 2.5;
     config.pixel_grid.effects.delay_ms = 400;
     storage.save_config(&config).unwrap();
@@ -61,7 +63,7 @@ fn each_line_effect_can_be_enabled_independently_and_rejects_invalid_strength() 
     let defaults = serde_json::to_value(super::LineEffects::default()).unwrap();
     for (name, value) in defaults.as_object().unwrap() {
         let (min, neutral, max) = match name.as_str() {
-            "delay_ms" => continue,
+            "delay_ms" | "lines" => continue,
             "thickness" | "detail" => (0.25, 1.0, 2.5),
             "spacing" => (0.0, 1.0, 2.5),
             _ => (0.0, 0.0, 1.0),
@@ -81,6 +83,66 @@ fn each_line_effect_can_be_enabled_independently_and_rejects_invalid_strength() 
 }
 
 #[test]
+fn individual_line_settings_default_to_neutral_and_round_trip_in_band_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let neutral = super::LineTuning {
+        offset: 0.0,
+        thickness: 1.0,
+        amplitude: 1.0,
+        detail: 1.0,
+        brightness: 1.0,
+        sensitivity: 1.0,
+        speed: 1.0,
+    };
+    let legacy: super::LineEffects = serde_json::from_str(r#"{"blur":0.5}"#).unwrap();
+    assert_eq!(legacy.lines, [neutral; 3]);
+    let config: super::Config = serde_json::from_str(
+        r#"{"pixel_grid":{"effects":{"lines":[
+            {"offset":-0.4,"thickness":2.5,"amplitude":0.5},
+            {"detail":0.25,"brightness":0},
+            {"sensitivity":2,"speed":3}
+        ]}}}"#,
+    )
+    .unwrap();
+    let [bass, mids, treble] = config.pixel_grid.effects.lines;
+    assert_eq!(bass.offset, -0.4);
+    assert_eq!(bass.speed, neutral.speed);
+    assert_eq!(mids.brightness, 0.0);
+    assert_eq!(mids.offset, neutral.offset);
+    assert_eq!(treble.speed, 3.0);
+    assert_eq!(treble.detail, neutral.detail);
+    storage.save_config(&config).unwrap();
+    assert_eq!(storage.config().unwrap(), config);
+}
+
+#[test]
+fn each_band_validates_its_own_tuning_independently_of_filters() {
+    for (name, min, neutral, max) in [
+        ("offset", -0.4, 0.0, 0.4),
+        ("thickness", 0.25, 1.0, 2.5),
+        ("amplitude", 0.0, 1.0, 2.0),
+        ("detail", 0.25, 1.0, 2.5),
+        ("brightness", 0.0, 1.0, 2.0),
+        ("sensitivity", 0.0, 1.0, 2.0),
+        ("speed", 0.0, 1.0, 3.0),
+    ] {
+        for band in 0_usize..3 {
+            for value in [min - 0.01, min, neutral, max, max + 0.01] {
+                let mut lines = serde_json::json!([{}, {}, {}]);
+                lines[band][name] = serde_json::json!(value);
+                let fx: super::LineEffects =
+                    serde_json::from_value(serde_json::json!({ "lines": lines })).unwrap();
+                let valid = (min..=max).contains(&value);
+                assert_eq!(fx.valid(), valid, "{band} {name} {value}");
+                assert_eq!(fx.is_active(), value != neutral, "{band} {name} {value}");
+                assert!(!fx.has_filters());
+            }
+        }
+    }
+}
+
+#[test]
 fn invalid_pixel_grid_values_cannot_replace_the_saved_config() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();
@@ -95,7 +157,9 @@ fn invalid_pixel_grid_values_cannot_replace_the_saved_config() {
         r#"{"pixel_grid":{"effects":{"glitch":1.1}}}"#,
         r#"{"pixel_grid":{"effects":{"thickness":0.24}}}"#,
         r#"{"pixel_grid":{"effects":{"spacing":-0.01}}}"#,
+        r#"{"pixel_grid":{"effects":{"vertical_gap":1.01}}}"#,
         r#"{"pixel_grid":{"effects":{"detail":2.51}}}"#,
+        r#"{"pixel_grid":{"effects":{"lines":[{},{},{"offset":0.41}]}}}"#,
     ] {
         let invalid = serde_json::from_str(data).unwrap();
         assert!(storage.save_config(&invalid).is_err());

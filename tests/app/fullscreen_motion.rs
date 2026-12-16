@@ -229,6 +229,23 @@ fn louder_peaks_shorten_the_response_time_without_overshoot() {
 }
 
 #[test]
+fn speed_and_sensitivity_only_change_the_target_band() {
+    let mut grid = grid();
+    let mut state = Motion::default();
+    let lines = &mut grid.options.effects.lines;
+    lines[0].speed = 0.0;
+    lines[1].sensitivity = 0.0;
+    lines[2].speed = 2.0;
+    state.listen(0.0, [0.8; 4]);
+    state.move_lines(0.1, 1.0, lines);
+    assert_eq!(state.phases[0], 0.0);
+    assert!((state.phases[1] - 0.066).abs() < 0.00001);
+    assert!(state.phases[2] > 0.8);
+    assert!(state.bend[0] > 0.0 && state.bend[2] > 0.0);
+    assert_eq!(state.bend[1], 0.0);
+}
+
+#[test]
 fn sound_drives_individual_curves_but_never_creates_rings() {
     let mut grid = grid();
     grid.options.speed = 1.0;

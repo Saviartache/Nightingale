@@ -2,6 +2,7 @@ mod history;
 mod matte;
 mod morph;
 mod pipeline;
+mod tuning;
 
 #[cfg(test)]
 #[path = "../../../../../tests/app/fullscreen_motion.rs"]
@@ -149,14 +150,7 @@ impl Motion {
         }
         if speed > 0.0 {
             self.listen(dt as f32, grid.levels.sample());
-            let [bass, mid, high, attack] = self.audio;
-            let drive = [bass * 1.65, mid * 1.9, high * 2.2];
-            let ease = Response::from_audio(self.audio).easing(dt as f32);
-            for (i, band) in drive.into_iter().enumerate() {
-                self.phases[i] += dt * speed * f64::from(0.66 + band + attack * 2.6);
-                let target = (0.55 * band + 0.45 * attack).min(1.0);
-                self.bend[i] += (target - self.bend[i]) * ease;
-            }
+            self.move_lines(dt, speed, &grid.options.effects.lines);
         }
         let effects = grid.options.effects;
         if effects.trails > 0.0 || effects.echo > 0.0 {
@@ -165,6 +159,20 @@ impl Motion {
             self.history.clear();
         }
         self.ripples.retain_mut(|ring| ring.advance(now, bounds));
+    }
+
+    fn move_lines(&mut self, dt: f64, speed: f64, lines: &[crate::storage::LineTuning; 3]) {
+        let [bass, mid, high, attack] = self.audio;
+        let drive = [bass * 1.65, mid * 1.9, high * 2.2];
+        let ease = Response::from_audio(self.audio).easing(dt as f32);
+        for (i, line) in lines.iter().enumerate() {
+            let band = drive[i] * line.sensitivity;
+            let hit = attack * line.sensitivity;
+            let rate = 0.66 + band + hit * 2.6;
+            self.phases[i] += dt * speed * f64::from(line.speed) * f64::from(rate);
+            let target = (0.55 * band + 0.45 * hit).min(1.0);
+            self.bend[i] += (target - self.bend[i]) * ease;
+        }
     }
 
     fn sample(&self) -> history::Sample {

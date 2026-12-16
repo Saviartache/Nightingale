@@ -22,7 +22,14 @@ struct Grid {
     light_fx: vec4f, // blur, bloom, outline, sparkle
     motion_fx: vec4f, // trails, echo, mirror, twist
     color_fx: vec4f, // prism, spectrum, pulse, glitch
-    geometry: vec4f, // thickness, separation, bend frequency
+    geometry: vec4f, // thickness, bend spread, detail, vertical gap
+    axes: vec3f,
+    room: vec3f,
+    widths: vec3f,
+    amplitude: vec3f,
+    detail: vec3f,
+    brightness: vec3f,
+    sensitivity: vec3f,
     history: array<LineSample, 4>,
 }
 
@@ -63,10 +70,10 @@ fn displacement(point: vec2f) -> f32 {
 }
 
 fn curves(x: f32, t: vec3f, amplitude: vec3f) -> vec3f {
-    let u = select(x, x * grid.geometry.z, custom);
-    let bend = sin(u * 6.8 - t.x * 0.56 + 0.7 * sin(u * 5.0 + t.x * 0.31));
-    let swell = sin(u * 9.0 + t.y * 0.73 + 1.4);
-    let treble = sin(u * 11.4 - t.z * 0.92 + 2.7 + 0.32 * swell);
+    let u = select(vec3f(x), x * grid.geometry.z * grid.detail, custom);
+    let bend = sin(u.x * 6.8 - t.x * 0.56 + 0.7 * sin(u.x * 5.0 + t.x * 0.31));
+    let swell = sin(u.y * 9.0 + t.y * 0.73 + 1.4);
+    let treble = sin(u.z * 11.4 - t.z * 0.92 + 2.7 + 0.32 * swell);
     let span = vec3f(0.10, 0.082, 0.065) + vec3f(0.096, 0.078, 0.062) * amplitude;
     return vec3f(
         -0.19 * x - span.x * bend - 0.025 * swell + 0.032,
@@ -82,7 +89,8 @@ struct Light {
 
 fn intensity(center: vec2f, cell: vec2f) -> Light {
     let p = center / grid.size - 0.5;
-    let y = p.y + (1.0 - grid.fade) * min(0.08, 60.0 / grid.size.y);
+    let shift = (1.0 - grid.fade) * min(0.08, 60.0 / grid.size.y);
+    let y = select(p.y + shift, p.y, custom && grid.geometry.w > 0.0);
     var x = p.x;
     if custom && grid.color_fx.w > 0.0 { x += glitch(cell.y); }
     let lines = profile(x, LineSample(grid.phases, grid.bend, grid.audio));
@@ -99,6 +107,9 @@ fn intensity(center: vec2f, cell: vec2f) -> Light {
     var light = Light(vec2f(core * 0.79 + soft * (0.14 + 0.17 * sparkle), soft), vec4f(0.0));
     if custom && grid.effects > 0.0 {
         light = embellish(light, lines, vec2f(x, y), dist, sparkle, seed);
+    }
+    if custom && grid.geometry.w > 0.0 {
+        light.energy *= lane_light(y, lines.center);
     }
     let ring = displacement(center);
     let pixels = scatter * light.energy.x + ring * (0.84 + 0.4 * seed);

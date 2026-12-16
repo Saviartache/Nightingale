@@ -26,6 +26,7 @@ pub enum Action {
     RecordHistory(bool),
     ShowArtwork(bool),
     PixelGrid(PixelGrid),
+    LineFocus(Option<usize>),
     PreloadNext(bool),
     AutoAdvance(bool),
     SmartQueue(bool),
@@ -90,6 +91,9 @@ impl Model {
                     return self.load_art();
                 }
                 self.artwork.clear();
+            }
+            Action::LineFocus(index) => {
+                self.line_focus = index.filter(|&i| i < self.config.pixel_grid.effects.lines.len());
             }
             Action::PixelGrid(grid) => {
                 if !grid.valid() {

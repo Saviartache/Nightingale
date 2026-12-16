@@ -21,11 +21,17 @@ fn glitch(row: f32) -> f32 {
 }
 
 fn profile(x: f32, s: LineSample) -> Profile {
-    let signal = saturate(s.audio.xyz + s.audio.w * vec3f(0.42, 0.28, 0.18));
+    let raw = s.audio.xyz + s.audio.w * vec3f(0.42, 0.28, 0.18);
+    let signal = saturate(select(raw, raw * grid.sensitivity, custom));
     var spread = vec3f(0.021, 0.016, 0.012) + signal * vec3f(0.018, 0.013, 0.011);
     var strength = vec3f(0.43, 0.34, 0.29) + signal * 0.82;
     var center = curves(x, s.phases, s.bend);
     if !custom { return Profile(center, spread, strength); }
+    let separated = grid.geometry.w > 0.0;
+    if separated {
+        // Pin the midpoint of each bend to its axis without flattening its ends.
+        center -= curves(0.0, s.phases, s.bend) * (1.0 - smoothstep(0.0, 0.25, abs(x)));
+    }
     if grid.motion_fx.w > 0.0 {
         let twist = sin(x * 15.0 * grid.geometry.z + s.phases.y * 0.62);
         center = mix(center, center.yzx, grid.motion_fx.w * (0.5 + 0.5 * twist));
@@ -42,11 +48,27 @@ fn profile(x: f32, s: LineSample) -> Profile {
         center += shift;
     }
     if grid.color_fx.z > 0.0 {
-        let hit = grid.color_fx.z * (0.65 * s.audio.w + 0.35 * signal);
+        let hit = grid.color_fx.z * (0.65 * s.audio.w * grid.sensitivity + 0.35 * signal);
         spread *= 1.0 + hit * 1.35;
         strength *= 1.0 + hit * 0.65;
     }
-    return Profile(center, spread * grid.geometry.x, strength);
+    center *= grid.amplitude;
+    spread *= grid.geometry.x * grid.widths;
+    if separated {
+        // Reserve room for the bright core before spending the rest on motion.
+        spread = min(spread, grid.room * 0.46);
+        let reach = min(grid.room * 0.80, grid.room - 1.15 * spread);
+        center *= reach * inverseSqrt(0.014 + center * center);
+    }
+    return Profile(grid.axes + center, spread, strength * grid.brightness);
+}
+
+// Fade overlapping halos at the two moving midpoints. Keep the standing
+// grid, click ripples and the artwork outside this mask.
+fn lane_light(y: f32, center: vec3f) -> f32 {
+    let span = center.xy - center.yz;
+    let distance = abs((2.0 * y - center.xy - center.yz) / span);
+    return 0.05 + 0.95 * smoothstep(0.0, 0.65, min(distance.x, distance.y));
 }
 
 // Integrate a fading ribbon between recorded positions. Echo uses only the

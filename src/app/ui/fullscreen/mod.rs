@@ -8,7 +8,7 @@ mod queue;
 use super::*;
 use crate::app::fullscreen::Action;
 pub(super) use controls::control;
-use iced::widget::{Stack, column, mouse_area, opaque, responsive, stack, themer};
+use iced::widget::{Stack, button, column, mouse_area, opaque, responsive, stack, themer};
 use iced::{Color, Theme, color};
 use std::sync::LazyLock;
 use uikit::color::{mix, with_alpha};
@@ -102,11 +102,7 @@ fn mixer(model: &Model) -> Option<View<'static>> {
         return None;
     }
     let toggle = Msg::Screen(Action::ToggleEffects);
-    let content = line_effects::view(
-        model.config.language,
-        model.config.pixel_grid,
-        Some(toggle.clone()),
-    );
+    let content = line_effects::view(model, Some(toggle.clone()));
     let panel = container(content)
         .max_width(388)
         .padding(gap::LG)
@@ -119,17 +115,19 @@ fn mixer(model: &Model) -> Option<View<'static>> {
 }
 
 fn effects_button(model: &Model, compact: bool) -> View<'static> {
-    let caption = if compact {
-        "FX"
+    let toggle = if compact {
+        icons::button(glyph::SLIDERS)
     } else {
-        model.config.language.effects()
+        icons::square(glyph::SLIDERS, 44.0, 36.0)
     };
-    let enabled = model.config.pixel_grid.effects.is_active();
-    Button::neutral(caption)
-        .hug()
+    let active = model.fullscreen.effects_open || model.config.pixel_grid.effects.is_active();
+    toggle
         .on_press(Msg::Screen(Action::ToggleEffects))
         .build()
-        .style(uikit::button::tab(enabled))
+        .style(move |theme, status| button::Style {
+            text_color: uikit::button::tab(active)(theme, status).text_color,
+            ..Default::default()
+        })
         .into()
 }
 
