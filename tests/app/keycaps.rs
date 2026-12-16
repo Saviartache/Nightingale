@@ -17,8 +17,17 @@ fn key(variant: ButtonVariant, enabled: bool) -> View<'static> {
 
 #[tokio::test]
 async fn light_keys_have_a_solid_face_and_move_on_press_without_resizing() {
+    check_keys(ThemeType::LightBlue).await;
+}
+
+#[tokio::test]
+async fn dark_keys_have_a_solid_face_and_move_on_press_without_resizing() {
+    check_keys(ThemeType::Dark).await;
+}
+
+async fn check_keys(mode: ThemeType) {
     let mut renderer = renderer().await;
-    let theme = ThemeType::LightBlue.to_iced_theme();
+    let theme = mode.to_iced_theme();
     let over = Cursor::Available(Point::new(100.0, 12.0));
     for variant in [
         ButtonVariant::Primary,
@@ -56,7 +65,7 @@ async fn light_keys_have_a_solid_face_and_move_on_press_without_resizing() {
 }
 
 #[tokio::test]
-async fn light_primary_centers_its_label_and_dark_keeps_its_gradient() {
+async fn primary_is_solid_and_centers_its_label_in_every_theme() {
     let mut renderer = renderer().await;
     for mode in ThemeType::all() {
         let theme = mode.to_iced_theme();
@@ -68,12 +77,8 @@ async fn light_primary_centers_its_label_and_dark_keeps_its_gradient() {
             2,
         );
         let filled = |x| frame[(x, 22)];
-        if *mode == ThemeType::Dark {
-            assert_ne!(filled(24), filled(210));
-            assert_eq!(frame[(120, 74)][3], 0);
-            continue;
-        }
-        assert_eq!(filled(24), filled(210));
+        assert_eq!(filled(24), filled(210), "{mode:?}");
+        assert_eq!(frame[(120, 74)][3], 255, "{mode:?}");
         let mut ink = (80..160).filter(|&x| (18..54).any(|y| frame[(x, y)] != filled(24)));
         let center = (ink.next().unwrap() + ink.next_back().unwrap()).div_ceil(2);
         assert!(center.abs_diff(120) <= 2, "{mode:?} at {center}");
