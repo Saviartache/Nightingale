@@ -17,7 +17,7 @@ fn native_resize_does_not_query_or_restyle_the_borderless_window() {
     }
 
     let restored = window.full_size;
-    let _ = window.update(Action::Maximize);
+    // macOS can still zoom the window independently of the green button.
     let _ = window.update(Action::Resized(area.size()));
     assert!(window.maximized());
     assert_eq!(window.full_size, restored);

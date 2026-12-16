@@ -3,6 +3,7 @@ use crate::platform::desktop::{DEFAULT_SIZE, MIN_SIZE, MINI_MIN_SIZE, MINI_SIZE}
 use iced::{Event, Point, Rectangle, Size, Subscription, Task, event, mouse, window};
 use uikit::window::{WindowChrome, frame};
 
+mod mode;
 mod panels;
 mod placement;
 pub(super) use panels::Panels;
@@ -20,6 +21,7 @@ pub(crate) enum Action {
     Resized(Size),
     PanelFrame(iced::time::Instant),
     Maximized(Size, bool),
+    Windowed(u64),
     Cursor(Point),
     #[cfg(target_os = "macos")]
     Grip(Point),
@@ -29,7 +31,7 @@ pub(crate) enum Action {
     Alt(bool),
     Show,
     Minimize,
-    Maximize,
+    ToggleFullscreen,
     Resize,
 }
 
@@ -67,6 +69,8 @@ pub(super) struct Window {
     pub(super) mini_layout: bool,
     pub(super) panels: Panels,
     restore_maximized: bool,
+    fullscreen: bool,
+    restore_fullscreen: bool,
     pub(super) mini: bool,
 }
 
@@ -88,6 +92,8 @@ impl Default for Window {
             mini_layout: false,
             panels: Panels::default(),
             restore_maximized: false,
+            fullscreen: false,
+            restore_fullscreen: false,
             mini: false,
         }
     }
@@ -104,8 +110,10 @@ impl Window {
     }
 
     pub(super) fn maximized(&self) -> bool {
-        self.id()
-            .is_some_and(|id| self.chrome.maximized.contains(&id))
+        self.fullscreen && !self.mini
+            || self
+                .id()
+                .is_some_and(|id| self.chrome.maximized.contains(&id))
     }
 
     pub(super) fn tracking(&self) -> bool {
@@ -139,12 +147,18 @@ impl Window {
         };
         match action {
             Action::PanelFrame(now) => return self.panel_frame(id, now),
+            Action::Windowed(revision) if self.fullscreen && self.revision == revision => {
+                self.fullscreen = false;
+                return self.measure(id, false);
+            }
             Action::Moved(position) if self.position != Some(position) => {
                 self.position = Some(position);
                 return self.measure(id, !self.switching);
             }
             Action::Refresh => return self.measure(id, false),
-            Action::Measured(revision, position, area) if revision == self.revision => {
+            Action::Measured(revision, position, area)
+                if !self.fullscreen && revision == self.revision =>
+            {
                 self.measurement = None;
                 return self.place(id, position, area);
             }
@@ -160,7 +174,9 @@ impl Window {
                     size.height - side + local.y,
                 ));
             }
-            Action::Press | Action::Resize if self.panels.animating() => return Task::none(),
+            Action::Press | Action::Resize if self.fullscreen || self.panels.animating() => {
+                return Task::none();
+            }
             Action::Press if self.mini_layout => {
                 self.chrome.pending_drag =
                     self.chrome.cursor.map(|origin| uikit::window::PendingDrag {
@@ -182,8 +198,8 @@ impl Window {
             }
             Action::Show => return show(id).chain(self.measure(id, false)),
             Action::Minimize => return window::minimize(id, true),
-            Action::Maximize if !self.mini && !self.switching => {
-                return self.clear_limit(id).chain(self.chrome.toggle_maximize(id));
+            Action::ToggleFullscreen if !self.mini && !self.switching => {
+                return self.toggle_fullscreen(id);
             }
             Action::Resize if self.mini && self.panels.super_mini() => return Task::none(),
             Action::Resize if !self.maximized() && !self.switching => {
@@ -192,7 +208,10 @@ impl Window {
             }
             Action::Resized(size) => return self.resized(id, size),
             Action::Maximized(size, yes)
-                if !self.mini && !self.switching && self.chrome.sizes.get(&id) == Some(&size) =>
+                if !self.fullscreen
+                    && !self.mini
+                    && !self.switching
+                    && self.chrome.sizes.get(&id) == Some(&size) =>
             {
                 return self.record_size(id, size, yes);
             }
@@ -208,6 +227,9 @@ impl Window {
         self.confirm_panel_size(id, size);
         self.chrome.on_size(id, size);
         self.sync_layout(size);
+        if self.fullscreen {
+            return self.check_mode(id);
+        }
         if self.switching {
             return Task::none();
         }
@@ -252,46 +274,6 @@ impl Window {
             self.full_size = size;
         }
         Task::none()
-    }
-
-    fn sync_layout(&mut self, size: Size) {
-        if self.mini == self.mini_layout {
-            return;
-        }
-        let minimum = self.minimum(false);
-        let compact = size.width.round() < minimum.width || size.height.round() < minimum.height;
-        if compact == self.mini || (self.mini && size == self.fit(frame::outer(MINI_SIZE))) {
-            self.mini_layout = self.mini;
-        }
-    }
-
-    pub(super) fn toggle_mini(&mut self) -> Task<Message> {
-        let Some(id) = self.id() else {
-            return Task::none();
-        };
-        self.mini = !self.mini;
-        if self.mini {
-            self.panels = Panels::default();
-        } else {
-            self.panels.cancel();
-        }
-        self.chrome.stop_resize();
-        self.chrome.disarm_drag();
-        if self.mini {
-            self.restore_maximized = self.chrome.maximized.remove(&id);
-        } else if self.restore_maximized {
-            self.chrome.maximized.insert(id);
-        }
-        self.chrome.min_size = self.minimum(self.mini);
-        self.sync_layout(self.chrome.sizes[&id]);
-        self.switching = true;
-        #[cfg(target_os = "macos")]
-        if !self.mini {
-            return crate::platform::macos::pin_surface(id, None)
-                .discard()
-                .chain(self.measure(id, false));
-        }
-        self.measure(id, false)
     }
 }
 

@@ -30,6 +30,9 @@ fn resize_at(id: window::Id, current: Size, target: Size, origin: Option<Point>)
 
 impl Window {
     pub(super) fn measure(&mut self, id: window::Id, after_move: bool) -> Task<Message> {
+        if self.fullscreen {
+            return self.check_mode(id);
+        }
         self.revision = self.revision.wrapping_add(1);
         let revision = self.revision;
         let size = self.chrome.sizes[&id];
@@ -152,6 +155,9 @@ impl Window {
             task = task.chain(window::set_level(id, level));
             if !self.mini && self.restore_maximized {
                 task = task.chain(window::maximize(id, true));
+            }
+            if !self.mini && self.restore_fullscreen {
+                task = task.chain(self.toggle_fullscreen(id));
             }
         }
         task

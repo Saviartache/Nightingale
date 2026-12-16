@@ -1,7 +1,7 @@
 use iced::window::raw_window_handle::RawWindowHandle;
 use iced::{Point, Size, Task, window};
 use objc2::{ClassType, MainThreadMarker, rc::Retained, runtime::NSObjectProtocol};
-use objc2_app_kit::{NSApplication, NSScreen, NSView, NSWindow};
+use objc2_app_kit::{NSApplication, NSScreen, NSView, NSWindow, NSWindowStyleMask};
 use objc2_quartz_core::{
     CALayer, CAMetalLayer, CATransaction, kCAGravityBottomLeft, kCAGravityResize, kCAGravityTopLeft,
 };
@@ -18,6 +18,48 @@ pub(crate) fn content_view(
         let view = window.contentView()?;
         std::ptr::eq(std::ptr::from_ref(&*view).cast(), handle.ns_view.as_ptr())
             .then_some((window, view))
+    })
+}
+
+pub(crate) fn windowed(id: window::Id) -> Task<bool> {
+    window::run(id, |handle| {
+        let Some((window, _)) = handle
+            .window_handle()
+            .ok()
+            .and_then(|h| content_view(h.as_raw()))
+        else {
+            return false;
+        };
+        // winit reports Windowed as soon as exit starts. It restores the
+        // borderless style only after AppKit finishes the Space transition.
+        !window
+            .styleMask()
+            .intersects(NSWindowStyleMask::Titled | NSWindowStyleMask::FullScreen)
+    })
+}
+
+// A rapid exit can be queued by winit until windowDidEnterFullScreen.
+// AppKit may ignore a toggle inside that callback even though winit records
+// Windowed. Reconcile only that mismatch on a subsequent event-loop turn.
+pub(crate) fn confirm_exit(id: window::Id) -> Task<()> {
+    check_exit(id, 30)
+}
+
+fn check_exit(id: window::Id, retries: u8) -> Task<()> {
+    window::mode(id).then(move |mode| match mode {
+        window::Mode::Fullscreen if retries > 0 => {
+            Task::future(async { tokio::time::sleep(std::time::Duration::from_millis(50)).await })
+                .then(move |()| check_exit(id, retries - 1))
+        }
+        window::Mode::Windowed => window::run(id, |handle| {
+            let (window, _) = content_view(handle.window_handle().ok()?.as_raw())?;
+            if window.styleMask().contains(NSWindowStyleMask::FullScreen) {
+                window.toggleFullScreen(None);
+            }
+            Some(())
+        })
+        .discard(),
+        _ => Task::none(),
     })
 }
 

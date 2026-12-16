@@ -1,6 +1,8 @@
 use super::*;
 use crate::platform::desktop::{MINI_EQ, SUPER_MINI_SIZE};
 
+#[path = "chrome/fullscreen.rs"]
+mod fullscreen;
 #[path = "chrome/panels.rs"]
 mod panels_test;
 
@@ -168,7 +170,7 @@ fn a_manual_resize_stops_at_the_remaining_width_and_height() {
         Point::new(limit.width - 4.0, limit.height - 4.0)
     );
     let _ = window.update(Action::Release);
-    let _ = window.update(Action::Maximize);
+    let _ = window.update(Action::ToggleFullscreen);
     assert!(window.grip_limit.is_none());
 }
 
@@ -228,18 +230,23 @@ fn mini_preserves_the_last_restored_size_and_maximized_state() {
     let restored = frame::outer(Size::new(998.0, 692.0));
     let _ = window.update(Action::Resized(restored));
     let _ = window.update(Action::Maximized(restored, false));
-    let _ = window.update(Action::Maximize);
-    let fullscreen = Size::new(1920.0, 1080.0);
-    let _ = window.update(Action::Resized(fullscreen));
-    let _ = window.update(Action::Maximized(fullscreen, true));
+    let zoomed = Size::new(1920.0, 1080.0);
+    let _ = window.update(Action::Measured(
+        window.revision,
+        Some(Point::ORIGIN),
+        Some(Rectangle::with_size(zoomed)),
+    ));
+    let _ = window.update(Action::Resized(zoomed));
+    let _ = window.update(Action::Maximized(zoomed, true));
+    assert!(window.maximized());
 
     let _ = window.toggle_mini();
     assert!(window.mini);
     assert!(!window.maximized());
     assert_eq!(window.chrome.min_size, frame::outer(MINI_MIN_SIZE));
     let _ = window.update(Action::Resized(frame::outer(MINI_SIZE)));
-    let _ = window.update(Action::Maximized(fullscreen, true));
-    let _ = window.update(Action::Maximize);
+    let _ = window.update(Action::Maximized(zoomed, true));
+    assert_eq!(window.update(Action::ToggleFullscreen).units(), 0);
     assert!(!window.maximized());
 
     let _ = window.toggle_mini();

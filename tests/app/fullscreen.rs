@@ -46,6 +46,30 @@ async fn expanding_the_player_leaves_window_management_to_the_user() {
 }
 
 #[tokio::test]
+async fn escape_leaves_the_expanded_player_before_native_fullscreen() {
+    let (_temp, mut app) = player();
+    let _ = app.update(Message::Window(chrome::Action::ToggleFullscreen));
+    assert!(app.window.in_fullscreen());
+    let _ = app.update(Message::Fullscreen);
+    let _ = app.update(Message::Escape);
+    assert!(!app.model.as_ref().unwrap().fullscreen.open());
+    assert!(app.window.in_fullscreen());
+    let _ = app.update(Message::Dialog(Some(Dialog::Link)));
+    assert!(app.model.as_ref().unwrap().dialog.is_some());
+    let _ = app.update(Message::Escape);
+    assert!(app.model.as_ref().unwrap().dialog.is_none());
+    assert!(app.window.in_fullscreen());
+
+    use futures::StreamExt;
+    use iced_runtime::{Action::Window, task::into_stream, window::Action::SetMode};
+    let mut exit = into_stream(app.update(Message::Escape)).unwrap();
+    assert!(matches!(
+        exit.next().await,
+        Some(Window(SetMode(_, window::Mode::Windowed)))
+    ));
+}
+
+#[tokio::test]
 async fn hidden_catalog_does_not_schedule_cover_requests() {
     let (_temp, mut app) = player();
     let model = app.model.as_mut().unwrap();

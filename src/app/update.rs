@@ -129,6 +129,17 @@ impl App {
             {
                 Task::none()
             }
+            Message::Escape
+                if self.window.in_fullscreen()
+                    && self.model.as_ref().is_none_or(|model| {
+                        !model.fullscreen.open()
+                            && model.equalizer_focus.is_none()
+                            && model.dialog.is_none()
+                            && model.notice.is_none()
+                    }) =>
+            {
+                self.window.update(chrome::Action::ToggleFullscreen)
+            }
             Message::NextTheme => self.appearance.next(),
             Message::ThemeSaved(saved, ok) => self.theme_saved(saved, ok),
             Message::Close if self.model.is_none() => self.appearance.exit(),

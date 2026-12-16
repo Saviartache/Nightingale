@@ -51,7 +51,7 @@ pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool)
     } else {
         title.extra(theme_switch(Msg::NextTheme))
     };
-    let title = title.on_maximize(Msg::Window(Action::Maximize));
+    let title = title.on_maximize(Msg::Window(Action::ToggleFullscreen));
     let mut title = mouse_area(title).on_press(Msg::Window(Action::Press));
     if !window.tracking() {
         let inset = if window.maximized() {

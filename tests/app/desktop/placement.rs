@@ -4,6 +4,7 @@ use iced::{Point, Rectangle};
 use uikit::window::frame;
 
 const RESIZE_RETRIES: u8 = 6;
+const FULLSCREEN_RETRIES: u8 = 16;
 
 pub(super) fn check_corner(id: window::Id, size: Size) -> Task<Step> {
     work_area::query(id, size).then(move |(position, area)| {
@@ -24,9 +25,8 @@ pub(super) fn check_corner(id: window::Id, size: Size) -> Task<Step> {
 
 pub(super) fn expand_from_corner(id: window::Id, mini: Size, restored: Size) -> Task<Step> {
     work_area::query(id, mini).then(move |(position, area)| {
-        let native_zoom = cfg!(any(target_os = "macos", windows));
         let (Some(_), Some(area)) = (position, area) else {
-            if native_zoom {
+            if cfg!(any(target_os = "macos", windows)) {
                 return Task::done(Step::PlacementFailed("missing native work area".into()));
             }
             // Wayland leaves placement to the compositor.
@@ -46,17 +46,48 @@ pub(super) fn expand_from_corner(id: window::Id, mini: Size, restored: Size) -> 
                 }
             }))
             .chain(check(id, area, restored, RESIZE_RETRIES));
-        if !native_zoom || matches_size(restored, area.size()) {
-            return expand.chain(settle());
-        }
-        let zoom = || Task::done(Step::App(Message::Window(chrome::Action::Maximize)));
+        let green = || Task::done(Step::App(Message::Window(chrome::Action::ToggleFullscreen)));
         expand
-            .chain(zoom())
-            .chain(check(id, area, area.size(), RESIZE_RETRIES))
-            .chain(zoom())
-            .chain(check(id, area, restored, RESIZE_RETRIES))
+            .chain(green())
+            .chain(check_fullscreen(id, FULLSCREEN_RETRIES))
+            .chain(Task::done(Step::App(Message::Mini)))
+            .chain(check(
+                id,
+                area.expand(frame::INSET),
+                mini,
+                FULLSCREEN_RETRIES,
+            ))
+            .chain(Task::done(Step::App(Message::Mini)))
+            .chain(check_fullscreen(id, FULLSCREEN_RETRIES))
+            .chain(green())
+            .chain(check(id, area, restored, FULLSCREEN_RETRIES))
             .chain(settle())
     })
+}
+
+fn check_fullscreen(id: window::Id, retries: u8) -> Task<Step> {
+    settle().discard().chain(window::mode(id).then(move |mode| {
+        #[cfg(target_os = "macos")]
+        let native = window::run(id, |handle| {
+            use objc2_app_kit::NSWindowStyleMask;
+            let handle = handle.window_handle().ok()?.as_raw();
+            let (window, _) = crate::platform::macos::content_view(handle)?;
+            Some(window.styleMask().contains(NSWindowStyleMask::FullScreen))
+        });
+        #[cfg(not(target_os = "macos"))]
+        let native = Task::done(Some(true));
+        native.then(move |active| {
+            if mode == window::Mode::Fullscreen && active == Some(true) {
+                Task::none()
+            } else if retries > 0 {
+                check_fullscreen(id, retries - 1)
+            } else {
+                Task::done(Step::PlacementFailed(format!(
+                    "expected native fullscreen, got {mode:?} (active: {active:?})"
+                )))
+            }
+        })
+    }))
 }
 
 fn matches_size(size: Size, target: Size) -> bool {
@@ -68,15 +99,21 @@ fn check(id: window::Id, area: Rectangle, target: Size, retries: u8) -> Task<Ste
         window::position(id).then(move |origin| {
             let bounds = origin.map(|p| Rectangle::new(p, size));
             let inside = bounds.is_some_and(|r| r.is_within(&area.expand(1.0)));
-            if matches_size(size, target) && inside {
-                Task::none()
-            } else if retries > 0 {
-                check(id, area, target, retries - 1)
-            } else {
-                Task::done(Step::PlacementFailed(format!(
-                    "{bounds:?} expected {target:?} inside {area:?}"
-                )))
-            }
+            #[cfg(target_os = "macos")]
+            let windowed = crate::platform::macos::windowed(id);
+            #[cfg(not(target_os = "macos"))]
+            let windowed = window::mode(id).map(|mode| mode == window::Mode::Windowed);
+            windowed.then(move |restored| {
+                if restored && matches_size(size, target) && inside {
+                    Task::none()
+                } else if retries > 0 {
+                    check(id, area, target, retries - 1)
+                } else {
+                    Task::done(Step::PlacementFailed(format!(
+                        "{bounds:?} expected {target:?} inside {area:?} (windowed: {restored})"
+                    )))
+                }
+            })
         })
     }))
 }
