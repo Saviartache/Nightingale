@@ -6,6 +6,7 @@ use lofty::{config::ParseOptions, prelude::AudioFile, probe::Probe};
 use rodio::{Decoder, Source};
 use std::io::{BufReader, Seek};
 use std::sync::{Arc, Weak};
+use tokio::sync::{mpsc, watch};
 
 // Cap work even for a decoder reporting an incorrect or unbounded duration.
 const SAMPLE_LIMIT: usize = 48_000 * 2 * 60 * 20;
@@ -23,6 +24,8 @@ pub(in crate::app) struct Waveform {
     path: Option<String>,
     ticket: u64,
     pending: Option<Arc<()>>,
+    cancel_read: Option<watch::Sender<()>>,
+    prefix: Arc<[f32]>,
     preview_revision: Option<u64>,
     signal: Option<Arc<Signal>>,
     version: usize,
@@ -71,6 +74,7 @@ impl Waveform {
         }
         if !player.active && self.preview_revision.is_some() {
             self.pending = None;
+            self.cancel_read = None;
         }
         if self.complete || !player.active {
             return Task::none();
@@ -80,9 +84,7 @@ impl Waveform {
             return Task::none();
         }
         self.preview(native.revision(), player.duration, || {
-            if native.sample_rate().is_none() || !native.current_cached() {
-                return None;
-            }
+            native.sample_rate()?;
             native.preview()
         })
     }
@@ -97,11 +99,15 @@ impl Waveform {
             return Task::none();
         }
         self.pending = None;
-        let Some(preview) = cached() else {
+        self.cancel_read = None;
+        let Some(mut preview) = cached() else {
             return Task::none();
         };
         self.preview_revision = Some(revision);
-        self.start(move |active| analyze_stream(preview, duration, &active))
+        self.cancel_read = Some(preview.cancel_on_drop());
+        let (sender, receiver) = mpsc::channel(BINS);
+        let job = self.start(move |active| analyze_stream(preview, duration, &active, sender));
+        Task::batch([job, progress_updates(self.ticket, receiver)])
     }
 
     fn reset(&mut self) {
@@ -123,12 +129,27 @@ impl Waveform {
         let version = signal.version();
         if self.version != version {
             self.version = version;
-            let peaks = signal.peaks();
-            if self.peaks.len() == BINS {
-                Arc::make_mut(&mut self.peaks).copy_from_slice(&peaks);
-            } else {
-                self.peaks = Arc::from(peaks);
-            }
+            self.redraw();
+        }
+    }
+
+    pub(super) fn progress(&mut self, ticket: u64, prefix: Arc<[f32]>) {
+        if self.ticket != ticket || self.pending.is_none() || self.prefix.len() >= prefix.len() {
+            return;
+        }
+        self.prefix = prefix;
+        self.redraw();
+    }
+
+    fn redraw(&mut self) {
+        let Some(signal) = &self.signal else {
+            return;
+        };
+        let peaks = signal.peaks_with_prefix(&self.prefix);
+        if self.peaks.len() == BINS {
+            Arc::make_mut(&mut self.peaks).copy_from_slice(&peaks);
+        } else {
+            self.peaks = Arc::from(peaks);
         }
     }
 
@@ -155,8 +176,10 @@ impl Waveform {
 
     pub(super) fn loaded(&mut self, ticket: u64, analysis: Analysis) {
         if ticket == self.ticket && self.pending.take().is_some() {
+            self.cancel_read = None;
             if !analysis.peaks.is_empty() {
                 self.complete = true;
+                self.prefix = Arc::default();
                 self.peaks = analysis.peaks;
             }
             self.bitrate_kbps = analysis.bitrate_kbps;
@@ -165,12 +188,37 @@ impl Waveform {
     }
 }
 
-fn analyze_stream(preview: Preview, duration: u64, active: &Weak<()>) -> Option<Analysis> {
+fn progress_updates(ticket: u64, receiver: mpsc::Receiver<f32>) -> Task<Message> {
+    let updates = futures::stream::unfold(
+        (receiver, Vec::with_capacity(BINS)),
+        |(mut receiver, mut prefix)| async move {
+            prefix.push(receiver.recv().await?);
+            tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+            while let Ok(peak) = receiver.try_recv() {
+                prefix.push(peak);
+            }
+            if prefix.len() == BINS {
+                return None;
+            }
+            Some((Arc::from(prefix.as_slice()), (receiver, prefix)))
+        },
+    );
+    Task::run(updates, move |prefix| {
+        Message::MiniAction(Action::WaveProgress(ticket, prefix))
+    })
+}
+
+fn analyze_stream(
+    preview: Preview,
+    duration: u64,
+    active: &Weak<()>,
+    output: mpsc::Sender<f32>,
+) -> Option<Analysis> {
     if active.strong_count() == 0 {
         return None;
     }
     let decoder = preview.decode()?;
-    let analysis = decode(decoder, duration, None, active);
+    let analysis = decode(decoder, duration, None, active, Some(&output));
     (!preview.failed()).then_some(analysis)
 }
 
@@ -192,7 +240,7 @@ fn analyze(
         bitrate
     };
     let decoder = Decoder::try_from(file).ok()?;
-    Some(decode(decoder, 0, bitrate_kbps, active))
+    Some(decode(decoder, 0, bitrate_kbps, active, None))
 }
 
 fn decode(
@@ -200,6 +248,7 @@ fn decode(
     duration_ms: u64,
     bitrate_kbps: Option<u32>,
     active: &Weak<()>,
+    output: Option<&mpsc::Sender<f32>>,
 ) -> Analysis {
     let hz = decoder.sample_rate().get();
     let rate = f64::from(hz) * f64::from(decoder.channels().get());
@@ -209,7 +258,7 @@ fn decode(
         .unwrap_or_else(|| std::time::Duration::from_millis(duration_ms));
     let total = (rate * duration.as_secs_f64()).round() as usize;
     Analysis {
-        peaks: envelope(decoder, total, active).unwrap_or_default(),
+        peaks: envelope(decoder, total, active, output).unwrap_or_default(),
         bitrate_kbps,
         sample_rate_hz: Some(hz),
     }
@@ -232,6 +281,7 @@ fn envelope(
     mut audio: impl Iterator<Item = f32>,
     total: usize,
     active: &Weak<()>,
+    output: Option<&mpsc::Sender<f32>>,
 ) -> Option<Arc<[f32]>> {
     if !(1..=SAMPLE_LIMIT).contains(&total) {
         return None;
@@ -255,7 +305,13 @@ fn envelope(
         if read == 0 {
             return None;
         }
-        peaks.push((energy / read as f32).sqrt());
+        let peak = (energy / read as f32).sqrt();
+        peaks.push(peak);
+        if count == BINS
+            && let Some(sender) = output
+        {
+            sender.try_send(peak).ok()?;
+        }
     }
     normalize(&mut peaks);
     Some(peaks.into())

@@ -20,6 +20,7 @@ pub(crate) enum Action {
     Current,
     Library,
     Details,
+    WaveProgress(u64, std::sync::Arc<[f32]>),
     Peaks(u64, waveform::Analysis),
 }
 
@@ -222,6 +223,7 @@ impl Model {
                 return Task::batch([window.toggle_mini(), task]);
             }
             Action::Library | Action::Details => {}
+            Action::WaveProgress(ticket, prefix) => self.mini.waveform.progress(ticket, prefix),
             Action::Peaks(ticket, peaks) => self.mini.waveform.loaded(ticket, peaks),
         }
         Task::none()

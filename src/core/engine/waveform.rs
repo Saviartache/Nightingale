@@ -41,8 +41,14 @@ impl Signal {
     }
 
     pub fn peaks(&self) -> [f32; BINS] {
+        self.peaks_with_prefix(&[])
+    }
+
+    pub(crate) fn peaks_with_prefix(&self, prefix: &[f32]) -> [f32; BINS] {
         let bins = *self.bins.lock().unwrap_or_else(PoisonError::into_inner);
         let mut peaks = bins.map(Bin::rms);
+        let count = prefix.len().min(BINS);
+        peaks[..count].copy_from_slice(&prefix[..count]);
         normalize(&mut peaks);
         peaks
     }

@@ -1,10 +1,10 @@
 mod lights;
+mod wave;
 
 use super::*;
 use crate::app::chrome;
 use iced::widget::{column, stack};
 use iced::{Vector, border};
-use uikit::widgets::Waveform;
 use uikit::window::TRAFFIC_LIGHT_SIZE;
 
 const COVER: f32 = 56.0;
@@ -40,13 +40,8 @@ fn waveform(model: &Model) -> View<'_> {
     let player = &model.player;
     let duration = player.duration;
     let position = player.position.min(duration) as f32 / duration.max(1) as f32;
-    let mut wave = Waveform::new(&model.mini.waveform.peaks, position).h(17.0);
-    if duration > 0 && player.queue.current().is_some() {
-        wave = wave.on_seek(move |fraction| {
-            let ms = (f64::from(fraction) * duration as f64).round() as u64;
-            Msg::Player(Player::Key(MediaKey::Seek(ms)))
-        });
-    }
+    let seek = (duration > 0 && player.queue.current().is_some()).then_some(duration);
+    let wave = wave::view(&model.mini.waveform.peaks, position, seek);
     container(wave).padding([0.0, gap::XS]).into()
 }
 

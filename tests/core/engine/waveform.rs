@@ -27,6 +27,18 @@ fn seeking_preserves_measured_audio_without_filling_gaps() {
 }
 
 #[test]
+fn preview_and_live_samples_share_one_scale_and_preserve_unloaded_gaps() {
+    let signal = Signal::default();
+    signal.record(0, 0, 1000, 1024, &[1.0; 2]);
+    signal.record(768, 2, 1000, 1024, &[-0.25; 2]);
+    let mut expected = [0.0; BINS];
+    expected[1] = 1.0;
+    expected[385] = 0.5;
+    assert_eq!(signal.peaks_with_prefix(&[0.0, 1.0]), expected);
+    assert_eq!(signal.peaks()[0], 1.0);
+}
+
+#[test]
 fn partial_last_bin_stops_at_the_end_even_with_fractional_boundaries() {
     let signal = Signal::default();
     signal.record(999, 44, 44_100, 1000, &[0.25, 1.0]);

@@ -48,7 +48,7 @@ fn waveform_follows_the_recorded_sections_at_their_actual_positions() {
     }
     let token = Arc::new(());
     let decoder = Decoder::try_from(std::io::Cursor::new(wav)).unwrap();
-    let peaks = decode(decoder, 0, None, &Arc::downgrade(&token)).peaks;
+    let peaks = decode(decoder, 0, None, &Arc::downgrade(&token), None).peaks;
     assert_eq!(peaks.len(), 64);
     for (section, height) in peaks.as_chunks::<16>().0.iter().zip([0.0, 0.5, 1.0, 0.0]) {
         assert!(section.iter().all(|sample| *sample == height));
@@ -139,6 +139,63 @@ fn failed_read_ahead_keeps_the_measured_part_of_a_stream() {
 }
 
 #[test]
+fn incomplete_analysis_keeps_the_full_timeline_and_rejects_late_or_shorter_prefixes() {
+    let mut wave = Waveform {
+        ticket: 5,
+        signal: Some(Arc::default()),
+        pending: Some(Arc::new(())),
+        ..Waveform::default()
+    };
+    wave.progress(4, Arc::from([1.0]));
+    assert!(wave.peaks.is_empty());
+    wave.progress(5, Arc::from([0.25, 1.0]));
+    assert_eq!(wave.peaks.len(), BINS);
+    assert_eq!(&wave.peaks[..2], &[0.5, 1.0]);
+    assert!(wave.peaks[2..].iter().all(|&p| p == 0.0));
+    wave.progress(5, Arc::from([1.0]));
+    assert_eq!(&wave.peaks[..2], &[0.5, 1.0]);
+    assert!(!wave.complete);
+    wave.loaded(5, Analysis::default());
+    wave.progress(5, Arc::from([1.0; 4]));
+    assert_eq!(&wave.peaks[..2], &[0.5, 1.0]);
+}
+
+#[tokio::test]
+async fn preview_publishes_measured_bins_before_the_audio_transfer_finishes() {
+    use futures::StreamExt;
+    use iced_runtime::{Action::Output, task::into_stream};
+    use std::time::Duration;
+
+    let active = Arc::new(());
+    let token = Arc::downgrade(&active);
+    let (sender, receiver) = mpsc::channel(BINS);
+    let mut updates = into_stream(progress_updates(11, receiver)).unwrap();
+    let (release, stalled) = std::sync::mpsc::channel();
+    let worker = tokio::task::spawn_blocking(move || {
+        let samples = (0..BINS).map(|i| match i {
+            0 => 0.25,
+            1 => {
+                stalled.recv_timeout(Duration::from_secs(5)).unwrap();
+                1.0
+            }
+            _ => 0.0,
+        });
+        envelope(samples, BINS, &token, Some(&sender)).unwrap()
+    });
+    let update = tokio::time::timeout(Duration::from_secs(3), updates.next())
+        .await
+        .unwrap();
+    let Some(Output(Message::MiniAction(Action::WaveProgress(11, prefix)))) = update else {
+        panic!("missing waveform progress")
+    };
+    assert_eq!(prefix.as_ref(), &[0.25]);
+    release.send(()).unwrap();
+    let peaks = worker.await.unwrap();
+    assert_eq!(&peaks[..2], &[0.5, 1.0]);
+    assert!(updates.next().await.is_none());
+}
+
+#[test]
 fn a_cache_miss_does_not_consume_the_preview_attempt_for_this_revision() {
     let mut wave = Waveform::default();
     let mut attempts = 0;
@@ -179,9 +236,9 @@ fn seeking_cancels_the_old_analysis_even_while_the_new_preview_is_unavailable() 
 fn a_truncated_decoder_cannot_replace_the_live_waveform_with_silence() {
     let token = Arc::new(());
     let active = Arc::downgrade(&token);
-    assert!(envelope([1.0; 8].into_iter(), BINS, &active).is_none());
+    assert!(envelope([1.0; 8].into_iter(), BINS, &active, None).is_none());
     let samples = std::iter::repeat_n(0.5, 2 * BINS - 1);
-    let peaks = envelope(samples, 2 * BINS, &active).unwrap();
+    let peaks = envelope(samples, 2 * BINS, &active, None).unwrap();
     assert_eq!(&*peaks, &[1.0; BINS]);
 }
 
@@ -190,9 +247,9 @@ fn envelope_preserves_relative_loudness_silence_and_short_tracks() {
     let token = Arc::new(());
     let active = Arc::downgrade(&token);
     let audio = [0.0, -0.25, 1.0, -1.0].into_iter();
-    let peaks = envelope(audio, 4, &active).unwrap();
+    let peaks = envelope(audio, 4, &active, None).unwrap();
     assert_eq!(&*peaks, &[0.0, 0.5, 1.0, 1.0]);
-    let silent = envelope(std::iter::repeat(0.0), BINS + 1, &active).unwrap();
+    let silent = envelope(std::iter::repeat(0.0), BINS + 1, &active, None).unwrap();
     assert_eq!(&*silent, &[0.0; BINS]);
 }
 
@@ -201,9 +258,9 @@ fn canceled_and_oversized_jobs_do_not_read_samples() {
     let token = Arc::new(());
     let active = Arc::downgrade(&token);
     let audio = std::iter::from_fn(|| panic!("read canceled audio"));
-    assert!(envelope(audio.clone(), SAMPLE_LIMIT + 1, &active).is_none());
+    assert!(envelope(audio.clone(), SAMPLE_LIMIT + 1, &active, None).is_none());
     drop(token);
-    assert!(envelope(audio, 1024, &active).is_none());
+    assert!(envelope(audio, 1024, &active, None).is_none());
 }
 
 #[test]
