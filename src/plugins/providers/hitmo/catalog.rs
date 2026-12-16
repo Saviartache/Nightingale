@@ -172,28 +172,67 @@ impl Site {
             .await
     }
 
-    pub(super) async fn album_data(&self, id: u64, data: &str) -> Result<CatalogPage, String> {
+    pub(super) async fn album_data(
+        &self,
+        id: u64,
+        data: &str,
+        selected: Option<CatalogItem>,
+    ) -> Result<CatalogPage, String> {
         verify(data, "album", id)?;
         let path = format!("/album/{id}");
         let songs = Pages::<Song>::first(data, r#""tracks":"#)?
             .complete(self, &path, "getAlbumTrackList", id)
             .await?;
+        if songs.is_empty() {
+            return Err(INVALID.into());
+        }
+        // Hitmo omits singles from albumsList, even when the song lists other releases.
         let album = songs
             .iter()
             .flat_map(|song| &song.albums_list)
             .find(|album| album.id == id)
-            .ok_or(INVALID)?
-            .item(CatalogKind::Album)?;
+            .map(|album| album.item(CatalogKind::Album))
+            .transpose()?
+            .or(selected);
+        let (title, subtitle) = match album {
+            Some(item) => (item.title, item.subtitle),
+            None => self.linked_album(data, &path)?,
+        };
         let tracks = songs
             .into_iter()
-            .map(|song| self.track(song, Some(&album.title)))
+            .map(|song| self.track(song, Some(&title)))
             .collect::<Result<_, _>>()?;
         Ok(CatalogPage {
-            title: album.title,
-            subtitle: album.subtitle,
+            title,
+            subtitle,
             tracks,
             ..Default::default()
         })
+    }
+
+    fn linked_album(&self, data: &str, path: &str) -> Result<(String, String), String> {
+        let url = self.url(path);
+        let album = data
+            .split(r#""__html":"#)
+            .skip(1)
+            .filter_map(|value| {
+                let mut decoder = serde_json::Deserializer::from_str(value);
+                let json = String::deserialize(&mut decoder).ok()?;
+                serde_json::from_str::<serde_json::Value>(&json).ok()
+            })
+            .find(|album| {
+                album["@type"] == "MusicAlbum"
+                    && album["url"].as_str().is_some_and(|link| {
+                        link == url.as_str() || link.strip_prefix(super::BASE) == Some(path)
+                    })
+            })
+            .ok_or(INVALID)?;
+        let title = album["name"]
+            .as_str()
+            .filter(|s| valid_text(s))
+            .ok_or(INVALID)?;
+        let artist = album["byArtist"]["name"].as_str().filter(|s| valid_text(s));
+        Ok((title.to_owned(), artist.unwrap_or_default().to_owned()))
     }
 }
 

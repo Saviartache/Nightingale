@@ -199,7 +199,10 @@ impl MusicProvider for HitmoProvider {
                 CatalogKind::Album => {
                     let url = site.url(&format!("/album/{id}"));
                     let data = site.page(url).await?.ok_or(transport::MISSING)?;
-                    site.album_data(id, &data).await
+                    let selected = (valid_text(&item.title)
+                        && (item.subtitle.is_empty() || valid_text(&item.subtitle)))
+                    .then_some(item);
+                    site.album_data(id, &data, selected).await
                 }
             }
         })

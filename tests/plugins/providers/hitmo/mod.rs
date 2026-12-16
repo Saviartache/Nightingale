@@ -5,9 +5,19 @@ use crate::plugins::providers::ProviderRegistry;
 const ARTIST: &str = "https://music.hitmo.net/artists/4443713/albums";
 const ALBUM: &str = "https://music.hitmo.net/album/4339744";
 const TRACK: &str = "https://music.hitmo.net/track/9867134";
+const SINGLE: &str = r#"f:{"tracks":[{"id":13598069,"fileId":14307597,"title":"мусор","artist":"playingtheangel","duration":188,"albumsList":[]}],"source":{"entity":"album","id":4437147,"pagination":{"page":1,"lastPage":1,"itemsPerPage":100,"totalItems":1}}}"#;
 
 fn provider() -> HitmoProvider {
     HitmoProvider::new(crate::network::client().unwrap())
+}
+
+fn single() -> CatalogItem {
+    CatalogItem {
+        kind: CatalogKind::Album,
+        id: "4437147".into(),
+        title: "мусор".into(),
+        subtitle: "Playingtheangel · 2026".into(),
+    }
 }
 
 #[test]
@@ -53,11 +63,69 @@ fn mirror_changes_the_origin_but_not_identifiers() {
 }
 
 #[tokio::test]
+async fn artist_release_survives_missing_or_unrelated_song_albums() {
+    let site = provider().site();
+    let other = SINGLE.replace("[]", r#"[{"id":42,"title":"Other album"}]"#);
+    for data in [SINGLE, &other] {
+        let page = site
+            .album_data(4437147, data, Some(single()))
+            .await
+            .unwrap();
+        assert_eq!(page.title, "мусор");
+        assert_eq!(page.subtitle, "Playingtheangel · 2026");
+        assert_eq!(page.tracks.len(), 1);
+        assert_eq!(page.tracks[0].id, "hitmo:14307597");
+        assert_eq!(page.tracks[0].album, page.title);
+    }
+}
+
+#[tokio::test]
+async fn selected_release_cannot_mask_an_invalid_album_response() {
+    let site = provider().site();
+    let empty = r#"{"tracks":[],"source":{"entity":"album","id":4437147,"pagination":{"page":1,"lastPage":0,"itemsPerPage":100,"totalItems":0}}}"#;
+    for data in [
+        empty,
+        &SINGLE.replace("4437147", "4437148"),
+        &SINGLE.replace(r#""entity":"album""#, r#""entity":"artist""#),
+        &SINGLE.replace(r#""totalItems":1"#, r#""totalItems":2"#),
+        &SINGLE.replace("14307597", "0"),
+    ] {
+        assert!(
+            site.album_data(4437147, data, Some(single()))
+                .await
+                .is_err()
+        );
+    }
+}
+
+#[tokio::test]
+async fn single_link_uses_the_release_name_when_the_song_has_no_album() {
+    let other = r#"{"__html":"{\"@type\":\"BreadcrumbList\"}"}"#;
+    let header = r#"{"__html":"{\"@type\":\"MusicAlbum\",\"name\":\"мусор\",\"byArtist\":{\"name\":\"Playingtheangel\"},\"url\":\"https://music.hitmo.net/album/4437147\"}"}"#;
+    let data = format!("{other}{header}{SINGLE}");
+    let hitmo = provider();
+    hitmo
+        .set_base_url(Url::parse("https://mirror.example.org").unwrap())
+        .unwrap();
+    let site = hitmo.site();
+    let page = site.album_data(4437147, &data, None).await.unwrap();
+    assert_eq!(page.title, "мусор");
+    assert_eq!(page.subtitle, "Playingtheangel");
+    assert_eq!(page.tracks.len(), 1);
+    assert_eq!(page.tracks[0].id, "hitmo:14307597");
+    assert_eq!(page.tracks[0].album, page.title);
+    let wrong = data.replace("/album/4437147", "/album/42");
+    assert!(site.album_data(4437147, &wrong, None).await.is_err());
+    let unrelated = data.replace("music.hitmo.net", "other.example.org");
+    assert!(site.album_data(4437147, &unrelated, None).await.is_err());
+}
+
+#[tokio::test]
 async fn album_tracks_use_file_id_and_expiring_media_not_row_id_or_stored_urls() {
     let hitmo = provider();
     let site = hitmo.site();
     let data = r#"f:{"tracks":[{"id":7956655,"fileId":9867134,"title":"Демиург","artist":"Джизус","duration":327,"bitrate":null,"albumsList":[{"id":4339744,"title":"Проводник","artist":"Джизус"}],"imageInfo":{"imageUrl":"https://s1.hitmo.net/cover.jpg"},"play":"https://p1.hitmo.net/song.mp3","download":"https://d1.hitmo.net/song.mp3"}],"source":{"entity":"album","id":4339744,"pagination":{"page":1,"lastPage":1,"itemsPerPage":100,"totalItems":1}}}"#;
-    let page = site.album_data(4339744, data).await.unwrap();
+    let page = site.album_data(4339744, data, None).await.unwrap();
     assert_eq!(page.title, "Проводник");
     let track = &page.tracks[0];
     assert_eq!(track.id, "hitmo:9867134");
@@ -83,12 +151,9 @@ async fn album_tracks_use_file_id_and_expiring_media_not_row_id_or_stored_urls()
         sources[0].download.as_deref(),
         Some("https://d1.hitmo.net/song.mp3")
     );
-    assert!(site.album_data(4339745, data).await.is_err());
-    assert!(
-        site.album_data(4339744, &data.replace("totalItems\":1", "totalItems\":2"))
-            .await
-            .is_err()
-    );
+    assert!(site.album_data(4339745, data, None).await.is_err());
+    let incomplete = data.replace("totalItems\":1", "totalItems\":2");
+    assert!(site.album_data(4339744, &incomplete, None).await.is_err());
     hitmo
         .set_base_url(Url::parse("https://mirror.example.org").unwrap())
         .unwrap();
