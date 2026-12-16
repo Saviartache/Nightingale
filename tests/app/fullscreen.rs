@@ -70,6 +70,65 @@ async fn escape_leaves_the_expanded_player_before_native_fullscreen() {
 }
 
 #[tokio::test]
+async fn effects_replace_the_queue_or_equalizer_and_escape_closes_them_first() {
+    let (_temp, mut app) = player();
+    let effects = Message::Screen(Action::ToggleEffects);
+    let _ = app.update(effects.clone());
+    assert!(!app.model.as_ref().unwrap().fullscreen.effects_open);
+    let _ = app.update(Message::Fullscreen);
+    let _ = app.update(Message::Screen(Action::ToggleQueue));
+    let _ = app.update(effects.clone());
+    let screen = &app.model.as_ref().unwrap().fullscreen;
+    assert!(screen.effects_open && !screen.queue_open);
+    let _ = app.update(Message::Screen(Action::ToggleQueue));
+    let screen = &app.model.as_ref().unwrap().fullscreen;
+    assert!(screen.queue_open && !screen.effects_open);
+
+    let _ = app.update(effects.clone());
+    let _ = app.update(Message::Equalizer(equalizer::Action::Toggle));
+    let model = app.model.as_ref().unwrap();
+    assert!(model.equalizer_focus.is_some() && !model.fullscreen.effects_open);
+    let _ = app.update(effects);
+    let model = app.model.as_ref().unwrap();
+    assert!(model.fullscreen.effects_open && model.equalizer_focus.is_none());
+    let _ = app.update(Message::Escape);
+    let screen = &app.model.as_ref().unwrap().fullscreen;
+    assert!(screen.open() && !screen.effects_open);
+    let _ = app.update(Message::Escape);
+    assert!(!app.model.as_ref().unwrap().fullscreen.open());
+}
+
+#[tokio::test]
+async fn leaving_fullscreen_resets_the_effects_panel_and_shutdown_saves_the_mix() {
+    use futures::StreamExt;
+    use iced_runtime::{Action::Output, task::into_stream};
+
+    let (_temp, mut app) = player();
+    let _ = app.update(Message::Fullscreen);
+    let _ = app.update(Message::Screen(Action::ToggleEffects));
+    let original = app.model.as_ref().unwrap().config.pixel_grid;
+    let mut grid = original;
+    grid.effects.bloom = 0.6;
+    grid.effects.echo = 0.2;
+    let change = Message::Preference(preferences::Action::PixelGrid(grid));
+    assert_eq!(app.update(change).units(), 0);
+    let _ = app.update(Message::Fullscreen);
+    let _ = app.update(Message::Fullscreen);
+    let model = app.model.as_mut().unwrap();
+    assert!(model.fullscreen.open() && !model.fullscreen.effects_open);
+    assert_eq!(model.config.pixel_grid, grid);
+    assert_eq!(model.storage.config().unwrap().pixel_grid, original);
+
+    model.saving.stopped = true;
+    let mut exit = into_stream(model.update(Message::Close)).unwrap();
+    let Some(Output(Message::Exit(result))) = exit.next().await else {
+        panic!("missing shutdown result");
+    };
+    result.unwrap();
+    assert_eq!(model.storage.config().unwrap().pixel_grid, grid);
+}
+
+#[tokio::test]
 async fn hidden_catalog_does_not_schedule_cover_requests() {
     let (_temp, mut app) = player();
     let model = app.model.as_mut().unwrap();

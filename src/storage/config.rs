@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use super::Storage;
+use super::{LineEffects, Storage};
 use crate::core::equalizer::Equalizer;
 use crate::i18n::Language;
 
@@ -16,6 +16,7 @@ pub struct PixelGrid {
     pub pixel_size: f32,
     pub glow: f32,
     pub speed: f32,
+    pub effects: LineEffects,
 }
 
 impl Default for PixelGrid {
@@ -25,6 +26,7 @@ impl Default for PixelGrid {
             pixel_size: 3.0,
             glow: 1.0,
             speed: 1.0,
+            effects: LineEffects::default(),
         }
     }
 }
@@ -40,6 +42,7 @@ impl PixelGrid {
             && Self::PIXEL_SIZE.contains(&self.pixel_size)
             && Self::GLOW.contains(&self.glow)
             && Self::SPEED.contains(&self.speed)
+            && self.effects.valid()
     }
 }
 

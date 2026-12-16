@@ -11,6 +11,7 @@ const INITIAL_ROWS: usize = 32;
 #[derive(Clone)]
 pub(crate) enum Action {
     ToggleQueue,
+    ToggleEffects,
     Scroll(usize, usize),
 }
 
@@ -18,6 +19,7 @@ pub(crate) enum Action {
 pub(super) struct Screen {
     track: Option<String>,
     pub(super) queue_open: bool,
+    pub(super) effects_open: bool,
     queue_rank: usize,
     pub(super) first: usize,
     pub(super) visible: usize,
@@ -88,9 +90,18 @@ impl Model {
         }
         match action {
             Action::ToggleQueue => {
+                screen.effects_open = false;
                 screen.queue_open = !screen.queue_open;
                 let scroll = screen.focus_track(self.player.queue.rank());
                 Task::batch([scroll, self.load_art()])
+            }
+            Action::ToggleEffects => {
+                screen.effects_open = !screen.effects_open;
+                self.equalizer_focus = None;
+                if std::mem::take(&mut screen.queue_open) {
+                    return self.load_art();
+                }
+                Task::none()
             }
             Action::Scroll(first, visible) => {
                 let visible = visible.clamp(1, 96);

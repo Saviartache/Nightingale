@@ -1,3 +1,4 @@
+mod history;
 mod matte;
 mod morph;
 mod pipeline;
@@ -122,6 +123,7 @@ struct Motion {
     bend: [f32; 3],
     revision: u64,
     audio: [f32; 4],
+    history: history::History,
     ripples: Vec<Ripple>,
 }
 
@@ -143,6 +145,7 @@ impl Motion {
             self.revision = grid.revision;
             self.audio.fill(0.0);
             self.bend.fill(0.0);
+            self.history.clear();
         }
         if speed > 0.0 {
             self.listen(dt as f32, grid.levels.sample());
@@ -155,7 +158,21 @@ impl Motion {
                 self.bend[i] += (target - self.bend[i]) * ease;
             }
         }
+        let effects = grid.options.effects;
+        if effects.trails > 0.0 || effects.echo > 0.0 {
+            self.history.record(now, self.sample());
+        } else {
+            self.history.clear();
+        }
         self.ripples.retain_mut(|ring| ring.advance(now, bounds));
+    }
+
+    fn sample(&self) -> history::Sample {
+        history::Sample {
+            phases: self.phases.map(|phase| phase as f32),
+            bend: self.bend,
+            audio: self.audio,
+        }
     }
 
     fn drop_at(&mut self, origin: Point) {
@@ -198,6 +215,7 @@ struct Frame {
     phases: [f32; 3],
     bend: [f32; 3],
     audio: [f32; 4],
+    taps: [history::Sample; 4],
     ripples: [[f32; 4]; MAX_RIPPLES],
     count: usize,
     corner: f32,
@@ -271,6 +289,7 @@ impl Grid {
             phases: state.phases.map(|phase| phase as f32),
             bend: state.bend,
             audio: state.audio,
+            taps: state.history.taps(self.options.effects.delay_ms),
             ripples,
             count: state.ripples.len(),
             corner: self.corner,

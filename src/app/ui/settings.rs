@@ -33,6 +33,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
         .spacing(gap::MD),
         Card::new(continuation(model)),
         Card::new(pixel_grid::view(lang, model.config.pixel_grid)),
+        Card::new(line_effects::view(lang, model.config.pixel_grid, None)),
         Card::new(providers(model)),
         Card::new(playback::network(model)),
         Card::new(menu(model)),

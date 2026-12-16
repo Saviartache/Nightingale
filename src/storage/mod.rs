@@ -1,6 +1,7 @@
 #[cfg(feature = "desktop")]
 pub(crate) mod accounts;
 mod config;
+mod line_effects;
 #[cfg(feature = "catalog")]
 mod media;
 #[cfg(feature = "desktop")]
@@ -18,6 +19,7 @@ use tempfile::NamedTempFile;
 #[cfg(feature = "desktop")]
 pub use accounts::AccountGrant;
 pub use config::{Config, PixelGrid};
+pub use line_effects::LineEffects;
 #[cfg(feature = "catalog")]
 pub(crate) use media::{MAX_BYTES, file_hash, media_digest, stream_hash};
 

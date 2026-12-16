@@ -11,11 +11,73 @@ fn pixel_grid_settings_support_legacy_and_partial_configs_and_round_trip() {
     assert_eq!(config.pixel_grid.pixel_size, 3.0);
     assert_eq!(config.pixel_grid.glow, 1.0);
     assert_eq!(config.pixel_grid.speed, 0.0);
+    assert!(!config.pixel_grid.effects.is_active());
+    assert_eq!(config.pixel_grid.effects.delay_ms, 180);
     config.pixel_grid.density = 2.0;
     config.pixel_grid.pixel_size = 1.0;
     config.pixel_grid.glow = 0.0;
     storage.save_config(&config).unwrap();
     assert_eq!(storage.config().unwrap(), config);
+}
+
+#[test]
+fn line_effects_mix_and_persist_without_enabling_other_effects() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let mut config: super::Config =
+        serde_json::from_str(r#"{"pixel_grid":{"effects":{"blur":0.25,"trails":0.6,"echo":1}}}"#)
+            .unwrap();
+    assert_eq!(
+        config.pixel_grid.effects,
+        super::LineEffects {
+            thickness: 1.0,
+            spacing: 1.0,
+            detail: 1.0,
+            blur: 0.25,
+            trails: 0.6,
+            echo: 1.0,
+            ..Default::default()
+        }
+    );
+    assert!(config.pixel_grid.effects.is_active());
+    config.pixel_grid.effects.thickness = 0.25;
+    config.pixel_grid.effects.spacing = 0.0;
+    config.pixel_grid.effects.detail = 2.5;
+    config.pixel_grid.effects.delay_ms = 400;
+    storage.save_config(&config).unwrap();
+    assert_eq!(storage.config().unwrap(), config);
+    config.pixel_grid.effects = super::LineEffects {
+        delay_ms: 60,
+        ..Default::default()
+    };
+    storage.save_config(&config).unwrap();
+    let restored = storage.config().unwrap();
+    assert_eq!(restored, config);
+    assert!(!restored.pixel_grid.effects.is_active());
+}
+
+#[test]
+fn each_line_effect_can_be_enabled_independently_and_rejects_invalid_strength() {
+    let defaults = serde_json::to_value(super::LineEffects::default()).unwrap();
+    for (name, value) in defaults.as_object().unwrap() {
+        let (min, neutral, max) = match name.as_str() {
+            "delay_ms" => continue,
+            "thickness" | "detail" => (0.25, 1.0, 2.5),
+            "spacing" => (0.0, 1.0, 2.5),
+            _ => (0.0, 0.0, 1.0),
+        };
+        assert_eq!(value.as_f64(), Some(neutral), "{name}");
+        for strength in [min - 0.01, min, neutral, max, max + 0.01] {
+            let grid: super::PixelGrid = serde_json::from_value(serde_json::json!({
+                "effects": { (name): strength }
+            }))
+            .unwrap();
+            let valid = (min..=max).contains(&strength);
+            assert_eq!(grid.valid(), valid, "{name} {strength}");
+            let active = strength > neutral || (neutral == 1.0 && strength < neutral);
+            assert_eq!(grid.effects.is_active(), active, "{name} {strength}");
+        }
+    }
 }
 
 #[test]
@@ -28,6 +90,12 @@ fn invalid_pixel_grid_values_cannot_replace_the_saved_config() {
         r#"{"pixel_grid":{"pixel_size":7}}"#,
         r#"{"pixel_grid":{"glow":-1}}"#,
         r#"{"pixel_grid":{"speed":4}}"#,
+        r#"{"pixel_grid":{"effects":{"delay_ms":59}}}"#,
+        r#"{"pixel_grid":{"effects":{"delay_ms":401}}}"#,
+        r#"{"pixel_grid":{"effects":{"glitch":1.1}}}"#,
+        r#"{"pixel_grid":{"effects":{"thickness":0.24}}}"#,
+        r#"{"pixel_grid":{"effects":{"spacing":-0.01}}}"#,
+        r#"{"pixel_grid":{"effects":{"detail":2.51}}}"#,
     ] {
         let invalid = serde_json::from_str(data).unwrap();
         assert!(storage.save_config(&invalid).is_err());

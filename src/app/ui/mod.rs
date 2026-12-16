@@ -6,6 +6,7 @@ mod equalizer;
 mod frame;
 mod fullscreen;
 mod icons;
+mod line_effects;
 mod mini;
 mod player;
 mod provider_badge;

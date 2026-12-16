@@ -1,3 +1,6 @@
+#[path = "fullscreen_effects.rs"]
+mod effects;
+
 use super::*;
 use iced::widget::shader::Program;
 
@@ -22,6 +25,35 @@ fn grid() -> Grid {
         corner: 0.0,
         queue: false,
     }
+}
+
+#[test]
+fn delayed_lines_follow_motion_and_clear_on_track_changes_and_reset() {
+    let mut grid = grid();
+    grid.options.speed = 1.0;
+    let mut state = Motion::default();
+    let start = Instant::now();
+    state.advance(start, &grid, BOUNDS);
+    state.advance(start + INTERVAL, &grid, BOUNDS);
+    assert_eq!(state.history.taps(180), [history::Sample::default(); 4]);
+
+    grid.options.effects.trails = 0.8;
+    for i in 2..40 {
+        state.advance(start + INTERVAL * i, &grid, BOUNDS);
+    }
+    let frame = grid.frame(&state, BOUNDS);
+    assert!(frame.taps[0].phases[0] < frame.phases[0]);
+    assert!(frame.taps[3].phases[0] < frame.taps[0].phases[0]);
+    grid.options.effects.delay_ms = 80;
+    assert!(grid.frame(&state, BOUNDS).taps[1].phases[0] > frame.taps[1].phases[0]);
+
+    grid.revision += 1;
+    state.advance(start + INTERVAL * 40, &grid, BOUNDS);
+    let frame = grid.frame(&state, BOUNDS);
+    assert!(frame.taps.iter().all(|tap| tap.phases == frame.phases));
+    grid.options.effects = Default::default();
+    state.advance(start + INTERVAL * 41, &grid, BOUNDS);
+    assert_eq!(state.history.taps(180), [history::Sample::default(); 4]);
 }
 
 #[test]

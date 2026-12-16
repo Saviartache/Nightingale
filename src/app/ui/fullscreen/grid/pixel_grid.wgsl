@@ -1,3 +1,5 @@
+override custom: bool = false;
+
 struct Grid {
     size: vec2f,
     pitch: f32,
@@ -14,8 +16,14 @@ struct Grid {
     accent: vec4f,
     album: vec4f, // top left, logical side, layer count
     fade: f32,
+    effects: f32,
     layers: array<vec4f, 3>, // texture side, index, early and late weights
     ripples: array<vec4f, 8>, // center, radius, amplitude
+    light_fx: vec4f, // blur, bloom, outline, sparkle
+    motion_fx: vec4f, // trails, echo, mirror, twist
+    color_fx: vec4f, // prism, spectrum, pulse, glitch
+    geometry: vec4f, // thickness, separation, bend frequency
+    history: array<LineSample, 4>,
 }
 
 @group(0) @binding(0) var<uniform> grid: Grid;
@@ -29,6 +37,7 @@ struct Vertex {
     @location(3) aura: f32,
     @location(4) @interpolate(flat) cover: vec4f,
     @location(5) @interpolate(flat) opacity: f32,
+    @location(6) @interpolate(flat) style: vec4f,
 }
 
 fn hash(cell: vec2f) -> f32 {
@@ -53,12 +62,12 @@ fn displacement(point: vec2f) -> f32 {
     return height;
 }
 
-fn curves(x: f32) -> vec3f {
-    let t = grid.phases;
-    let bend = sin(x * 6.8 - t.x * 0.56 + 0.7 * sin(x * 5.0 + t.x * 0.31));
-    let swell = sin(x * 9.0 + t.y * 0.73 + 1.4);
-    let treble = sin(x * 11.4 - t.z * 0.92 + 2.7 + 0.32 * swell);
-    let span = vec3f(0.10, 0.082, 0.065) + vec3f(0.096, 0.078, 0.062) * grid.bend;
+fn curves(x: f32, t: vec3f, amplitude: vec3f) -> vec3f {
+    let u = select(x, x * grid.geometry.z, custom);
+    let bend = sin(u * 6.8 - t.x * 0.56 + 0.7 * sin(u * 5.0 + t.x * 0.31));
+    let swell = sin(u * 9.0 + t.y * 0.73 + 1.4);
+    let treble = sin(u * 11.4 - t.z * 0.92 + 2.7 + 0.32 * swell);
+    let span = vec3f(0.10, 0.082, 0.065) + vec3f(0.096, 0.078, 0.062) * amplitude;
     return vec3f(
         -0.19 * x - span.x * bend - 0.025 * swell + 0.032,
          0.13 * x + span.y * swell + 0.055 * bend,
@@ -66,15 +75,20 @@ fn curves(x: f32) -> vec3f {
     );
 }
 
-fn intensity(center: vec2f, cell: vec2f) -> vec2f {
+struct Light {
+    energy: vec2f,
+    style: vec4f, // tint shift and softness of the lines only
+}
+
+fn intensity(center: vec2f, cell: vec2f) -> Light {
     let p = center / grid.size - 0.5;
     let y = p.y + (1.0 - grid.fade) * min(0.08, 60.0 / grid.size.y);
-    let signal = saturate(grid.audio.xyz + grid.audio.w * vec3f(0.42, 0.28, 0.18));
-    let spread = vec3f(0.021, 0.016, 0.012) + signal * vec3f(0.018, 0.013, 0.011);
-    let dist = (y - curves(p.x)) / spread;
-    let strength = vec3f(0.43, 0.34, 0.29) + signal * 0.82;
-    let core = dot(exp2(-dist * dist), strength);
-    let soft = dot(exp2(-0.10 * dist * dist), strength);
+    var x = p.x;
+    if custom && grid.color_fx.w > 0.0 { x += glitch(cell.y); }
+    let lines = profile(x, LineSample(grid.phases, grid.bend, grid.audio));
+    let dist = (y - lines.center) / lines.spread;
+    let core = dot(exp2(-dist * dist), lines.strength);
+    let soft = dot(exp2(-0.10 * dist * dist), lines.strength);
     let shade = 1.0 - grid.queue * 0.86 * smoothstep(-0.16, 0.02, p.x);
     let contrast = select(1.0, 0.20, grid.size.y < 330.0);
     let seed = hash(cell);
@@ -82,10 +96,14 @@ fn intensity(center: vec2f, cell: vec2f) -> vec2f {
     let sparkle = 0.5 + 0.5 * sin(phase);
     let scatter = 0.22 + 0.58 * seed + 0.32 * sparkle;
     let base = 0.045 + 0.055 * seed;
-    let light = core * 0.79 + soft * (0.14 + 0.17 * sparkle);
+    var light = Light(vec2f(core * 0.79 + soft * (0.14 + 0.17 * sparkle), soft), vec4f(0.0));
+    if custom && grid.effects > 0.0 {
+        light = embellish(light, lines, vec2f(x, y), dist, sparkle, seed);
+    }
     let ring = displacement(center);
-    let pixels = scatter * light + ring * (0.84 + 0.4 * seed);
-    return saturate(vec2f(base, 0.0) + vec2f(pixels, soft + ring) * shade * contrast);
+    let pixels = scatter * light.energy.x + ring * (0.84 + 0.4 * seed);
+    light.energy = saturate(vec2f(base, 0.0) + vec2f(pixels, light.energy.y + ring) * shade * contrast);
+    return light;
 }
 
 fn neighbor_light(texel: vec2i, layer: i32) -> f32 {
@@ -162,10 +180,11 @@ fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) index: u
     out.position = vec4f((point / grid.size - 0.5) * vec2f(2.0, -2.0), 0.0, 1.0);
     out.point = point;
     out.offset = point - center;
-    let energy = intensity(center, cell);
-    out.light = energy.x;
-    out.aura = energy.y;
-    out.cover = artwork(center, cell, energy);
+    let light = intensity(center, cell);
+    out.light = light.energy.x;
+    out.aura = light.energy.y;
+    out.style = light.style;
+    out.cover = artwork(center, cell, light.energy);
     out.opacity = select(0.975, grid.fade, vertex >= 4u);
     return out;
 }
@@ -186,7 +205,15 @@ fn fs_main(in: Vertex) -> @location(0) vec4f {
     let shadow = mix(vec3f(0.44, 0.68, 0.95), 0.16 + 0.82 * hue, weight);
     let highlight = mix(vec3f(0.98, 1.0, 1.0), 0.79 + 0.21 * hue, weight);
     let tint = mix(shadow, highlight, light);
-    let background = ambient * grid.glow * in.aura + tint * (square * light + 0.36 * glow);
+    var background = ambient * grid.glow * in.aura + tint * (square * light + 0.36 * glow);
+    if custom && (grid.light_fx.x > 0.0 || any(grid.color_fx.xy > vec2f(0.0))) {
+        if in.style.w > 0.0 {
+            let diffuse = light * (0.08 + 0.65 * halo * halo);
+            background += tint * in.style.w * (diffuse - square * light);
+        }
+        let peak = max(background.r, max(background.g, background.b));
+        background = max(vec3f(0.0), background + peak * in.style.rgb);
+    }
     let bloom = grid.glow * (0.055 + (0.16 + 0.38 * light) * halo * halo);
     let halo_color = in.cover.rgb * bloom + 0.38 * background;
     let surface = mix(in.cover.rgb, vec3f(1.0), 0.09 * saturate(background));

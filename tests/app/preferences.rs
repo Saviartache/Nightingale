@@ -86,10 +86,30 @@ async fn pixel_grid_changes_stay_in_memory_until_preferences_are_saved() {
     let mut grid = original;
     grid.speed = 0.0;
     grid.glow = 1.5;
+    grid.effects.thickness = 1.75;
+    grid.effects.spacing = 0.0;
+    grid.effects.detail = 0.5;
+    grid.effects.prism = 0.75;
+    grid.effects.echo = 0.3;
+    grid.effects.delay_ms = 250;
     let change = Message::Preference(Action::PixelGrid(grid));
     assert_eq!(model.update(change).units(), 0);
     assert_eq!(model.config.pixel_grid, grid);
     assert_eq!(model.storage.config().unwrap().pixel_grid, original);
+    for strength in [f32::NAN, f32::INFINITY, -0.1, 1.1] {
+        let mut invalid = grid;
+        invalid.effects.prism = strength;
+        let _ = model.update(Message::Preference(Action::PixelGrid(invalid)));
+        assert_eq!(model.config.pixel_grid, grid);
+    }
+    let mut invalid = [grid; 3];
+    invalid[0].effects.thickness = f32::NAN;
+    invalid[1].effects.spacing = f32::NEG_INFINITY;
+    invalid[2].effects.detail = f32::INFINITY;
+    for rejected in invalid {
+        let _ = model.update(Message::Preference(Action::PixelGrid(rejected)));
+        assert_eq!(model.config.pixel_grid, grid);
+    }
     grid.density = f32::NAN;
     let _ = model.update(Message::Preference(Action::PixelGrid(grid)));
     assert_eq!(model.config.pixel_grid.density, original.density);

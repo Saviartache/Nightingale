@@ -3,11 +3,18 @@ use iced::advanced::image;
 use iced::widget::shader;
 use iced::{Rectangle, wgpu};
 
-const SOURCE: &str = include_str!("pixel_grid.wgsl");
+const SOURCE: &str = concat!(
+    include_str!("pixel_grid.wgsl"),
+    "\n",
+    include_str!("line_effects.wgsl")
+);
 
 const HEADER: usize = 8 + LAYERS;
 const TEXTURE_SIDE: u32 = 128;
-type Uniforms = [[f32; 4]; HEADER + MAX_RIPPLES];
+const EFFECTS: usize = HEADER + MAX_RIPPLES;
+const HISTORY: usize = EFFECTS + 4;
+const ROWS: usize = HISTORY + 4 * 3;
+type Uniforms = [[f32; 4]; ROWS];
 
 // Iced shares one pipeline per primitive type. During a transition the top
 // layer reuses the already prepared grid to fade all controls as a group.
@@ -17,9 +24,9 @@ pub(super) struct Layer(pub(super) Option<Frame>);
 // Only the expanded player's background uses this pipeline. Its GPU resources
 // survive track changes and window resizes.
 pub(super) struct Pipeline {
-    render: wgpu::RenderPipeline,
+    programs: [Program; 2],
+    custom: bool,
     buffer: wgpu::Buffer,
-    group: wgpu::BindGroup,
     texture: wgpu::Texture,
     uploaded: [Option<image::Id>; LAYERS],
     linear: bool,
@@ -34,24 +41,68 @@ impl shader::Pipeline for Pipeline {
             label,
             source: wgpu::ShaderSource::Wgsl(SOURCE.into()),
         });
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label,
+            size: size_of::<Uniforms>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let texture = album_texture(device);
+        let view = texture.create_view(&Default::default());
+        // Compile the original path without any effect branches. Both variants
+        // share the same uniforms and artwork, including during control fades.
+        let programs = [false, true]
+            .map(|custom| Program::new(device, format, &module, &buffer, &view, custom));
+        Self {
+            programs,
+            custom: false,
+            buffer,
+            texture,
+            uploaded: [None; LAYERS],
+            linear: format.is_srgb(),
+            cells: 0,
+            fading: false,
+        }
+    }
+}
+
+struct Program {
+    render: wgpu::RenderPipeline,
+    group: wgpu::BindGroup,
+}
+
+impl Program {
+    fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        module: &wgpu::ShaderModule,
+        buffer: &wgpu::Buffer,
+        view: &wgpu::TextureView,
+        custom: bool,
+    ) -> Self {
+        let label = Some("Nightingale pixel grid");
+        let options = wgpu::PipelineCompilationOptions {
+            constants: &[("custom", f64::from(custom))],
+            ..Default::default()
+        };
         let render = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label,
             layout: None,
             vertex: wgpu::VertexState {
-                module: &module,
+                module,
                 entry_point: Some("vs_main"),
                 buffers: &[],
-                compilation_options: Default::default(),
+                compilation_options: options.clone(),
             },
             fragment: Some(wgpu::FragmentState {
-                module: &module,
+                module,
                 entry_point: Some("fs_main"),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
                     blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
-                compilation_options: Default::default(),
+                compilation_options: options,
             }),
             primitive: wgpu::PrimitiveState {
                 topology: wgpu::PrimitiveTopology::TriangleStrip,
@@ -62,14 +113,6 @@ impl shader::Pipeline for Pipeline {
             multiview: None,
             cache: None,
         });
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label,
-            size: size_of::<Uniforms>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let texture = album_texture(device);
-        let view = texture.create_view(&Default::default());
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label,
             layout: &render.get_bind_group_layout(0),
@@ -80,20 +123,11 @@ impl shader::Pipeline for Pipeline {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view),
+                    resource: wgpu::BindingResource::TextureView(view),
                 },
             ],
         });
-        Self {
-            render,
-            buffer,
-            group,
-            texture,
-            uploaded: [None; LAYERS],
-            linear: format.is_srgb(),
-            cells: 0,
-            fading: false,
-        }
+        Self { render, group }
     }
 }
 
@@ -181,14 +215,35 @@ impl shader::Primitive for Layer {
         } else {
             return true;
         };
-        pass.set_pipeline(&pipeline.render);
-        pass.set_bind_group(0, &pipeline.group, &[]);
+        let program = &pipeline.programs[usize::from(pipeline.custom)];
+        pass.set_pipeline(&program.render);
+        pass.set_bind_group(0, &program.group, &[]);
         pass.draw(vertices, 0..pipeline.cells);
         true
     }
 }
 
 impl Frame {
+    fn write_effects(&self, data: &mut Uniforms) {
+        let fx = self.options.effects;
+        data[EFFECTS + 3] = [fx.thickness, fx.spacing, fx.detail, 0.0];
+        if !fx.has_filters() {
+            return;
+        }
+        data[7][1] = 1.0;
+        data[EFFECTS] = [fx.blur, fx.bloom, fx.outline, fx.sparkle];
+        data[EFFECTS + 1] = [fx.trails, fx.echo, fx.mirror, fx.twist];
+        data[EFFECTS + 2] = [fx.prism, fx.spectrum, fx.pulse, fx.glitch];
+        if fx.trails > 0.0 || fx.echo > 0.0 {
+            let (samples, _) = data[HISTORY..].as_chunks_mut::<3>();
+            for (rows, tap) in samples.iter_mut().zip(self.taps) {
+                rows[0][..3].copy_from_slice(&tap.phases);
+                rows[1][..3].copy_from_slice(&tap.bend);
+                rows[2] = tap.audio;
+            }
+        }
+    }
+
     fn prepare(
         &self,
         pipeline: &mut Pipeline,
@@ -205,7 +260,7 @@ impl Frame {
             .round()
             .clamp(1.0, pitch - 1.0);
         let pitch = pitch / scale;
-        let mut data: Uniforms = [[0.0; 4]; HEADER + MAX_RIPPLES];
+        let mut data: Uniforms = [[0.0; 4]; ROWS];
         data[0] = [bounds.width, bounds.height, pitch, pixel / scale];
         data[1] = [
             self.options.glow,
@@ -237,7 +292,11 @@ impl Frame {
             data[6][3] = count as f32;
         }
         pipeline.fading = self.fade > 0.0 && self.fade < 1.0;
-        data[HEADER..].copy_from_slice(&self.ripples);
+        data[HEADER..EFFECTS].copy_from_slice(&self.ripples);
+        pipeline.custom = self.options.effects.is_active();
+        if pipeline.custom {
+            self.write_effects(&mut data);
+        }
         let columns = (bounds.width / pitch).ceil() as u32;
         let rows = (bounds.height / pitch).ceil() as u32;
         pipeline.cells = columns * rows;

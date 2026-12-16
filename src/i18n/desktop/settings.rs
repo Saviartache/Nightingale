@@ -42,4 +42,33 @@ labels! {
     pixels: "пкс", "px";
     glow: "Свечение", "Glow";
     speed: "Скорость", "Speed";
+    effects: "Эффекты", "Effects";
+    line_effects: "Эффекты линий", "Line effects";
+    mix_hint: "Нажатие на название включает и выключает эффект.",
+        "Click an effect name to turn it on or off.";
+    custom_mix: "Свой микс", "Custom mix";
+    psychedelic: "Психодел", "Psychedelic";
+    neon: "Неон", "Neon";
+    mist: "Туман", "Mist";
+    kaleidoscope: "Калейдоскоп", "Kaleidoscope";
+    aurora: "Северное сияние", "Aurora";
+    stardust: "Звёздная пыль", "Stardust";
+    vhs: "Видеокассета", "VHS";
+    thickness: "Толщина", "Thickness";
+    line_spacing: "Расстояние", "Separation";
+    detail: "Детализация", "Detail";
+    delay: "Задержка", "Delay";
+    milliseconds: "мс", "ms";
+    blur: "Размытие", "Blur";
+    bloom: "Ореол", "Bloom";
+    outline: "Контур", "Outline";
+    sparkle: "Искры", "Sparkle";
+    trails: "Шлейф", "Trails";
+    echo: "Эхо", "Echo";
+    prism: "Призма", "Prism";
+    spectrum: "Спектр", "Spectrum";
+    mirror: "Отражение", "Mirror";
+    twist: "Переплетение", "Twist";
+    pulse: "Пульсация", "Pulse";
+    glitch: "Помехи", "Glitch";
 }

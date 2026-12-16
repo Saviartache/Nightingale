@@ -21,6 +21,7 @@ pub(super) fn view<'a>(
         tool(glyph::CHEVRON_DOWN, Msg::Fullscreen),
         labels,
         split.then(|| player::volume(model, false)),
+        effects_button(model, true),
     ]
     .spacing(gap::SM)
     .align_y(Center);

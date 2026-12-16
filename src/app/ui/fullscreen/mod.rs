@@ -8,7 +8,7 @@ mod queue;
 use super::*;
 use crate::app::fullscreen::Action;
 pub(super) use controls::control;
-use iced::widget::{column, responsive, stack, themer};
+use iced::widget::{Stack, column, mouse_area, opaque, responsive, stack, themer};
 use iced::{Color, Theme, color};
 use std::sync::LazyLock;
 use uikit::color::{mix, with_alpha};
@@ -81,14 +81,56 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
         .padding(if small { [16, 24] } else { [24, 48] })
         .into()
     });
-    let pinned =
-        model.fullscreen.queue_open || model.equalizer_focus.is_some() || model.notice.is_some();
-    let controls = idle::controls(body.into(), pinned, layout);
+    let pinned = model.fullscreen.queue_open
+        || model.fullscreen.effects_open
+        || model.equalizer_focus.is_some()
+        || model.notice.is_some();
+    let mut layers = Stack::with_capacity(2).push(body);
+    if let Some(panel) = mixer(model) {
+        layers = layers.push(panel);
+    }
+    let controls = idle::controls(layers.into(), pinned, layout);
     let controls: View<'_> = match accent {
         Some(color) => themer(Some(artwork_theme(color)), controls).into(),
         None => controls,
     };
     stack![backdrop, pixels, controls].into()
+}
+
+fn mixer(model: &Model) -> Option<View<'static>> {
+    if !model.fullscreen.effects_open {
+        return None;
+    }
+    let toggle = Msg::Screen(Action::ToggleEffects);
+    let content = line_effects::view(
+        model.config.language,
+        model.config.pixel_grid,
+        Some(toggle.clone()),
+    );
+    let panel = container(content)
+        .max_width(388)
+        .padding(gap::LG)
+        .style(uikit::container::card);
+    let layer = container(opaque(panel))
+        .align_right(Fill)
+        .align_top(Fill)
+        .padding(gap::MD);
+    Some(mouse_area(layer).on_press(toggle).into())
+}
+
+fn effects_button(model: &Model, compact: bool) -> View<'static> {
+    let caption = if compact {
+        "FX"
+    } else {
+        model.config.language.effects()
+    };
+    let enabled = model.config.pixel_grid.effects.is_active();
+    Button::neutral(caption)
+        .hug()
+        .on_press(Msg::Screen(Action::ToggleEffects))
+        .build()
+        .style(uikit::button::tab(enabled))
+        .into()
 }
 
 fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
@@ -99,10 +141,15 @@ fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         None => lang.service_unavailable(),
     };
     let source = column![text(lang.now_playing()).size(17), muted(service)].spacing(gap::XS);
-    row![control(glyph::CHEVRON_DOWN, Msg::Fullscreen, false), source]
-        .spacing(gap::SM)
-        .align_y(Center)
-        .into()
+    row![
+        control(glyph::CHEVRON_DOWN, Msg::Fullscreen, false),
+        source,
+        Space::new().width(Fill),
+        effects_button(model, false),
+    ]
+    .spacing(gap::SM)
+    .align_y(Center)
+    .into()
 }
 
 fn stage<'a>(model: &'a Model, track: &'a Track, slot: album::Slot) -> View<'a> {

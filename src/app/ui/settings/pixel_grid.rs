@@ -4,7 +4,10 @@ use iced::widget::column;
 use uikit::widgets::Slider;
 
 pub(super) fn view(lang: Language, grid: PixelGrid) -> View<'static> {
-    let defaults = PixelGrid::default();
+    let defaults = PixelGrid {
+        effects: grid.effects,
+        ..PixelGrid::default()
+    };
     let reset = icons::button(glyph::UNDO)
         .variant(ButtonVariant::Neutral)
         .on_press_maybe((grid != defaults).then_some(change(defaults)));

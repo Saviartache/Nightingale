@@ -8,6 +8,8 @@ use iced::Theme;
 mod grid;
 #[path = "fullscreen_idle.rs"]
 mod idle;
+#[path = "fullscreen_mixer.rs"]
+mod mixer;
 
 const COMPACT: Size = Size::new(540.0, 154.0);
 
@@ -252,7 +254,10 @@ async fn queue_toggles_after_the_volume_slider_in_the_transport_row() {
             [Msg::Player(Player::Key(MediaKey::Volume(_)))]
         ));
         let header = Point::new(queue.x, icon(glyph::CHEVRON_DOWN).y);
-        let (_, captured, messages) = press(&model, Target("header", Some(header)));
+        let (_, captured, messages) = press(&model, Target("effects", Some(header)));
+        assert!(captured && matches!(messages.as_slice(), [Msg::Screen(Action::ToggleEffects)]));
+        let blank = Point::new(area.width / 2.0, header.y);
+        let (_, captured, messages) = press(&model, Target("header", Some(blank)));
         assert!(!captured && messages.is_empty());
         for open in [true, false] {
             let (_, captured, messages) = press(&model, Target("queue", Some(queue)));

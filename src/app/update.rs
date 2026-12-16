@@ -186,9 +186,18 @@ impl Model {
             return Task::none();
         }
         match message {
-            M::Equalizer(action) => return self.equalizer(action),
+            M::Equalizer(action) => {
+                let task = self.equalizer(action);
+                if self.equalizer_focus.is_some() {
+                    self.fullscreen.effects_open = false;
+                }
+                return task;
+            }
             M::Escape if self.equalizer_focus.is_some() => {
                 return self.equalizer(equalizer::Action::Toggle);
+            }
+            M::Escape if self.fullscreen.effects_open => {
+                return self.screen_action(fullscreen::Action::ToggleEffects);
             }
             M::Fullscreen => return self.toggle_fullscreen(),
             M::Escape | M::Mini if self.fullscreen.open() => return self.toggle_fullscreen(),
