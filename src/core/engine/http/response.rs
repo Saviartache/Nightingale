@@ -11,7 +11,7 @@ pub(super) struct Meta {
 
 impl Meta {
     pub fn read(response: &Response) -> Result<Self, String> {
-        if response.status() != StatusCode::OK {
+        if response.status() != StatusCode::OK && !complete_range(response) {
             return Err(format!("Сервер отклонил запрос ({})", response.status()));
         }
         if !identity(response) || response.content_length() == Some(0) {
@@ -86,6 +86,19 @@ impl Meta {
                 response.headers().get(name).is_none_or(|v| v == tag)
             })
     }
+}
+
+// Some media endpoints send 206 even for a request without a Range header.
+fn complete_range(response: &Response) -> bool {
+    if response.status() != StatusCode::PARTIAL_CONTENT {
+        return false;
+    }
+    let Some(length) = response.content_length().filter(|n| *n != 0) else {
+        return false;
+    };
+    let mut headers = response.headers().get_all(header::CONTENT_RANGE).iter();
+    let expected = format!("bytes 0-{}/{length}", length - 1);
+    headers.next().is_some_and(|range| range == &expected) && headers.next().is_none()
 }
 
 fn identity(response: &Response) -> bool {

@@ -54,6 +54,18 @@ async fn clip_response(response: &'static [u8]) -> (Client, Response) {
 const CLIP: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nRIFF";
 
 #[tokio::test]
+async fn initial_206_must_cover_the_complete_recording() {
+    let (_, full) = clip_response(
+        b"HTTP/1.1 206 Partial Content\r\nContent-Length: 4\r\nContent-Range: bytes 0-3/4\r\n\r\nRIFF",
+    ).await;
+    assert_eq!(Meta::read(&full).unwrap().length, Some(4));
+    let (_, short) = clip_response(
+        b"HTTP/1.1 206 Partial Content\r\nContent-Length: 4\r\nContent-Range: bytes 0-3/5\r\n\r\nRIFF",
+    ).await;
+    assert!(Meta::read(&short).is_err());
+}
+
+#[tokio::test]
 async fn short_audio_without_ranges_is_seekable_without_a_second_request() {
     let (client, response) = clip_response(CLIP).await;
     let (_commands, requests) = watch::channel(Request::default());
@@ -135,6 +147,59 @@ async fn non_storable_audio_is_not_added_to_history() {
 }
 
 const MODIFIED: &str = "Wed, 21 Oct 2015 07:28:00 GMT";
+
+#[tokio::test]
+async fn interrupted_uncached_playback_resumes_once_at_the_exact_offset() {
+    for (tag, tail) in [("same", "wave"), ("other", "wave"), ("same", "w")] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/audio", listener.local_addr().unwrap());
+        let client = Client::builder().no_proxy().timeout(LIMIT).build().unwrap();
+        let task = tokio::spawn(async move {
+            for retry in [false, true] {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut headers = Vec::new();
+                while !headers.ends_with(b"\r\n\r\n") {
+                    headers.push(socket.read_u8().await.unwrap());
+                    assert!(headers.len() < 4096);
+                }
+                let reply = if retry {
+                    let request = String::from_utf8(headers).unwrap().to_lowercase();
+                    assert!(request.contains("range: bytes=4-\r\n"));
+                    assert!(request.contains("if-range: \"same\"\r\n"));
+                    format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 4-7/8\r\n\
+                         Content-Length: 4\r\nETag: \"{tag}\"\r\nConnection: close\r\n\r\n{tail}"
+                    )
+                } else {
+                    "HTTP/1.1 200 OK\r\nContent-Length: 8\r\nETag: \"same\"\r\n\
+                     Accept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nRIFF".into()
+                };
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            }
+        });
+        let response = client.get(url).send().await.unwrap();
+        let (_commands, requests) = watch::channel(Request::default());
+        let interrupt = Interrupt::new(Handle::current(), requests, 0);
+        tokio::task::spawn_blocking(move || {
+            let mut reader = reader(interrupt, client, response);
+            let mut audio = Vec::new();
+            let result = reader.read_to_end(&mut audio);
+            if tag != "same" {
+                assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
+                assert_eq!(audio, b"RIFF");
+            } else if tail.len() == 4 {
+                assert_eq!(result.unwrap(), 8);
+                assert_eq!(audio, b"RIFFwave");
+            } else {
+                assert!(result.is_err());
+                assert_eq!(audio, b"RIFFw");
+            }
+        })
+        .await
+        .unwrap();
+        tokio::time::timeout(LIMIT, task).await.unwrap().unwrap();
+    }
+}
 
 async fn server(listener: TcpListener, tag: &str, expected: &str) {
     let data = data();

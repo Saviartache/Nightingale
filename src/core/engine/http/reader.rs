@@ -28,6 +28,7 @@ pub(in crate::core::engine) struct HttpReader {
     prefix: Option<Arc<Vec<u8>>>,
     capture: Vec<u8>,
     position: u64,
+    resume_after: u64,
     pending: Vec<u8>,
     offset: usize,
     failed: Arc<AtomicBool>,
@@ -77,6 +78,7 @@ impl HttpReader {
             prefix: None,
             capture: Vec::new(),
             position: 0,
+            resume_after: 1,
             pending: Vec::new(),
             offset: 0,
             failed,
@@ -135,13 +137,35 @@ impl HttpReader {
         if self.response.is_none() {
             self.change_range(self.position)?;
         }
+        match self.read_chunk() {
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::ConnectionAborted | io::ErrorKind::UnexpectedEof
+                ) && self.meta.resumable()
+                    && self.position >= self.resume_after =>
+            {
+                // A new recovery requires substantial progress, even after a short 206.
+                self.resume_after = self.position.saturating_add(SMALL_CLIP);
+                self.response = None;
+                self.interrupt
+                    .wait(async { tokio::time::sleep(std::time::Duration::from_millis(150)).await })
+                    .map_err(io::Error::other)?;
+                self.change_range(self.position)?;
+                self.read_chunk()
+            }
+            result => result,
+        }
+    }
+
+    fn read_chunk(&mut self) -> io::Result<bool> {
         let response = self.response.as_mut().ok_or(io::ErrorKind::NotConnected)?;
         loop {
             let chunk = self
                 .interrupt
                 .wait(response.chunk())
                 .map_err(io::Error::other)?
-                .map_err(|_| io::Error::other("Ошибка чтения потока"))?;
+                .map_err(|_| io::ErrorKind::ConnectionAborted)?;
             let Some(bytes) = chunk else {
                 if self.meta.length.is_some_and(|len| self.position != len) {
                     return Err(io::ErrorKind::UnexpectedEof.into());
