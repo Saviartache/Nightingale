@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -102,7 +103,7 @@ internal fun Label(
     Text(text, modifier, tint, fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-internal enum class Face { Tool, Neutral, Primary, White, Selected }
+internal enum class Face { Tool, Content, Neutral, Primary, White, Selected }
 
 @Composable
 internal fun Tool(
@@ -117,6 +118,7 @@ internal fun Tool(
         Face.Selected -> colors.primary
         Face.White -> Night
         Face.Neutral -> colors.onSurface
+        Face.Content -> LocalContentColor.current
         Face.Tool -> muted
     }
     val surface = when (face) {
@@ -125,7 +127,7 @@ internal fun Tool(
         Face.Neutral -> Modifier.background(ink.copy(alpha = .05f), Control)
             .border(1.dp, ink.copy(alpha = .12f), Control)
         Face.Selected -> Modifier.background(ink.copy(alpha = .16f), Control)
-        Face.Tool -> Modifier
+        Face.Tool, Face.Content -> Modifier
     }
     val large = face == Face.White
     Box(

@@ -3,12 +3,14 @@ package io.github.saviartache.nightingale.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.Surface as MaterialSurface
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.saviartache.nightingale.Bridge
@@ -68,15 +70,30 @@ internal fun Nightingale(search: Search, onImport: () -> Unit) {
                     }
                 }
             }
-            SnackbarHost(messages) { data ->
-                Snackbar(
-                    modifier = Modifier.padding(12.dp),
-                    shape = Surface,
-                    containerColor = colors.onSurface,
-                    contentColor = colors.surface,
-                    action = { Tool(Glyph.CLOSE, "Закрыть", Face.White) { data.dismiss() } },
-                ) { Text(data.visuals.message, maxLines = 4) }
-            }
+            SnackbarHost(messages) { Notice(it) }
+        }
+    }
+}
+
+@Composable
+private fun Notice(data: SnackbarData) {
+    MaterialSurface(
+        modifier = Modifier.padding(12.dp).widthIn(max = 600.dp),
+        shape = Surface,
+        color = colors.onSurface,
+        contentColor = colors.surface,
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                data.visuals.message, Modifier.weight(1f).padding(vertical = 12.dp),
+                maxLines = 4, overflow = TextOverflow.Ellipsis,
+            )
+            Tool(Glyph.CLOSE, "Закрыть уведомление", Face.Content, onClick = data::dismiss)
         }
     }
 }
