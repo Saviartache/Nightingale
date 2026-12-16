@@ -55,6 +55,7 @@ set(FONT_LICENSE "${ROOT}/vendor/rust-ui-kit/assets/fonts/LICENSE.md")
 set(EXTENSION zip)
 set(FORMAT cf)
 set(OPTIONS --format=zip)
+file(LOCK "${STAGE}.lock" TIMEOUT 60)
 file(REMOVE_RECURSE "${STAGE}")
 file(MAKE_DIRECTORY "${STAGE}")
 if(APPLE)
@@ -92,8 +93,9 @@ endif()
 set(ARCHIVE "${ROOT}/dist/nightingale-${BUILD}-${PLATFORM}.${EXTENSION}")
 file(MAKE_DIRECTORY "${ROOT}/dist")
 execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E tar ${FORMAT} "${ARCHIVE}" ${OPTIONS} ${FILES}
+    COMMAND "${CMAKE_COMMAND}" -E tar ${FORMAT} "${ARCHIVE}.tmp" ${OPTIONS} ${FILES}
     WORKING_DIRECTORY "${STAGE}"
     COMMAND_ERROR_IS_FATAL ANY
 )
+file(RENAME "${ARCHIVE}.tmp" "${ARCHIVE}")
 message(STATUS "Created ${ARCHIVE}")
