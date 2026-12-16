@@ -14,11 +14,15 @@ fn key(key: MediaKey) -> Msg {
     Msg::Player(Player::Key(key))
 }
 
-pub(super) fn play_icon(model: &Model) -> char {
-    if model.player.starting() || model.player.playing {
-        icons::PAUSE
+pub(super) fn play_icon(model: &Model) -> icons::Symbol {
+    if model.player.starting() {
+        icons::Symbol::Waiting(glyph::STOP)
+    } else if model.buffering() {
+        icons::Symbol::Waiting(icons::PAUSE)
+    } else if model.player.playing {
+        icons::PAUSE.into()
     } else {
-        icons::PLAY
+        icons::PLAY.into()
     }
 }
 
@@ -37,12 +41,12 @@ pub(super) fn toggle(model: &Model) -> Option<Msg> {
 }
 
 pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
-    let action = |symbol, message: Option<Msg>, active: Option<bool>| -> View<'_> {
+    let action = |symbol: icons::Symbol, message: Option<Msg>, active: Option<bool>| -> View<'_> {
         if large {
             return fullscreen::control(symbol, message, active.unwrap_or_default());
         }
         match active {
-            None => tool(symbol, message),
+            None => tool(symbol.glyph(), message),
             Some(active) => icons::button(symbol)
                 .variant(selected(active))
                 .on_press_maybe(message)
@@ -54,7 +58,7 @@ pub(super) fn controls(model: &Model, large: bool) -> View<'_> {
 
 pub(super) fn transport<'a>(
     model: &Model,
-    action: impl Fn(char, Option<Msg>, Option<bool>) -> View<'a>,
+    action: impl Fn(icons::Symbol, Option<Msg>, Option<bool>) -> View<'a>,
     spacing: f32,
 ) -> View<'a> {
     let queue = &model.player.queue;
@@ -64,15 +68,15 @@ pub(super) fn transport<'a>(
     };
     row![
         action(
-            icons::SHUFFLE,
+            icons::SHUFFLE.into(),
             Some(key(MediaKey::Shuffle(!queue.shuffle))),
             Some(queue.shuffle)
         ),
-        action(icons::SKIP_PREVIOUS, skip(model, false), None),
+        action(icons::SKIP_PREVIOUS.into(), skip(model, false), None),
         action(play_icon(model), toggle(model), Some(true)),
-        action(icons::SKIP_NEXT, skip(model, true), None),
+        action(icons::SKIP_NEXT.into(), skip(model, true), None),
         action(
-            repeat,
+            repeat.into(),
             Some(Msg::Player(Player::Repeat)),
             Some(queue.repeat != Repeat::Off)
         ),
@@ -89,7 +93,15 @@ pub(super) fn subtitle<'a>(
     empty: &'static str,
 ) -> View<'a> {
     match current {
-        _ if model.player.starting() => label("Подключаем аудиопоток…", size, LabelTone::Muted),
+        _ if model.player.starting() => {
+            let status = if model.player.searching() {
+                "Подбираем трек…"
+            } else {
+                "Подключаемся…"
+            };
+            label(status, size, LabelTone::Accent)
+        }
+        _ if model.buffering() => label("Буферизация…", size, LabelTone::Accent),
         Some(track) => artist(model, track, size),
         None => label(empty, size, LabelTone::Muted),
     }

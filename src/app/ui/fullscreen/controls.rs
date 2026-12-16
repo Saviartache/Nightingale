@@ -2,11 +2,12 @@ use super::*;
 use iced::widget::{button, button::Status};
 
 pub(in crate::app::ui) fn control(
-    symbol: char,
+    symbol: impl Into<icons::Symbol>,
     message: impl Into<Option<Msg>>,
     active: bool,
 ) -> View<'static> {
-    let play = matches!(symbol, icons::PLAY | icons::PAUSE);
+    let symbol = symbol.into();
+    let play = symbol.is_transport_toggle();
     icons::square(symbol, 44.0, 36.0)
         .on_press_maybe(message.into())
         .build()

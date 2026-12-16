@@ -74,10 +74,10 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         } else {
             Player::Play(index)
         };
-        let symbol = if toggle && (player.playing || player.starting()) {
-            icons::PAUSE
+        let symbol = if toggle {
+            player::play_icon(model)
         } else {
-            icons::PLAY
+            icons::PLAY.into()
         };
         icons::button(symbol)
             .variant(selected(current))

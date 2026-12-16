@@ -159,12 +159,16 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
     let current = slot == queue.index;
     let (marker, play) = if current {
         (
-            icons::mark(player::play_icon(model), icons::COMPACT),
+            player::play_icon(model).view(icons::COMPACT, CONTROL),
             Player::Key(MediaKey::Toggle),
         )
     } else {
         (
-            text((rank + 1).to_string()).size(size::BODY),
+            text((rank + 1).to_string())
+                .size(size::BODY)
+                .width(CONTROL)
+                .align_x(Center)
+                .into(),
             Player::SelectQueued(slot),
         )
     };
@@ -179,9 +183,7 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
     ]
     .width(Fill);
     let clock = (track.duration_ms != 0).then(|| text(time(track.duration_ms)).size(size::BODY));
-    let content = row![marker.width(CONTROL).align_x(Center), labels, clock]
-        .spacing(gap::SM)
-        .align_y(Center);
+    let content = row![marker, labels, clock].spacing(gap::SM).align_y(Center);
     let play = Button::new(content)
         .width(Fill)
         .height(ROW)

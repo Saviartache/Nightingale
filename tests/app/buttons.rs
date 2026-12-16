@@ -23,6 +23,8 @@ mod icon_geometry;
 mod list_spacing;
 #[path = "mini_controls.rs"]
 mod mini_controls;
+#[path = "playback_indicator.rs"]
+mod playback_indicator;
 #[path = "provider_layout.rs"]
 mod provider_layout;
 #[path = "render.rs"]

@@ -1,5 +1,7 @@
-use super::{Button, ButtonVariant, Msg, font, glyph};
-use iced::{Fill, Pixels, padding, widget::text};
+mod ring;
+
+use super::{Button, ButtonVariant, Msg, View, font, glyph};
+use iced::{Fill, Length, Pixels, padding, widget::text};
 use uikit::control::CONTROL_HEIGHT;
 
 // Glyphs from the UI kit's ZedMono Nerd Font Mono.
@@ -61,20 +63,55 @@ pub(super) fn fitted_mark(symbol: char, size: f32, height: f32) -> text::Text<'s
         .line_height(Pixels(height))
 }
 
-pub(super) fn button(symbol: char) -> Button<'static, Msg> {
+#[derive(Clone, Copy)]
+pub(super) enum Symbol {
+    Plain(char),
+    Waiting(char),
+}
+
+impl From<char> for Symbol {
+    fn from(symbol: char) -> Self {
+        Self::Plain(symbol)
+    }
+}
+
+impl Symbol {
+    pub fn glyph(self) -> char {
+        match self {
+            Self::Plain(symbol) | Self::Waiting(symbol) => symbol,
+        }
+    }
+
+    pub fn is_transport_toggle(self) -> bool {
+        matches!(self.glyph(), PLAY | PAUSE | glyph::STOP)
+    }
+
+    pub fn view(self, size: f32, width: impl Into<Length>) -> View<'static> {
+        match self {
+            Self::Plain(symbol) => mark(symbol, size).width(width).into(),
+            Self::Waiting(symbol) => {
+                let center = fitted_mark(symbol, size * 0.62, size).width(width);
+                iced::widget::stack![center, ring::view()].into()
+            }
+        }
+    }
+}
+
+pub(super) fn button(symbol: impl Into<Symbol>) -> Button<'static, Msg> {
     square(symbol, CONTROL_HEIGHT, font::ICON_SIZE)
 }
 
-pub(super) fn square(symbol: char, side: f32, size: f32) -> Button<'static, Msg> {
+pub(super) fn square(symbol: impl Into<Symbol>, side: f32, size: f32) -> Button<'static, Msg> {
+    let symbol = symbol.into();
     // The triangle and the short bottom row of the playlist pull the ink left and up.
     let inset = size * 0.05;
-    let padding = match symbol {
+    let padding = match symbol.glyph() {
         PLAY => padding::left(inset),
         PLAYLIST_PLAY => padding::top(inset).left(inset),
         glyph::CHEVRON_DOWN => padding::bottom(inset),
         _ => iced::Padding::ZERO,
     };
-    Button::new(mark(symbol, size).width(Fill))
+    Button::new(symbol.view(size, Fill))
         .width(side.into())
         .height(side)
         .padding(padding)

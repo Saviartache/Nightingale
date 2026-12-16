@@ -55,7 +55,7 @@ fn entry(model: &Model, rank: usize, slot: usize, index_width: f32) -> View<'_> 
         (
             LabelTone::Accent,
             Player::Key(MediaKey::Toggle),
-            icons::mark(player::play_icon(model), icons::COMPACT),
+            player::play_icon(model).view(icons::COMPACT, index_width),
         )
     } else {
         (
@@ -63,7 +63,10 @@ fn entry(model: &Model, rank: usize, slot: usize, index_width: f32) -> View<'_> 
             Player::SelectQueued(slot),
             text((rank + 1).to_string())
                 .size(size::BODY)
-                .color(with_alpha(Color::WHITE, ink::TERTIARY)),
+                .color(with_alpha(Color::WHITE, ink::TERTIARY))
+                .width(index_width)
+                .align_x(Center)
+                .into(),
         )
     };
     let labels = column![
@@ -79,14 +82,9 @@ fn entry(model: &Model, rank: usize, slot: usize, index_width: f32) -> View<'_> 
     .font(font::MONO)
     .size(size::LEAD)
     .color(with_alpha(Color::WHITE, ink::SECONDARY));
-    let content = row![
-        index.width(index_width).align_x(Center),
-        cover(model, Some(track), 30.0),
-        labels,
-        duration,
-    ]
-    .spacing(gap::SM)
-    .align_y(Center);
+    let content = row![index, cover(model, Some(track), 30.0), labels, duration]
+        .spacing(gap::SM)
+        .align_y(Center);
     let button = Button::new(content)
         .padding([0.0, gap::SM])
         .height(QUEUE_ROW - gap::XS)

@@ -107,7 +107,11 @@ fn divider() -> View<'static> {
         .into()
 }
 
-fn button(symbol: char, action: impl Into<Option<Msg>>, active: bool) -> View<'static> {
+fn button(
+    symbol: impl Into<icons::Symbol>,
+    action: impl Into<Option<Msg>>,
+    active: bool,
+) -> View<'static> {
     icons::square(symbol, CONTROL, icons::COMPACT)
         .on_press_maybe(action.into())
         .build()
@@ -130,7 +134,7 @@ fn controls(model: &Model, panels: &Panels) -> View<'static> {
     let playback = player::transport(
         model,
         |symbol, msg, active| {
-            let mode = !matches!(symbol, icons::PLAY | icons::PAUSE) && active == Some(true);
+            let mode = !symbol.is_transport_toggle() && active == Some(true);
             button(symbol, msg, mode)
         },
         gap::XS,
