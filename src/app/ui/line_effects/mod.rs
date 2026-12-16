@@ -7,7 +7,7 @@ use crate::storage::{LineEffects, PixelGrid};
 use iced::widget::column;
 use std::ops::RangeInclusive;
 use uikit::layout::{Grid, Sizable};
-use uikit::widgets::Slider;
+use uikit::widgets::{Slider, slider};
 
 pub(super) fn view(model: &Model, close: Option<Msg>) -> View<'static> {
     let lang = model.config.language;
@@ -59,7 +59,7 @@ fn general(lang: Language, grid: PixelGrid, columns: usize) -> View<'static> {
         picker,
         shape(lang, grid, columns),
         vertical_gap(lang, grid),
-        iced::widget::rule::horizontal(1),
+        uikit::widgets::divider(),
         muted(lang.mix_hint()),
         mix(lang, grid, columns),
     ]
@@ -97,13 +97,10 @@ fn shape(lang: Language, grid: PixelGrid, columns: usize) -> Grid<'static, Msg> 
             fx.detail,
             move |detail| change(grid, LineEffects { detail, ..fx }),
         ))
-        .push(column![
-            caption(
-                lang.delay(),
-                format!("{} {}", fx.delay_ms, lang.milliseconds())
-            ),
-            delay.compact().h(22.0),
-        ])
+        .push(delay.compact().h(22.0).labeled(
+            lang.delay(),
+            muted(format!("{} {}", fx.delay_ms, lang.milliseconds())),
+        ))
 }
 
 fn vertical_gap(lang: Language, grid: PixelGrid) -> View<'static> {
@@ -118,11 +115,10 @@ fn vertical_gap(lang: Language, grid: PixelGrid) -> View<'static> {
         let vertical_gap = f32::from(v) / 100.0;
         change(grid, LineEffects { vertical_gap, ..fx })
     });
-    column![
-        caption(lang.vertical_gap(), value),
-        slider.compact().h(22.0)
-    ]
-    .into()
+    slider
+        .compact()
+        .h(22.0)
+        .labeled(lang.vertical_gap(), muted(value))
 }
 
 fn mix(lang: Language, grid: PixelGrid, columns: usize) -> Grid<'static, Msg> {
@@ -164,15 +160,14 @@ fn percent(
 ) -> View<'static> {
     let to_percent = |v: f32| (v * 100.0).round() as u16;
     let amount = to_percent(value);
-    let caption = caption(label, format!("{amount}%"));
+    let caption = slider::caption(label, muted(format!("{amount}%")));
     let title: View<'_> = if range == LineEffects::STRENGTH {
         Button::new(caption)
             .padding([0.0, gap::XS])
             .height(22)
             .width(Fill)
             .on_press(update(if value > 0.0 { 0.0 } else { 0.65 }))
-            .build()
-            .style(uikit::button::tab(value > 0.0))
+            .tab(value > 0.0)
             .into()
     } else {
         caption
@@ -180,10 +175,4 @@ fn percent(
     let bounds = to_percent(*range.start())..=to_percent(*range.end());
     let slider = Slider::new(bounds, amount, move |v| update(f32::from(v) / 100.0));
     column![title, slider.compact().h(22.0)].into()
-}
-
-fn caption(label: &'static str, value: String) -> View<'static> {
-    row![text(label).size(size::LEAD).width(Fill), muted(value)]
-        .align_y(Center)
-        .into()
 }

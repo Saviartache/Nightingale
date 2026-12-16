@@ -1,8 +1,8 @@
 use super::*;
 use crate::app::equalizer::PREAMP;
 use crate::core::equalizer::{FREQUENCIES, LIMIT};
-use iced::widget::{column, mouse_area, rule, slider, stack, vertical_slider};
-use uikit::color::{mix, with_alpha};
+use iced::widget::{column, rule, stack};
+use uikit::widgets::{Fader, VerticalSlider};
 
 pub(super) fn view(
     lang: Language,
@@ -11,13 +11,22 @@ pub(super) fn view(
     rate: Option<u32>,
 ) -> View<'static> {
     let curve = eq.curve();
-    let fader = |index, name, gain| strip(index, name, gain, focus, eq.enabled);
+    let strip = |index, name: String, gain| {
+        let label = text(name).size(size::LEAD).font(font::MONO);
+        let value = if gain == 0 {
+            "0".into()
+        } else {
+            format!("{gain:+}")
+        };
+        fader(index, gain, focus == index, eq.enabled, label)
+            .reading(text(value).size(size::LEAD).font(font::MONO))
+    };
     let mut strips = Row::with_capacity(FREQUENCIES.len());
     for (index, hz) in FREQUENCIES.into_iter().enumerate() {
         let label = lang.frequency(hz);
-        strips = strips.push(fader(index, label, curve.gains[index]));
+        strips = strips.push(strip(index, label, curve.gains[index]));
     }
-    let gain = fader(PREAMP, lang.gain().into(), curve.level(rate));
+    let gain = strip(PREAMP, lang.gain().into(), curve.level(rate));
     let bank = stack![
         container(rule::horizontal(1)).center(Fill),
         strips.width(Fill).height(Fill),
@@ -33,40 +42,23 @@ pub(super) fn view(
     .into()
 }
 
-fn strip(index: usize, label: String, gain: i8, focus: usize, enabled: bool) -> View<'static> {
+pub(in crate::app::ui) fn fader(
+    index: usize,
+    gain: i8,
+    focused: bool,
+    enabled: bool,
+    label: impl Into<View<'static>>,
+) -> Fader<'static, i16, Msg> {
     let limit = i16::from(LIMIT);
-    let slider = vertical_slider(-limit..=limit, i16::from(gain), move |db| {
+    let slider = VerticalSlider::new(-limit..=limit, i16::from(gain), move |db| {
         Msg::Equalizer(Action::Gain(index, db as i8))
     })
-    .default(0_i16)
-    .width(24)
-    .style(move |theme, status| style(theme, status, enabled));
-    let slider = mouse_area(slider).on_right_press(Msg::Equalizer(Action::Gain(index, 0)));
-    let value = if gain == 0 {
-        "0".into()
-    } else {
-        format!("{gain:+}")
-    };
-    let strip = column![
-        text(value).size(size::LEAD).font(font::MONO),
-        slider,
-        text(label).size(size::LEAD).font(font::MONO),
-    ]
-    .spacing(gap::XS)
-    .align_x(Center)
-    .width(Fill)
-    .height(Fill);
-    container(strip)
-        .style(move |theme| {
-            if focus != index {
-                return container::Style::default();
-            }
-            let accent = theme.palette().primary;
-            container::Style::default()
-                .background(with_alpha(accent, 0.1))
-                .border(iced::border::rounded(radius::CONTROL))
-        })
-        .into()
+    .w(24.0)
+    .reset_to(0)
+    .accented(enabled);
+    Fader::new(slider, label)
+        .focused(focused)
+        .on_right_press(Msg::Equalizer(Action::Gain(index, 0)))
 }
 
 fn scale(lang: Language) -> View<'static> {
@@ -89,29 +81,4 @@ fn scale(lang: Language) -> View<'static> {
     .spacing(gap::XS)
     .height(Fill)
     .into()
-}
-
-fn style(theme: &iced::Theme, status: slider::Status, enabled: bool) -> slider::Style {
-    let palette = theme.palette();
-    let accent = if enabled {
-        palette.primary
-    } else {
-        mix(palette.background, palette.text, 0.45)
-    };
-    let mut style = slider::default(theme, status);
-    style.rail.backgrounds = (
-        with_alpha(accent, 0.6).into(),
-        with_alpha(palette.text, 0.13).into(),
-    );
-    style.rail.width = 3.0;
-    style.handle.shape = slider::HandleShape::Rectangle {
-        width: 8,
-        border_radius: gap::XS.into(),
-    };
-    style.handle.background = match status {
-        slider::Status::Active => accent,
-        _ => mix(accent, palette.text, 0.25),
-    }
-    .into();
-    style
 }

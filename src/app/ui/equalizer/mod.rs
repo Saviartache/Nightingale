@@ -8,8 +8,10 @@ mod tests;
 use super::*;
 use crate::app::equalizer::Action;
 use crate::core::equalizer::{Equalizer, Preset};
+pub(super) use bands::fader;
 use iced::widget::{Stack, column, mouse_area, opaque};
 pub(super) use presets::selector;
+use uikit::Sizable;
 use uikit::widgets::Toggle;
 
 const WIDTH: f32 = 528.0;
@@ -22,15 +24,10 @@ pub(super) fn overlay<'a>(model: &Model, content: impl Into<View<'a>>) -> View<'
     let Some(focus) = model.equalizer_focus else {
         return layers.into();
     };
-    let panel = container(controls(model, focus))
-        .width(WIDTH)
-        .height(HEIGHT)
-        .padding(gap::MD)
-        .style(|theme| {
-            let mut style = uikit::container::card(theme);
-            style.shadow.blur_radius = gap::LG;
-            style
-        });
+    let panel = Card::new(controls(model, focus))
+        .floating()
+        .wh(WIDTH, HEIGHT)
+        .padding(gap::MD);
     let layer = container(opaque(panel))
         .align_right(Fill)
         .align_bottom(Fill);

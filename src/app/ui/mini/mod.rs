@@ -1,6 +1,5 @@
 mod badge;
 mod bands;
-mod fold;
 mod header;
 mod queue;
 
@@ -11,8 +10,8 @@ use crate::platform::MediaKey;
 use crate::platform::desktop::{MINI_EQ, MINI_HEAD, SUPER_MINI_SIZE};
 use iced::widget::{column, mouse_area};
 use uikit::Sizable;
-use uikit::tokens::{hairline, surface};
-use uikit::widgets::{Grain, Slider};
+use uikit::tokens::surface;
+use uikit::widgets::{Fold, Grain, Slider, SplitBadge, divider};
 use uikit::window::frame;
 
 const CONTROL: f32 = 26.0;
@@ -83,13 +82,13 @@ pub(super) fn view<'a>(model: &'a Model, window: &Window) -> View<'a> {
     let (fold_bands, fold_queue) = panels.folding_panels();
     let fold_bands = fold_bands || compact.is_some() && panels.bands;
     let fold_queue = fold_queue || compact.is_some() && panels.queue;
-    let eq = fold::panel(fold_bands, heights.bands, MINI_EQ, heights.queue, || {
+    let eq = panel(fold_bands, heights.bands, MINI_EQ, heights.queue, || {
         column![divider(), bands::view(model)]
             .height(MINI_EQ)
             .width(Fill)
             .into()
     });
-    let queue = fold::panel(fold_queue, heights.queue, panels.queue_height, 0.0, || {
+    let queue = panel(fold_queue, heights.queue, panels.queue_height, 0.0, || {
         queue::view(model)
     });
     // Keep the queue's tree slot and scroll position when the equalizer is hidden.
@@ -99,12 +98,23 @@ pub(super) fn view<'a>(model: &'a Model, window: &Window) -> View<'a> {
         .into()
 }
 
-fn divider() -> View<'static> {
-    container(Space::new().height(hairline::W).width(Fill))
-        .style(|theme: &iced::Theme| {
-            container::Style::default().background(hairline::soft(&theme.palette()))
-        })
-        .into()
+fn panel<'a>(
+    folding: bool,
+    visible: f32,
+    full: f32,
+    reserve_below: f32,
+    content: impl FnOnce() -> View<'a>,
+) -> View<'a> {
+    if folding {
+        Fold::new(content(), full)
+            .h(visible)
+            .reserve_below(reserve_below)
+            .into()
+    } else if visible > 0.0 {
+        content()
+    } else {
+        Space::new().height(0).into()
+    }
 }
 
 fn button(
@@ -127,7 +137,7 @@ fn controls(model: &Model, panels: &Panels) -> View<'static> {
     let playback = player::transport(
         model,
         |symbol, msg, active| {
-            let mode = !symbol.is_transport_toggle() && active == Some(true);
+            let mode = !player::is_transport_toggle(symbol) && active == Some(true);
             button(symbol, msg, mode)
         },
         gap::XS,

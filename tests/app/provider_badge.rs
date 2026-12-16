@@ -1,9 +1,10 @@
 use super::super::buttons::{click, model, renderer};
 use super::super::{Msg, Player, TRACK_ROW, Track, catalog};
-use super::*;
 use iced::Background;
 use iced::mouse::Button;
 use uikit::ThemeType;
+use uikit::color::contrast_ratio;
+use uikit::widgets::tag;
 
 #[tokio::test]
 async fn badge_text_has_contrast_in_every_theme() {
@@ -21,7 +22,7 @@ async fn badge_text_has_contrast_in_every_theme() {
         });
     for accent in accents.chain([None]) {
         for theme in ThemeType::ALL {
-            let style = style(&theme.to_iced_theme(), accent);
+            let style = tag::appearance(&theme.to_iced_theme(), super::accent(accent));
             let Some(Background::Color(fill)) = style.background else {
                 panic!("missing badge fill");
             };

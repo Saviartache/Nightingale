@@ -1,12 +1,8 @@
-use super::{Msg, View, container, radius};
-use iced::advanced::image::{Handle, Image, Renderer as _};
-use iced::advanced::widget::{Tree, tree};
-use iced::advanced::{Clipboard, Layout, Shell, Widget, layout, mouse, renderer};
-use iced::time::Duration;
-use iced::{
-    Animation, Color, Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector, window,
-};
+use super::{View, container};
+use iced::advanced::image::Handle;
+use iced::{Color, Rectangle, Size, Vector};
 use std::{cell::Cell, rc::Rc};
+use uikit::widgets::{HoverImage, hover_image};
 
 // Iced updates the top of a stack first. The controls report the actual
 // artwork rectangle before the grid prepares the same frame.
@@ -77,12 +73,6 @@ impl Slot {
         self.0.set(placement);
     }
 
-    fn place(&self, active: Rectangle) {
-        let mut placement = self.0.get();
-        placement.position.offset = active.center() - placement.bounds.center();
-        self.0.set(placement);
-    }
-
     pub(super) fn position(&self) -> Position {
         self.0.get().position
     }
@@ -92,90 +82,26 @@ impl Slot {
     }
 
     pub(super) fn view(&self, handle: Handle, side: f32) -> View<'static> {
-        container(Element::new(Reveal {
-            slot: self.clone(),
-            handle,
-        }))
-        .width(side)
-        .height(side)
-        .into()
+        container(HoverImage::new(handle).placement(self.clone()))
+            .width(side)
+            .height(side)
+            .into()
     }
 }
 
-struct Reveal {
-    slot: Slot,
-    handle: Handle,
-}
-
-struct Fade {
-    hover: Animation<bool>,
-    opacity: f32,
-}
-
-impl Widget<Msg, Theme, Renderer> for Reveal {
-    fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<Fade>()
+impl hover_image::Placement for Slot {
+    fn measured(&self, size: Size) {
+        self.set_side(size.width);
     }
 
-    fn state(&self) -> tree::State {
-        tree::State::new(Fade {
-            hover: Animation::new(false).duration(Duration::from_millis(180)),
-            opacity: 0.0,
-        })
+    fn frame(&self, active: Rectangle) {
+        let mut placement = self.0.get();
+        placement.position.offset = active.center() - placement.bounds.center();
+        self.0.set(placement);
     }
 
-    fn size(&self) -> Size<Length> {
-        Size::new(Length::Fill, Length::Fill)
-    }
-
-    fn layout(&mut self, _: &mut Tree, _: &Renderer, limits: &layout::Limits) -> layout::Node {
-        let node = layout::atomic(limits, Length::Fill, Length::Fill);
-        self.slot.set_side(node.size().width);
-        node
-    }
-
-    fn update(
-        &mut self,
-        tree: &mut Tree,
-        event: &Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        _: &Renderer,
-        _: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Msg>,
-        _: &Rectangle,
-    ) {
-        let state = tree.state.downcast_mut::<Fade>();
-        let hovered = cursor.is_over(layout.bounds());
-        if let Event::Window(window::Event::RedrawRequested(now)) = event {
-            self.slot.place(layout.bounds());
-            state.hover.go_mut(hovered, *now);
-            state.opacity = state.hover.interpolate(0.0, 1.0, *now);
-            if state.hover.is_animating(*now) {
-                shell.request_redraw();
-            }
-        } else if hovered != state.hover.value() {
-            shell.request_redraw();
-        }
-    }
-
-    fn draw(
-        &self,
-        tree: &Tree,
-        renderer: &mut Renderer,
-        _: &Theme,
-        _: &renderer::Style,
-        _: Layout<'_>,
-        _: mouse::Cursor,
-        _: &Rectangle,
-    ) {
-        let opacity = tree.state.downcast_ref::<Fade>().opacity;
-        if opacity > 0.0 {
-            let mut image = Image::new(self.handle.clone()).opacity(opacity).snap(true);
-            image.border_radius = radius::SURFACE.into();
-            let placement = self.slot.0.get();
-            let rect = placement.position.rect(placement.bounds, placement.fade);
-            renderer.draw_image(image, rect, rect);
-        }
+    fn draw_bounds(&self, _: Rectangle) -> Rectangle {
+        let placement = self.0.get();
+        placement.position.rect(placement.bounds, placement.fade)
     }
 }

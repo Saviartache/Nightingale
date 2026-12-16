@@ -1,11 +1,9 @@
-mod lights;
-mod wave;
-
 use super::*;
 use crate::app::chrome;
 use iced::widget::{column, stack};
 use iced::{Vector, border};
-use uikit::window::TRAFFIC_LIGHT_SIZE;
+use uikit::widgets::Waveform;
+use uikit::window::{HoverLights, TRAFFIC_LIGHT_SIZE};
 
 const COVER: f32 = 56.0;
 const CONTROL_HANDOFF: f32 = 0.6;
@@ -20,7 +18,7 @@ pub(super) fn view(model: &Model, alt_pressed: bool) -> View<'_> {
     };
     let art = stack![
         rounded_cover(model, track, COVER, corners, gap::SM + TRAFFIC_LIGHT_SIZE),
-        lights::view(minimize)
+        HoverLights::new(Msg::Close, minimize).padding([gap::SM, 10.0])
     ]
     .clip(true);
     let metadata = row![labels(model, track, 0.0), clock(model, track, 0.0)]
@@ -40,17 +38,21 @@ fn waveform(model: &Model) -> View<'_> {
     let player = &model.player;
     let duration = player.duration;
     let position = player.position.min(duration) as f32 / duration.max(1) as f32;
-    let seek = (duration > 0 && player.queue.current().is_some()).then_some(duration);
-    let wave = wave::view(&model.mini.waveform.peaks, position, seek);
+    let mut wave = Waveform::new(&model.mini.waveform.peaks, position)
+        .animated()
+        .h(17.0);
+    if duration > 0 && player.queue.current().is_some() {
+        wave = wave.on_seek(move |fraction| {
+            let ms = (f64::from(fraction) * duration as f64).round() as u64;
+            Msg::Player(Player::Key(MediaKey::Seek(ms)))
+        });
+    }
     container(wave).padding([0.0, gap::XS]).into()
 }
 
 fn draggable(content: View<'_>, side: f32) -> View<'_> {
     let origin = Vector::new(frame::INSET + side + gap::SM, frame::INSET);
-    mouse_area(content)
-        .on_move(move |point| Msg::Window(chrome::Action::Cursor(point + origin)))
-        .on_press(Msg::Window(chrome::Action::Press))
-        .into()
+    super::super::frame::drag_area(content, Some(origin))
 }
 
 fn labels<'a>(model: &Model, track: Option<&'a Track>, compact: f32) -> View<'a> {
@@ -105,23 +107,23 @@ pub(super) fn compact<'a>(model: &'a Model, panels: &Panels, height: f32) -> Vie
     let rest: View<'a> = if fraction >= CONTROL_HANDOFF {
         Space::new().height(Fill).into()
     } else {
-        let lower = fold::panel(true, height - side, MINI_HEAD - COVER, 0.0, || {
+        Fold::new(
             column![
                 Space::new().height(gap::XS),
                 waveform(model),
                 controls(model, panels)
             ]
             .width(Fill)
-            .height(Fill)
-            .into()
-        });
-        let fade = container(Space::new().width(Fill).height(Fill)).style(move |theme| {
-            let opacity = fraction / CONTROL_HANDOFF;
-            container::Style::default()
-                .background(uikit::color::with_alpha(surface(theme), opacity))
-                .border(border::rounded(border::bottom(compact_radius(height))))
-        });
-        stack![lower, fade].into()
+            .height(Fill),
+            MINI_HEAD - COVER,
+        )
+        .h(height - side)
+        .veil(
+            surface,
+            fraction / CONTROL_HANDOFF,
+            border::bottom(compact_radius(height)),
+        )
+        .into()
     };
     column![top, rest].height(height).width(Fill).into()
 }

@@ -6,7 +6,8 @@ mod updates;
 use super::*;
 use crate::app::preferences::Action;
 use iced::widget::{column, grid};
-use uikit::layout::{Grid, sized};
+use uikit::layout::Grid;
+use uikit::text::section;
 use uikit::widgets::Toggle;
 
 pub(super) fn view(model: &Model) -> View<'_> {
@@ -74,10 +75,6 @@ fn continuation(model: &Model) -> View<'_> {
     .into()
 }
 
-fn section(title: &str) -> iced::widget::Text<'_> {
-    text(title).size(size::TITLE).width(Fill)
-}
-
 fn providers(model: &Model) -> View<'_> {
     const MAX_TILE_WIDTH: f32 = 410.0;
 
@@ -143,7 +140,7 @@ fn providers(model: &Model) -> View<'_> {
             }),
             switch,
         ];
-        provider_tile(title, hint)
+        Card::tile(title, hint).into()
     });
     let tiles = grid(services).spacing(gap::MD).height(iced::Shrink);
     let tiles = if total <= 2 {
@@ -152,19 +149,6 @@ fn providers(model: &Model) -> View<'_> {
         tiles.fluid(MAX_TILE_WIDTH)
     };
     column![header, tiles].spacing(gap::MD).into()
-}
-
-fn provider_tile<'a>(title: Row<'a, Msg>, hint: &'a str) -> View<'a> {
-    let title = title.height(gap::XL).align_y(Center).spacing(gap::SM);
-    let description = muted(hint)
-        .width(Fill)
-        .line_height(size::LEADING)
-        .wrapping(text::Wrapping::WordOrGlyph);
-    let details = sized(description).min_h(2.0 * size::LEAD * size::LEADING);
-    container(column![title, details].spacing(gap::XS))
-        .padding([gap::SM, gap::MD])
-        .style(uikit::container::list_row)
-        .into()
 }
 
 fn menu(model: &Model) -> View<'_> {

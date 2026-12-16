@@ -52,16 +52,13 @@ pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool)
         title.extra(theme_switch(Msg::NextTheme))
     };
     let title = title.on_maximize(Msg::Window(Action::ToggleFullscreen));
-    let mut title = mouse_area(title).on_press(Msg::Window(Action::Press));
-    if !window.tracking() {
-        let inset = if window.maximized() {
-            0.0
-        } else {
-            frame::INSET
-        };
-        let origin = Vector::new(inset, inset);
-        title = title.on_move(move |point| Msg::Window(Action::Cursor(point + origin)));
-    }
+    let inset = if window.maximized() {
+        0.0
+    } else {
+        frame::INSET
+    };
+    let origin = (!window.tracking()).then_some(Vector::new(inset, inset));
+    let title = drag_area(title.into(), origin);
     let mut screen = stack![column![title, container(body).width(Fill).height(Fill)]];
     if !window.maximized() {
         screen = screen.push(grip(window));
@@ -76,22 +73,23 @@ pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>, expanded: bool)
     }
 }
 
-fn grip(_window: &Window) -> View<'static> {
-    #[cfg(not(target_os = "macos"))]
-    let grip = uikit::window::resize_grip(Msg::Window(Action::Resize));
-    #[cfg(target_os = "macos")]
-    let grip = {
-        use uikit::window::RESIZE_HANDLE_SIZE as SIDE;
+pub(super) fn drag_area(content: View<'_>, origin: Option<Vector>) -> View<'_> {
+    let area = mouse_area(content).on_press(Msg::Window(Action::Press));
+    match origin {
+        Some(origin) => area
+            .on_move(move |point| Msg::Window(Action::Cursor(point + origin)))
+            .into(),
+        None => area.into(),
+    }
+}
 
-        // The same mouse area must sample the position before capturing the press.
-        let grip = mouse_area(iced::widget::Space::new().width(SIDE).height(SIDE))
-            .interaction(iced::mouse::Interaction::ResizingDiagonallyDown)
-            .on_press(Msg::Window(Action::Resize));
-        if _window.tracking() {
-            grip
-        } else {
-            grip.on_move(|point| Msg::Window(Action::Grip(point)))
-        }
+fn grip(_window: &Window) -> View<'static> {
+    let grip = uikit::window::resize_grip_area(Msg::Window(Action::Resize));
+    #[cfg(target_os = "macos")]
+    let grip = if _window.tracking() {
+        grip
+    } else {
+        grip.on_move(|point| Msg::Window(Action::Grip(point)))
     };
     container(grip).align_right(Fill).align_bottom(Fill).into()
 }

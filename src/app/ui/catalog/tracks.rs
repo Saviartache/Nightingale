@@ -8,19 +8,18 @@ const LOADING_ROWS: usize = 3;
 pub(super) fn list(model: &Model) -> View<'_> {
     let rows = model.rows();
     let range = model.range();
-    let mut list = viewport::rows(model, &range, TRACK_ROW);
-    for rank in range.clone() {
+    let entries = range.clone().map(|rank| {
         let index = model.row_slot(rank);
-        list = list.push(track_row(model, index, &rows[index]));
-    }
-    list = list.push(Space::new().height((model.row_count() - range.end) as f32 * TRACK_ROW));
+        track_row(model, index, &rows[index])
+    });
+    let list = viewport::rows(model, &range, model.row_count(), TRACK_ROW, entries);
     finish(model, list)
 }
 
 pub(super) fn finish<'a>(model: &'a Model, mut list: Column<'a, Msg>) -> View<'a> {
     let catalog = &model.catalog;
     if catalog.show_loading {
-        list = list.push(loading::rows(LOADING_ROWS));
+        list = list.push(loading_rows(LOADING_ROWS));
     } else if catalog.request.is_none() {
         if let Some(page) = catalog.remote_page {
             list = list.push(remote_footer(model, page));
@@ -37,7 +36,7 @@ pub(super) fn finish<'a>(model: &'a Model, mut list: Column<'a, Msg>) -> View<'a
 fn remote_footer(model: &Model, page: RemotePage) -> View<'static> {
     let ticket = model.catalog.generation;
     match page {
-        RemotePage::Next(_) => sensor(loading::rows(LOADING_ROWS))
+        RemotePage::Next(_) => sensor(loading_rows(LOADING_ROWS))
             .key((ticket, page))
             .anticipate(TRACK_ROW)
             .on_show(move |_| Msg::MoreRemote(ticket, page))
@@ -46,12 +45,10 @@ fn remote_footer(model: &Model, page: RemotePage) -> View<'static> {
             let retry = icons::button(glyph::REFRESH).on_press(Msg::MoreRemote(ticket, page));
             let lang = model.config.language;
             let names = model.catalog.search.retry_names(&model.providers, lang);
-            let action = tooltip(
-                retry,
+            let action = retry.hint(
                 text(format!("{} · {names}", lang.retry_search())),
                 tooltip::Position::Top,
-            )
-            .style(uikit::container::card);
+            );
             container(action).center_x(Fill).into()
         }
     }
@@ -123,10 +120,10 @@ fn bookmark_action(model: &Model, track: &Track, index: usize) -> Option<Button<
 }
 
 fn action(symbol: char, label: &'static str, message: Msg) -> View<'static> {
-    tooltip(tool(symbol, message), label, tooltip::Position::Top)
-        .style(uikit::container::card)
-        .padding(gap::SM)
-        .into()
+    icons::button(symbol)
+        .ghost(false)
+        .on_press(message)
+        .hint(label, tooltip::Position::Top)
 }
 
 fn queue_tools(lang: Language, queue: bool, index: usize) -> View<'static> {

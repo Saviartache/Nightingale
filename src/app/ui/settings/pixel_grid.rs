@@ -32,25 +32,23 @@ fn sliders(lang: Language, grid: PixelGrid) -> Grid<'static, Msg> {
     let pixels = format!("{} {}", grid.pixel_size, lang.pixels());
     Grid::new(4)
         .column_gap(gap::LG)
-        .push(control(
-            lang.density(),
-            percent(grid.density),
-            density.step(0.1),
-        ))
-        .push(control(lang.size(), pixels, size.step(0.5)))
-        .push(control(lang.glow(), percent(grid.glow), glow.step(0.1)))
-        .push(control(lang.speed(), percent(grid.speed), speed.step(0.1)))
+        .push(
+            density
+                .step(0.1)
+                .labeled(lang.density(), Badge::accent(percent(grid.density))),
+        )
+        .push(size.step(0.5).labeled(lang.size(), Badge::accent(pixels)))
+        .push(
+            glow.step(0.1)
+                .labeled(lang.glow(), Badge::accent(percent(grid.glow))),
+        )
+        .push(
+            speed
+                .step(0.1)
+                .labeled(lang.speed(), Badge::accent(percent(grid.speed))),
+        )
 }
 
 fn change(grid: PixelGrid) -> Msg {
     Msg::Preference(Action::PixelGrid(grid))
-}
-
-fn control(label: &'static str, value: String, slider: Slider<'static, f32, Msg>) -> View<'static> {
-    let caption = row![
-        text(label).size(size::LEAD).width(Fill),
-        Badge::accent(value)
-    ]
-    .align_y(Center);
-    column![caption, slider].into()
 }

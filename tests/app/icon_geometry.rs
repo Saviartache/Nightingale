@@ -1,4 +1,4 @@
-use super::super::{Row, container, player, provider_badge, tool};
+use super::super::{Row, container, player, tool};
 use super::*;
 use iced::Theme;
 use uikit::control::CONTROL_HEIGHT;
@@ -84,7 +84,7 @@ async fn provider_icons_fit_their_slots_in_badges_and_navigation() {
     let navigation = |symbol| icons::mark(symbol, uikit::font::ICON_SIZE).width(gap::XL);
     let mut misaligned = Vec::new();
     for (side, target, mark) in [
-        (19.0, 11, provider_badge::mark as fn(_) -> _),
+        (19.0, 11, uikit::widgets::tag::mark as fn(_) -> _),
         (uikit::font::ICON_SIZE, 15, navigation),
     ] {
         let size = Size::new(side * symbols.len() as f32, side);

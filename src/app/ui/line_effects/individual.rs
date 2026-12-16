@@ -8,8 +8,7 @@ pub(super) fn tabs(lang: Language, selected: Option<usize>) -> View<'static> {
             .padding([0.0, gap::XS])
             .width(Fill)
             .on_press(Msg::Preference(Action::LineFocus(target)))
-            .build()
-            .style(uikit::button::tab(selected == target))
+            .tab(selected == target)
     };
     row![
         tab(lang.line_general(), None),
@@ -82,5 +81,8 @@ fn offset(
             ..line
         })
     });
-    column![caption(lang.line_offset(), value), slider.compact().h(22.0)].into()
+    slider
+        .compact()
+        .h(22.0)
+        .labeled(lang.line_offset(), muted(value))
 }

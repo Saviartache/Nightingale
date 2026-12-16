@@ -155,6 +155,33 @@ async fn badge_cycles_recorded_bitrate_frequency_and_both() {
 }
 
 #[tokio::test]
+async fn animated_waveform_settles_without_requesting_idle_frames() {
+    use iced::window::RedrawRequest::{NextFrame, Wait};
+
+    let mut renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.player.queue.push(remote_track());
+    model.player.duration = 90_000;
+    model.mini.waveform.peaks = Arc::from([1.0, 0.25, 0.0, 0.8]);
+    let (window, area) = opened(MINI_SIZE);
+    let frames = render::snapshots(
+        &mut renderer,
+        view(&model, &window),
+        area,
+        &iced::Theme::Light,
+        1,
+        [0, 40, 150, 400].map(|ms| (ms, Cursor::Unavailable)),
+    );
+    assert_eq!(
+        frames.each_ref().map(|(_, request)| *request),
+        [NextFrame, NextFrame, Wait, Wait]
+    );
+    assert!(frames[0].0 != frames[1].0);
+    assert!(frames[1].0 != frames[2].0);
+    assert!(frames[2].0 == frames[3].0);
+}
+
+#[tokio::test]
 async fn traffic_lights_fade_over_the_cover_and_reverse_without_jumping() {
     use iced::window::RedrawRequest::{NextFrame, Wait};
     use uikit::tokens::traffic;

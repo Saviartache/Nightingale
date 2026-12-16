@@ -1,6 +1,5 @@
 mod discovery;
 mod filters;
-mod loading;
 mod tracks;
 
 #[cfg(all(test, feature = "desktop-test"))]
@@ -27,7 +26,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
     } else if model.row_count() > 0 || catalog.more || catalog.remote_page.is_some() {
         tracks::list(model)
     } else if catalog.show_loading {
-        loading::rows(6)
+        loading_rows(6)
     } else {
         empty(model)
     };
@@ -91,6 +90,14 @@ fn page_heading(model: &Model) -> View<'_> {
         _ => label(title(model), size, LabelTone::Normal),
     };
     column![heading, subtitle].width(Fill).into()
+}
+
+fn loading_rows(count: usize) -> View<'static> {
+    uikit::widgets::SkeletonRows::new(count, TRACK_ROW)
+        .gap(TRACK_ROW - TRACK_CONTENT_HEIGHT)
+        .leading(COVER)
+        .trailing(DURATION_WIDTH, 6)
+        .into()
 }
 
 fn header(model: &Model) -> View<'_> {
@@ -209,8 +216,7 @@ fn track_actions(model: &Model) -> View<'_> {
 fn playlists(model: &Model) -> View<'_> {
     let entries = &model.catalog.playlists;
     let range = model.range_for(entries.len());
-    let mut list = viewport::rows(model, &range, TRACK_ROW);
-    for (id, name) in &entries[range.clone()] {
+    let rows = entries[range.clone()].iter().map(|(id, name)| {
         let page = model.catalog.playlist_page(*id, name);
         let entry = row![
             icons::mark(icons::PLAYLIST_MUSIC, font::ICON_SIZE),
@@ -225,9 +231,9 @@ fn playlists(model: &Model) -> View<'_> {
             .width(Fill)
             .height(TRACK_ROW - gap::SM)
             .on_press(Msg::Navigate(page));
-        list = list.push(container(open).height(TRACK_ROW));
-    }
-    list = list.push(Space::new().height((entries.len() - range.end) as f32 * TRACK_ROW));
+        container(open).height(TRACK_ROW)
+    });
+    let list = viewport::rows(model, &range, entries.len(), TRACK_ROW, rows);
     List::Catalog.view(list)
 }
 

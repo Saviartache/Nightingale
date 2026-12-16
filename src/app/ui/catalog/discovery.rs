@@ -74,8 +74,7 @@ fn service_badge(model: &Model, id: &str) -> Option<View<'static>> {
 pub(super) fn items(model: &Model) -> View<'_> {
     let entries = &model.catalog.items;
     let range = model.range_for(entries.len());
-    let mut list = viewport::rows(model, &range, TRACK_ROW);
-    for (id, item) in &entries[range.clone()] {
+    let rows = entries[range.clone()].iter().map(|(id, item)| {
         let symbol = match item.kind {
             CatalogKind::Artist => icons::ACCOUNT_MUSIC,
             CatalogKind::Album => icons::ALBUM,
@@ -98,9 +97,9 @@ pub(super) fn items(model: &Model) -> View<'_> {
             .height(TRACK_ROW - gap::SM)
             .padding([0.0, gap::MD])
             .on_press(Msg::Navigate(Page::Browse(id, item.clone())));
-        list = list.push(container(open).height(TRACK_ROW));
-    }
-    list = list.push(Space::new().height((entries.len() - range.end) as f32 * TRACK_ROW));
+        container(open).height(TRACK_ROW)
+    });
+    let list = viewport::rows(model, &range, entries.len(), TRACK_ROW, rows);
     tracks::finish(model, list)
 }
 
@@ -131,13 +130,9 @@ pub(super) fn summary(model: &Model, id: &str, item: &CatalogItem) -> View<'stat
 
 pub(super) fn album_actions(lang: Language) -> View<'static> {
     let action = |symbol, title: &'static str, message| {
-        tooltip(
-            icons::button(symbol).on_press(message),
-            title,
-            tooltip::Position::Bottom,
-        )
-        .style(uikit::container::card)
-        .padding(gap::SM)
+        icons::button(symbol)
+            .on_press(message)
+            .hint(title, tooltip::Position::Bottom)
     };
     row![
         action(

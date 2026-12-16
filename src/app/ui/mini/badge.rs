@@ -1,6 +1,5 @@
 use super::*;
 use crate::app::mini::Badge;
-use iced::{Theme, border};
 
 pub(super) fn view(model: &Model, track: &Track) -> Option<View<'static>> {
     let format = track.format.trim();
@@ -18,14 +17,10 @@ pub(super) fn view(model: &Model, track: &Track) -> Option<View<'static>> {
         }
     });
     let value = reading(model.config.language, model.mini.badge, bitrate, rate);
-    let corners = if value.is_some() {
-        border::left(radius::CONTROL)
-    } else {
-        radius::CONTROL.into()
-    };
-    let format = cell(format.to_ascii_uppercase(), corners, true);
-    let value = value.map(|s| cell(s, border::right(radius::CONTROL), false));
-    let content = row![format, value].align_y(Center);
+    let mut content = SplitBadge::new(format.to_ascii_uppercase()).compact();
+    if let Some(value) = value {
+        content = content.detail(value);
+    }
     if bitrate.is_none() || rate.is_none() {
         return Some(content.into());
     }
@@ -37,26 +32,6 @@ pub(super) fn view(model: &Model, track: &Track) -> Option<View<'static>> {
             .on_press(Msg::MiniAction(Action::CycleBadge))
             .into(),
     )
-}
-
-fn cell(value: String, corners: border::Radius, primary: bool) -> View<'static> {
-    container(text(value).size(size::MICRO))
-        .padding([1.0, gap::XS])
-        .style(move |theme: &Theme| {
-            let palette = theme.palette();
-            let depth = if primary { surface::L4 } else { surface::L3 };
-            let fill = ink::level(&palette, depth);
-            let color = if primary {
-                palette.text
-            } else {
-                ink::level(&palette, ink::SECONDARY)
-            };
-            container::Style::default()
-                .color(color)
-                .background(fill)
-                .border(border::rounded(corners))
-        })
-        .into()
 }
 
 fn reading(lang: Language, mode: Badge, kbps: Option<u32>, hz: Option<u32>) -> Option<String> {

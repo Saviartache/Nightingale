@@ -88,6 +88,19 @@ async fn focused_band_has_inset_rail_and_keeps_its_label_outside() {
             click(focus.y + gap::XS + 1.0).2.as_slice(),
             [Msg::Equalizer(Eq::Gain(4, 12))]
         ));
+        let target = Target("500 Hz", Some(focus.center()));
+        let (_, captured, messages) = interact(
+            &renderer,
+            view(&model, &window),
+            target,
+            Button::Right,
+            area,
+        );
+        assert!(captured);
+        assert!(matches!(
+            messages.as_slice(),
+            [Msg::Equalizer(Eq::Gain(4, 0))]
+        ));
     }
 }
 

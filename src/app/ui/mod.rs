@@ -1,11 +1,9 @@
 mod catalog;
 mod dialog;
 mod downloads;
-mod ellipsis;
 mod equalizer;
 mod frame;
 mod fullscreen;
-mod icons;
 mod line_effects;
 mod mini;
 mod player;
@@ -18,23 +16,30 @@ mod viewport;
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../tests/app/buttons.rs"]
 mod buttons;
+#[cfg(test)]
+#[path = "../../../tests/app/ellipsis.rs"]
+mod ellipsis;
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../tests/app/history.rs"]
 mod history;
 
 use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, Transfer};
 use crate::i18n::Language;
-use ellipsis::{Tone as LabelTone, label};
 pub(super) use frame::{frame, root_style};
-use iced::widget::{Column, Row, Space, column, container, row, scrollable, text};
+use iced::widget::{Column, Row, Space, column, container, row, text};
 use iced::{Center, Element, Fill};
 use select::{Choice, select};
 use uikit::badge::Tone;
 use uikit::font::{self, glyph, icon};
 use uikit::layout::gap;
-use uikit::scrollbar;
+use uikit::text::{heading, muted};
 use uikit::tokens::{ink, radius, type_scale as size};
-use uikit::widgets::{Badge, Button, ButtonVariant, Card, TextInput};
+use uikit::widgets::ellipsis::Tone as LabelTone;
+use uikit::widgets::icons::tool;
+use uikit::widgets::{
+    Badge, Button, ButtonVariant, Card, Cover, Ellipsis, Notice, TextInput, icons,
+};
+use unicode_segmentation::UnicodeSegmentation;
 use viewport::List;
 
 type View<'a> = Element<'a, Msg>;
@@ -153,79 +158,16 @@ fn notice_panel<'a>(
     message: &'a str,
     dismiss: Option<View<'a>>,
 ) -> View<'a> {
-    let (symbol, title) = if failed {
-        (glyph::WARNING, lang.error())
+    let message = lang.message(message);
+    let notice = if failed {
+        Notice::danger(message).title(lang.error())
     } else {
-        (glyph::CHECK_CIRCLE, lang.done())
+        Notice::success(message).title(lang.done())
     };
-    let accent = move |theme: &iced::Theme| {
-        let colors = theme.extended_palette();
-        if failed {
-            colors.danger.strong.color
-        } else {
-            colors.success.strong.color
-        }
-    };
-    let detail = text(lang.message(message))
-        .size(size::LEAD)
-        .wrapping(text::Wrapping::WordOrGlyph);
-    let detail = scrollable(detail.width(Fill))
-        .direction(scrollbar::vertical())
-        .style(scrollbar::style());
-    let marker = row![
-        icons::mark(symbol, icons::COMPACT),
-        text(title).size(size::TITLE)
-    ]
-    .align_y(Center)
-    .spacing(gap::SM);
-    let marker = container(marker).style(move |theme| container::Style {
-        text_color: Some(accent(theme)),
-        ..Default::default()
-    });
-    container(
-        row![
-            marker,
-            container(detail).max_height(90).width(Fill),
-            dismiss,
-        ]
-        .align_y(Center)
-        .spacing(gap::MD),
-    )
-    .padding([gap::SM, gap::MD])
-    .style(move |theme| {
-        let color = accent(theme);
-        container::Style {
-            background: Some(uikit::color::mix(theme.palette().background, color, 0.095).into()),
-            border: iced::Border {
-                color: uikit::color::with_alpha(color, 0.45),
-                width: 1.0,
-                radius: radius::SURFACE.into(),
-            },
-            ..Default::default()
-        }
-    })
-    .into()
-}
-
-fn heading(label: &str) -> iced::widget::Text<'_> {
-    text(label)
-        .size(size::DISPLAY)
-        .wrapping(text::Wrapping::None)
-}
-
-fn muted<'a>(label: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
-    text(label)
-        .size(size::LEAD)
-        .style(|theme: &iced::Theme| text::Style {
-            color: Some(ink::level(&theme.palette(), ink::SECONDARY)),
-        })
-}
-
-fn tool<'a>(symbol: char, message: impl Into<Option<Msg>>) -> View<'a> {
-    icons::button(symbol)
-        .ghost(false)
-        .on_press_maybe(message.into())
-        .into()
+    match dismiss {
+        Some(button) => notice.dismiss(button).into(),
+        None => notice.into(),
+    }
 }
 
 fn cover(model: &Model, track: Option<&Track>, side: f32) -> View<'static> {
@@ -239,30 +181,15 @@ fn rounded_cover(
     corners: iced::border::Radius,
     controls_height: f32,
 ) -> View<'static> {
-    if let Some(handle) = track.and_then(|t| model.artwork.thumbnail(t)) {
-        iced::widget::image(handle)
-            .width(side)
-            .height(side)
-            .content_fit(iced::ContentFit::Cover)
-            // iced_wgpu 0.14 maps image corners opposite to those of quads.
-            .border_radius(iced::border::Radius {
-                top_left: corners.bottom_right,
-                top_right: corners.bottom_left,
-                bottom_left: corners.top_right,
-                bottom_right: corners.top_left,
-            })
-            .into()
-    } else {
-        let note = icon(icons::MUSIC_NOTE).size((side - controls_height) * 0.75);
-        container(note)
-            .style(move |theme| {
-                let mut style = uikit::container::card(theme);
-                style.border.radius = corners;
-                style
-            })
-            .center(side)
-            .into()
-    }
+    use uikit::Sizable;
+
+    let handle = track.and_then(|t| model.artwork.thumbnail(t));
+    Cover::new(handle, move || {
+        icon(icons::MUSIC_NOTE).size((side - controls_height) * 0.75)
+    })
+    .wh(side, side)
+    .radius(corners)
+    .into()
 }
 
 fn selected(active: bool) -> ButtonVariant {
@@ -271,6 +198,14 @@ fn selected(active: bool) -> ButtonVariant {
     } else {
         ButtonVariant::Neutral
     }
+}
+
+fn graphemes(value: &str) -> Vec<usize> {
+    value.grapheme_indices(true).map(|(i, _)| i).collect()
+}
+
+fn label(value: &str, size: f32, tone: LabelTone) -> View<'_> {
+    Ellipsis::new(value, size, tone, graphemes).into()
 }
 
 fn artist<'a>(model: &Model, track: &'a Track, size: f32) -> View<'a> {
@@ -286,7 +221,7 @@ fn artist<'a>(model: &Model, track: &'a Track, size: f32) -> View<'a> {
 }
 
 fn artist_link(name: &str, size: f32, tone: LabelTone) -> View<'_> {
-    ellipsis::link(name, size, tone, move || Msg::FindArtist(name.to_owned()))
+    Ellipsis::new(name, size, tone, graphemes).link(move || Msg::FindArtist(name.to_owned()))
 }
 
 fn time(ms: u64) -> String {

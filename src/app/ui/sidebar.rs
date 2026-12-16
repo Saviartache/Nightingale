@@ -1,4 +1,3 @@
-mod menu;
 mod services;
 
 use super::*;
@@ -180,18 +179,8 @@ fn item(symbol: char, name: &str, action: Msg, active: bool, count: usize) -> Vi
     } else {
         LabelTone::Normal
     };
-    let entry = row![
-        icons::mark(symbol, font::ICON_SIZE).width(gap::XL),
-        label(name, size::TITLE, tone),
-        (count > 0).then(|| Badge::accent(count.to_string())),
-    ]
-    .align_y(Center)
-    .spacing(gap::SM);
-    Button::new(entry)
+    icons::navigation(symbol, label(name, size::TITLE, tone), active, count)
         .height(ROW_HEIGHT)
-        .width(Fill)
         .on_press(action)
-        .build()
-        .style(uikit::button::tab(active))
         .into()
 }

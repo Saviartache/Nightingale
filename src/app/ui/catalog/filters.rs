@@ -1,7 +1,8 @@
 use super::*;
 use crate::app::catalog::{Filter, Rule, Sort};
 use iced::widget::column;
-use uikit::widgets::Selectable;
+use uikit::Sizable;
+use uikit::widgets::{ScrollList, Selectable};
 
 pub(super) fn summary(model: &Model) -> View<'static> {
     let total = model.rows().len();
@@ -97,24 +98,24 @@ fn artist_rows(model: &Model) -> View<'_> {
     }
     let first = picker.first.min(count.saturating_sub(picker.visible));
     let range = first.saturating_sub(2)..(first + picker.visible + 2).min(count);
-    let mut list = viewport::virtual_rows(
-        &range,
-        ROW,
-        (picker.first, picker.visible),
-        |first, visible| Msg::Filter(Filter::ScrollArtists(first, visible)),
-    );
-    for &slot in &picker.matches[range.clone()] {
+    let rows = picker.matches[range.clone()].iter().map(|&slot| {
         let name = &picker.names[slot].1;
         let entry = Selectable::new(label(name, size::TITLE, LabelTone::Normal))
             .selected(state.rule.artist.as_ref() == Some(name))
             .on_press(Msg::Filter(Filter::Artist(Some(name.clone()))));
-        list = list.push(container(entry).height(ROW));
-    }
-    list = list.push(Space::new().height((count - range.end) as f32 * ROW));
-    scrollable(list.padding(iced::padding::right(scrollbar::SAFE_PADDING)))
+        container(entry).height(ROW)
+    });
+    let list = viewport::virtual_rows(
+        &range,
+        count,
+        ROW,
+        (picker.first, picker.visible),
+        viewport::MAX_VISIBLE,
+        |first, visible| Msg::Filter(Filter::ScrollArtists(first, visible)),
+        rows,
+    );
+    ScrollList::new(list)
         .id("artist-rows")
-        .direction(scrollbar::vertical())
-        .style(scrollbar::style())
-        .height(ROW * count.min(7) as f32)
+        .h(ROW * count.min(7) as f32)
         .into()
 }

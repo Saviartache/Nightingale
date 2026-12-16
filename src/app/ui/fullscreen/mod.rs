@@ -8,7 +8,7 @@ mod queue;
 use super::*;
 use crate::app::fullscreen::Action;
 pub(super) use controls::control;
-use iced::widget::{Stack, button, column, mouse_area, opaque, responsive, stack, themer};
+use iced::widget::{Stack, column, mouse_area, opaque, responsive, stack, themer};
 use iced::{Color, Theme, color};
 use std::sync::LazyLock;
 use uikit::color::{mix, with_alpha};
@@ -103,10 +103,7 @@ fn mixer(model: &Model) -> Option<View<'static>> {
     }
     let toggle = Msg::Screen(Action::ToggleEffects);
     let content = line_effects::view(model, Some(toggle.clone()));
-    let panel = container(content)
-        .max_width(388)
-        .padding(gap::LG)
-        .style(uikit::container::card);
+    let panel = Card::new(content).max_width(388.0).padding(gap::LG);
     let layer = container(opaque(panel))
         .align_right(Fill)
         .align_top(Fill)
@@ -123,11 +120,7 @@ fn effects_button(model: &Model, compact: bool) -> View<'static> {
     let active = model.fullscreen.effects_open || model.config.pixel_grid.effects.is_active();
     toggle
         .on_press(Msg::Screen(Action::ToggleEffects))
-        .build()
-        .style(move |theme, status| button::Style {
-            text_color: uikit::button::tab(active)(theme, status).text_color,
-            ..Default::default()
-        })
+        .text_only(active)
         .into()
 }
 
@@ -184,7 +177,9 @@ fn stage<'a>(model: &'a Model, track: &'a Track, slot: album::Slot) -> View<'a> 
 }
 
 fn caption<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
-    let title = ellipsis::sized(&track.title, 28.0, LabelTone::Normal, iced::Shrink);
+    use uikit::Sizable;
+
+    let title = Ellipsis::new(&track.title, 28.0, LabelTone::Normal, graphemes).w(iced::Shrink);
     let artist = (!track.artist.trim().is_empty()).then(|| artist(model, track, ARTIST_SIZE));
     column![title, artist]
         .align_x(Center)

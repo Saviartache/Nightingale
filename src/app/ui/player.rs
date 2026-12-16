@@ -14,6 +14,10 @@ fn key(key: MediaKey) -> Msg {
     Msg::Player(Player::Key(key))
 }
 
+pub(super) fn is_transport_toggle(symbol: icons::Symbol) -> bool {
+    matches!(symbol.glyph(), icons::PLAY | icons::PAUSE | glyph::STOP)
+}
+
 pub(super) fn play_icon(model: &Model) -> icons::Symbol {
     if model.player.starting() {
         icons::Symbol::Waiting(glyph::STOP)

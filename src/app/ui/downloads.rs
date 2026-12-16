@@ -23,13 +23,11 @@ pub(super) fn view(model: &Model) -> View<'_> {
 fn list(model: &Model) -> View<'_> {
     let count = model.downloads.len();
     let range = model.range_for(count);
-    let mut rows = viewport::rows(model, &range, DOWNLOAD_ROW);
-    for progress in model.downloads.values().skip(range.start).take(range.len()) {
+    let items = model.downloads.values().skip(range.start).map(|progress| {
         let disabled = model.providers.is_disabled(&progress.provider);
-        rows = rows
-            .push(container(item(model.config.language, progress, disabled)).height(DOWNLOAD_ROW));
-    }
-    rows = rows.push(Space::new().height((count - range.end) as f32 * DOWNLOAD_ROW));
+        container(item(model.config.language, progress, disabled)).height(DOWNLOAD_ROW)
+    });
+    let rows = viewport::rows(model, &range, count, DOWNLOAD_ROW, items);
     List::Catalog.view(rows)
 }
 

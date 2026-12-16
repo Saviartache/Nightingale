@@ -33,30 +33,10 @@ pub(super) fn view(model: &Model) -> View<'_> {
 }
 
 fn error_row(lang: Language, reason: &str) -> View<'_> {
-    let message = text(lang.message(reason))
-        .size(size::BODY)
-        .wrapping(text::Wrapping::WordOrGlyph);
-    let message = container(message).padding(iced::padding::right(scrollbar::SAFE_PADDING));
-    let detail = scrollable(message)
-        .width(Fill)
-        .direction(scrollbar::vertical())
-        .style(scrollbar::style());
-    let content = row![
-        icons::mark(glyph::WARNING, icons::COMPACT)
-            .width(CONTROL)
-            .style(text::danger),
-        detail,
-        button(glyph::CLOSE, Msg::Dismiss, false),
-    ]
-    .align_y(Center)
-    .spacing(gap::SM)
-    .padding([0.0, gap::SM])
-    .height(ROW);
-    container(content)
-        .style(|theme: &iced::Theme| {
-            let tint = uikit::color::with_alpha(theme.palette().danger, surface::L3);
-            container::Style::default().background(tint)
-        })
+    Notice::danger(lang.message(reason))
+        .compact()
+        .h(ROW)
+        .dismiss(button(glyph::CLOSE, Msg::Dismiss, false))
         .into()
 }
 
@@ -85,14 +65,7 @@ fn toolbar(model: &Model) -> View<'_> {
             } else {
                 lang.queue()
             };
-            container(text(caption).size(size::BODY))
-                .padding([2.0, gap::SM])
-                .style(|theme: &iced::Theme| {
-                    container::Style::default()
-                        .background(hairline::soft(&theme.palette()))
-                        .border(iced::border::rounded(radius::CONTROL))
-                })
-                .into()
+            SplitBadge::new(caption).into()
         }
     };
     row![
@@ -142,16 +115,23 @@ fn tracks(model: &Model, len: usize) -> View<'_> {
     let state = &model.mini;
     let range = state.range(len);
     let position = (state.first, state.visible);
-    let mut list = viewport::virtual_rows(&range, ROW, position, |first, visible| {
-        Msg::MiniAction(Action::Scroll(first, visible))
-    });
-    for row in range.clone() {
+    let entries = range.clone().filter_map(|row| {
         let rank = state.rank(row);
-        if let Some(slot) = model.player.queue.slot(rank) {
-            list = list.push(entry(model, rank, slot));
-        }
-    }
-    list = list.push(Space::new().height((len - range.end) as f32 * ROW));
+        model
+            .player
+            .queue
+            .slot(rank)
+            .map(|slot| entry(model, rank, slot))
+    });
+    let list = viewport::virtual_rows(
+        &range,
+        len,
+        ROW,
+        position,
+        viewport::MAX_VISIBLE,
+        |first, visible| Msg::MiniAction(Action::Scroll(first, visible)),
+        entries,
+    );
     List::MiniQueue.view(list)
 }
 
@@ -187,16 +167,11 @@ fn entry(model: &Model, rank: usize, slot: usize) -> View<'_> {
     let clock = (track.duration_ms != 0).then(|| text(time(track.duration_ms)).size(size::BODY));
     let content = row![marker, labels, clock].spacing(gap::SM).align_y(Center);
     let play = Button::new(content)
+        .list_row(current)
         .width(Fill)
         .height(ROW)
         .padding(iced::padding::right(gap::SM))
-        .on_press(Msg::Player(play))
-        .build()
-        .style(move |theme, status| {
-            let mut style = uikit::button::tab(current)(theme, status);
-            style.border.radius = Default::default();
-            style
-        });
+        .on_press(Msg::Player(play));
     mouse_area(play)
         .on_right_press(Msg::Player(Player::Remove(slot)))
         .into()

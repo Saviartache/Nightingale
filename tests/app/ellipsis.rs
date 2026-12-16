@@ -1,7 +1,8 @@
 use super::*;
+use uikit::widgets::ellipsis::truncate;
 
 fn fit(input: &str, width: usize) -> String {
-    truncate(input, |label| {
+    truncate(input, graphemes, |label| {
         (label.graphemes(true).count() <= width).then(|| label.to_owned())
     })
 }
@@ -18,7 +19,7 @@ fn middle_ellipsis_preserves_both_ends_and_whole_graphemes() {
 
 #[test]
 fn fallback_font_widths_are_measured_before_drawing() {
-    let label = truncate("曲1234567曲", |candidate| {
+    let label = truncate("曲1234567曲", graphemes, |candidate| {
         let width: usize = candidate
             .chars()
             .map(|c| if c == '曲' { 3 } else { 1 })

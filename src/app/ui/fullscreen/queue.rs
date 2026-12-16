@@ -2,20 +2,21 @@ use super::*;
 use crate::app::fullscreen::QUEUE_ROW;
 use crate::platform::MediaKey;
 use iced::widget::{column, rich_text, span};
+use uikit::Sizable;
+use uikit::widgets::{PhantomCard, divider};
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let queue = &model.player.queue;
     let len = queue.tracks.len();
     let range = model.fullscreen.range(len);
-    let mut list = viewport::rows(model, &range, QUEUE_ROW);
     let digits = len.max(1).ilog10() + 1;
     let index_width = (digits as f32 * 7.0).max(22.0);
-    for rank in range.clone() {
-        if let Some(slot) = queue.slot(rank) {
-            list = list.push(entry(model, rank, slot, index_width));
-        }
-    }
-    let list = list.push(Space::new().height((len - range.end) as f32 * QUEUE_ROW));
+    let rows = range.clone().filter_map(|rank| {
+        queue
+            .slot(rank)
+            .map(|slot| entry(model, rank, slot, index_width))
+    });
+    let list = viewport::rows(model, &range, len, QUEUE_ROW, rows);
     let scroll = List::FullscreenQueue.view(list);
     let header = row![
         rich_text([
@@ -32,18 +33,11 @@ pub(super) fn view(model: &Model) -> View<'_> {
     .align_y(Center)
     .padding([0.0, gap::SM])
     .spacing(gap::MD);
-    let divider = container(Space::new().height(1).width(Fill))
-        .style(|_| container::Style::default().background(with_alpha(Color::WHITE, 0.1)));
-    let content = column![header, divider, scroll].spacing(gap::XS);
-    container(content)
-        .width(Fill)
-        .height(Fill)
+    let content = column![header, divider(), scroll].spacing(gap::XS);
+    PhantomCard::new(content)
+        .fill()
         .padding(gap::SM)
-        .style(|_| {
-            container::Style::default()
-                .background(with_alpha(NIGHT, 0.54))
-                .border(iced::border::rounded(radius::SURFACE))
-        })
+        .tint(with_alpha(NIGHT, 0.54))
         .into()
 }
 
@@ -90,7 +84,6 @@ fn entry(model: &Model, rank: usize, slot: usize, index_width: f32) -> View<'_> 
         .height(QUEUE_ROW - gap::XS)
         .width(Fill)
         .on_press(Msg::Player(action))
-        .build()
-        .style(uikit::button::tab(current));
+        .tab(current);
     container(button).height(QUEUE_ROW).into()
 }
