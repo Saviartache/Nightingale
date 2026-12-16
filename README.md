@@ -10,6 +10,7 @@
 [![Windows x64](https://img.shields.io/badge/Windows-x64-2563EB?style=flat-square&labelColor=242938)](https://github.com/Saviartache/Nightingale/releases/latest/download/Nightingale.exe)
 [![macOS arm64 и x64](https://img.shields.io/badge/macOS-arm64%20%2B%20x64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#запуск)
 [![Linux x64](https://img.shields.io/badge/Linux-x64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#запуск)
+[![Android ARM64](https://img.shields.io/badge/Android-ARM64-2563EB?style=flat-square&labelColor=242938)](docs/ANDROID.md)
 
 [Быстрый старт](#быстрый-старт) · [Возможности](#возможности) · [Технологии](#технологии) · [Сборка](#сборка-из-исходников) · [Документация](#документация)
 
