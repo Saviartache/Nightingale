@@ -51,8 +51,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-reduced-motion: no-preference)" srcset="assets/screenshots/fullscreen-animated.svg">
-    <img src="assets/screenshots/fullscreen.svg" width="740" alt="Полноэкранный плеер Nightingale с жёлтой уткой на обложке и золотистыми волнами на тёмном фоне">
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/screenshots/fullscreen.png">
+    <img src="assets/screenshots/fullscreen.gif" width="740" alt="Полноэкранный плеер Nightingale с жёлтой уткой на обложке и золотистыми волнами на тёмном фоне">
   </picture>
   <br>
   <sub>В полноэкранном режиме обложка задаёт цвет волн, а музыка — их движение.</sub>
