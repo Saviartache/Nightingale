@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 
 internal val Control = RoundedCornerShape(4.dp)
@@ -89,7 +90,7 @@ internal fun AppTheme(expanded: Boolean, content: @Composable (() -> Unit) -> Un
     MaterialTheme(colorScheme = scheme, typography = typography) {
         content {
             selected = Palette.entries[(selected.ordinal + 1) % Palette.entries.size]
-            prefs.edit().putString("theme", selected.name).apply()
+            prefs.edit { putString("theme", selected.name) }
         }
     }
 }

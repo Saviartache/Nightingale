@@ -116,11 +116,14 @@ internal class RustPlayer(private val pauseAudio: (Boolean) -> Unit) : SimpleBas
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         // Rust owns the queue, shuffle order and previous-track restart threshold.
-        when (seekCommand) {
-            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> Bridge.send("next")
-            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> Bridge.send("previous")
-            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM ->
+        when {
+            seekCommand == Player.COMMAND_SEEK_TO_NEXT || seekCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ->
+                Bridge.send("next")
+            seekCommand == Player.COMMAND_SEEK_TO_PREVIOUS || seekCommand == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ->
+                Bridge.send("previous")
+            seekCommand == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM ->
                 Bridge.send("seek", number = positionMs.coerceIn(0, duration.coerceAtLeast(0)))
+            else -> return Futures.immediateFailedFuture(UnsupportedOperationException("Unsupported seek command"))
         }
         return Futures.immediateVoidFuture()
     }

@@ -25,7 +25,6 @@ android {
         versionCode = 1
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += abi }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -36,6 +35,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
