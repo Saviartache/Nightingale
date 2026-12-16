@@ -10,6 +10,15 @@ mod tests;
 
 const MAX_HEIGHT: f32 = 180.0;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Choice<T>(pub &'static str, pub T);
+
+impl<T> std::fmt::Display for Choice<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
 pub(super) fn select<'a, T: ToString + PartialEq + Clone + 'a>(
     options: impl IntoIterator<Item = T>,
     selected: Option<T>,

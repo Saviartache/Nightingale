@@ -1,4 +1,5 @@
 use super::{Column, Model, Msg, Page, ROW_HEIGHT, View, icons, menu, navigation};
+use crate::i18n::Language;
 use crate::plugins::providers::MusicProvider;
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Layout, Renderer as _, Shell, Widget, layout, overlay, renderer};
@@ -13,10 +14,11 @@ pub(super) fn view<'a>(model: &Model, services: Vec<&'a dyn MusicProvider>) -> V
             model,
             service.icon().unwrap_or(icons::MUSIC_NOTE),
             Page::Service(service.id()),
-            service.name(),
+            model.config.language.provider(service.name()),
         )
     }));
     let gestures = Gestures {
+        language: model.config.language,
         services,
         custom: !model.config.service_order.is_empty(),
         style: Box::new(menu::style),
@@ -25,6 +27,7 @@ pub(super) fn view<'a>(model: &Model, services: Vec<&'a dyn MusicProvider>) -> V
 }
 
 struct Gestures<'a> {
+    language: Language,
     services: Vec<&'a dyn MusicProvider>,
     custom: bool,
     style: StyleFn<'static, Theme>,
@@ -58,7 +61,9 @@ impl Gestures<'_> {
         match button {
             Button::Right => {
                 state.press = None;
-                state.menu.open(origin, &self.services, index, self.custom);
+                state
+                    .menu
+                    .open(origin, &self.services, index, self.custom, self.language);
             }
             Button::Left => {
                 state.press = Some(Press {

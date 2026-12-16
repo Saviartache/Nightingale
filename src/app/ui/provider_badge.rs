@@ -1,4 +1,5 @@
 use super::{Center, View, container, font, gap, icons, radius, row, size, text};
+use crate::i18n::Language;
 use crate::plugins::providers::ProviderBadge;
 use iced::{Color, Theme};
 use uikit::color::{contrast_ratio, mix, with_alpha};
@@ -11,12 +12,12 @@ const HEIGHT: f32 = 19.0;
 const MAX_WIDTH: f32 = 142.0;
 const ICON_SIZE: f32 = size::BODY * 2.0;
 
-pub(super) fn compact(badge: ProviderBadge<'_>) -> View<'_> {
-    view(badge, badge.label)
+pub(super) fn compact(lang: Language, badge: ProviderBadge<'_>) -> View<'_> {
+    view(badge, lang.provider(badge.label))
 }
 
-pub(super) fn full(badge: ProviderBadge<'_>) -> View<'_> {
-    view(badge, badge.name)
+pub(super) fn full(lang: Language, badge: ProviderBadge<'_>) -> View<'_> {
+    view(badge, lang.provider(badge.name))
 }
 
 pub(super) fn mark(symbol: char) -> text::Text<'static> {

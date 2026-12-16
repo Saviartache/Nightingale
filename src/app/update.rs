@@ -36,7 +36,16 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
 impl App {
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
         let was_visible = self.mini_visible();
+        let sync_tray = matches!(
+            message,
+            Message::Boot(_)
+                | Message::Window(chrome::Action::Open(..))
+                | Message::Preference(preferences::Action::Language(_))
+        );
         let task = self.dispatch(message);
+        if sync_tray {
+            self.sync_tray();
+        }
         let visible = self.mini_visible();
         let Some(model) = &mut self.model else {
             return task;
@@ -80,11 +89,6 @@ impl App {
                 bootstrap::load()
             }
             Message::Window(action) => {
-                if matches!(action, chrome::Action::Open(..)) && self.tray.is_none() {
-                    self.tray = tray::create()
-                        .inspect_err(|_| eprintln!(r#"{{"event":"tray_unavailable"}}"#))
-                        .ok();
-                }
                 let was_mini = self.window.mini_layout;
                 let task = self.window.update(action);
                 if was_mini
@@ -105,7 +109,7 @@ impl App {
             #[cfg(windows)]
             Message::TaskbarTheme(light) => {
                 if let Some(tray) = &self.tray
-                    && tray::refresh(tray, light).is_err()
+                    && tray.refresh(light).is_err()
                 {
                     eprintln!(r#"{{"event":"tray_update_failed"}}"#);
                 }

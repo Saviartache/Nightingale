@@ -1,4 +1,5 @@
 use crate::core::{PlaybackSource, Track};
+use crate::i18n::Language;
 use reqwest::Url;
 use std::{future::Future, pin::Pin};
 use tokio::sync::broadcast;
@@ -120,6 +121,9 @@ pub trait ProviderAccount: Send + Sync {
     fn signed_in(&self) -> bool;
     fn open_oauth(&self) -> Call<'static, ()>;
     fn sign_in(&self, token: String) -> Call<'static, ()>;
+    fn sign_in_localized(&self, token: String, _language: Language) -> Call<'static, ()> {
+        self.sign_in(token)
+    }
     fn sign_out(&self);
 }
 

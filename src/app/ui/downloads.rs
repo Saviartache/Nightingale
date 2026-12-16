@@ -4,15 +4,16 @@ use iced::widget::column;
 use uikit::widgets::ProgressBar;
 
 pub(super) fn view(model: &Model) -> View<'_> {
+    let lang = model.config.language;
     let header = row![
-        container(heading("Загрузки")).width(Fill),
+        container(heading(lang.downloads())).width(Fill),
         icons::button(icons::DOWNLOAD_CIRCLE).on_press(Msg::Navigate(Page::Downloaded)),
         link_button(model, ButtonVariant::Primary),
     ]
     .align_y(Center)
     .spacing(gap::SM);
     let rows = if model.downloads.is_empty() {
-        muted("Нет активных загрузок. Сохранённые файлы доступны в разделе «Скачано».").into()
+        muted(lang.no_downloads()).into()
     } else {
         list(model)
     };
@@ -25,13 +26,14 @@ fn list(model: &Model) -> View<'_> {
     let mut rows = viewport::rows(model, &range, DOWNLOAD_ROW);
     for progress in model.downloads.values().skip(range.start).take(range.len()) {
         let disabled = model.providers.is_disabled(&progress.provider);
-        rows = rows.push(container(item(progress, disabled)).height(DOWNLOAD_ROW));
+        rows = rows
+            .push(container(item(model.config.language, progress, disabled)).height(DOWNLOAD_ROW));
     }
     rows = rows.push(Space::new().height((count - range.end) as f32 * DOWNLOAD_ROW));
     List::Catalog.view(rows)
 }
 
-fn item(progress: &Progress, disabled: bool) -> View<'_> {
+fn item(lang: Language, progress: &Progress, disabled: bool) -> View<'_> {
     let id = || progress.id.clone();
     let fraction = progress
         .total
@@ -59,30 +61,34 @@ fn item(progress: &Progress, disabled: bool) -> View<'_> {
     let body = column![
         header,
         ProgressBar::new(fraction),
-        stats(progress, disabled)
+        stats(lang, progress, disabled)
     ]
     .spacing(gap::SM);
     Card::new(body).padding(gap::MD).width(Fill).into()
 }
 
-fn stats(progress: &Progress, disabled: bool) -> View<'_> {
-    let mib = |n| format!("{:.1} МиБ", n as f64 / 1_048_576.0);
+fn stats(lang: Language, progress: &Progress, disabled: bool) -> View<'_> {
+    let mib = |n| format!("{:.1} {}", n as f64 / 1_048_576.0, lang.mib());
     let bytes = mib(progress.downloaded);
     let label = match &progress.status {
         Status::Paused | Status::Failed(_) if disabled => {
-            format!("Провайдер отключён   ·   {bytes}")
+            format!("{}   ·   {bytes}", lang.provider_disabled())
         }
-        Status::Queued => "В очереди".into(),
-        Status::Paused => format!("Приостановлено   ·   {bytes}"),
-        Status::Complete => format!("Готово   ·   {bytes}"),
-        Status::Failed(error) => format!("Ошибка   ·   {error}"),
+        Status::Queued => lang.queued().into(),
+        Status::Paused => format!("{}   ·   {bytes}", lang.paused()),
+        Status::Complete => format!("{}   ·   {bytes}", lang.done()),
+        Status::Failed(error) => format!("{}   ·   {}", lang.error(), lang.message(error)),
         Status::Running => {
             let speed = progress.bytes_per_second / 1024;
             let total = progress.total.map_or_else(|| "—".into(), mib);
             let eta = progress
                 .eta_seconds
                 .map_or_else(|| "—".into(), |s| time(s.saturating_mul(1000)));
-            format!("{bytes} / {total}   ·   {speed} КиБ/с   ·   Осталось {eta}")
+            format!(
+                "{bytes} / {total}   ·   {speed} {}   ·   {} {eta}",
+                lang.kib_per_second(),
+                lang.remaining()
+            )
         }
     };
     let detail = text(label).size(size::LEAD).wrapping(text::Wrapping::None);

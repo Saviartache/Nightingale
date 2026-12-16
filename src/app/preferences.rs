@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::Language;
 use crate::storage::PixelGrid;
 
 #[cfg(test)]
@@ -16,6 +17,7 @@ pub(super) enum State {
 
 #[derive(Clone)]
 pub enum Action {
+    Language(Language),
     Autostart(bool),
     Checked(Result<bool, String>),
     Retry,
@@ -52,6 +54,12 @@ fn autostart(desired: Option<bool>) -> Task<Message> {
 impl Model {
     pub(super) fn preference(&mut self, action: Action) -> Task<Message> {
         match action {
+            Action::Language(language) => {
+                if self.config.language != language {
+                    self.config.language = language;
+                    return self.save_config();
+                }
+            }
             Action::Autostart(enable) => {
                 if matches!(self.preferences, State::Ready(current) if current != enable) {
                     self.preferences = State::Updating(enable);

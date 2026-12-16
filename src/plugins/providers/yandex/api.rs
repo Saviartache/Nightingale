@@ -1,4 +1,5 @@
 use super::{Call, ProviderAccount, web};
+use crate::i18n::Language;
 use reqwest::header::{AUTHORIZATION, HeaderValue};
 use reqwest::{Client, RequestBuilder, Url};
 use serde_json::Value;
@@ -141,6 +142,10 @@ impl ProviderAccount for Api {
     }
 
     fn sign_in(&self, token: String) -> Call<'static, ()> {
+        self.sign_in_localized(token, Language::default())
+    }
+
+    fn sign_in_localized(&self, token: String, _lang: Language) -> Call<'static, ()> {
         let api = self.clone();
         let revision = self.next_login();
         #[cfg(feature = "desktop")]
@@ -151,7 +156,7 @@ impl ProviderAccount for Api {
                 if api.session().revision != revision {
                     return Err("Вход отменён".into());
                 }
-                let header = super::oauth::login(&api.client).await?;
+                let header = super::oauth::login(&api.client, _lang).await?;
                 return api.authenticate(revision, header).await;
             }
             let header = authorization(&token)?;

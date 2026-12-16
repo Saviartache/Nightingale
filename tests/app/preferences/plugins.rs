@@ -25,6 +25,31 @@ async fn apply(model: &mut Model, messages: impl IntoIterator<Item = Message>) {
 }
 
 #[tokio::test]
+async fn language_switch_is_immediate_and_persists_alongside_plugin_changes() {
+    use crate::i18n::Language::{En, Ru};
+
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let (mut model, _startup) = settings(storage.clone());
+    model.catalog.query = "Музыка".into();
+    let switch = |lang| Message::Preference(Action::Language(lang));
+    assert_eq!(model.update(switch(Ru)).units(), 0);
+    apply(
+        &mut model,
+        [switch(En), Message::Block(false), switch(Ru), switch(En)],
+    )
+    .await;
+    assert_eq!(model.config.language, En);
+    assert_eq!(model.catalog.query, "Музыка");
+    assert!(matches!(model.catalog.page, Page::Settings));
+    let (mut restored, _startup) = settings(storage.clone());
+    assert_eq!(restored.config.language, En);
+    assert!(!restored.config.block_ads);
+    apply(&mut restored, [switch(Ru)]).await;
+    assert_eq!(storage.config().unwrap().language, Ru);
+}
+
+#[tokio::test]
 async fn provider_toggles_survive_restart_without_a_close_event() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();

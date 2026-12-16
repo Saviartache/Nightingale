@@ -1,7 +1,29 @@
-use super::{Cursor, Layout, Limits, Mouse, Renderer, Size, Tree, View};
+use super::{Cursor, Id, Layout, Limits, Mouse, Operation, Rectangle, Renderer, Size, Tree, View};
 use iced::advanced::{Renderer as _, Shell, clipboard, graphics, renderer::Headless};
 use iced::time::{Duration, Instant};
 use iced::{Color, Event, Pixels, Theme, window};
+
+#[derive(Default)]
+pub(super) struct Labels(pub(super) Vec<(String, Rectangle)>);
+
+impl Operation for Labels {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        visit(self);
+    }
+
+    fn text(&mut self, _: Option<&Id>, bounds: Rectangle, text: &str) {
+        self.0.push((text.to_owned(), bounds));
+    }
+}
+
+pub(super) fn labels(renderer: &Renderer, mut panel: View<'_>, area: Size) -> Labels {
+    let mut tree = Tree::new(panel.as_widget());
+    let widget = panel.as_widget_mut();
+    let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, area));
+    let mut labels = Labels::default();
+    widget.operate(&mut tree, Layout::new(&node), renderer, &mut labels);
+    labels
+}
 
 pub(in crate::app::ui) async fn renderer() -> Renderer {
     graphics::text::font_system()

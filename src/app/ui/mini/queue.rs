@@ -4,16 +4,17 @@ use iced::widget::column;
 use uikit::widgets::DropZone;
 
 pub(super) fn view(model: &Model) -> View<'_> {
+    let lang = model.config.language;
     let queue = &model.player.queue;
     let len = model.mini.len(queue);
     let error = match &model.notice {
-        Some((true, reason)) => Some(error_row(reason)),
+        Some((true, reason)) => Some(error_row(lang, reason)),
         _ => None,
     };
     let content = if queue.tracks.is_empty() {
-        empty(model.importing > 0, error.is_some())
+        empty(lang, model.importing > 0, error.is_some())
     } else if len == 0 {
-        container(muted("Ничего не найдено")).center(Fill).into()
+        container(muted(lang.nothing_found())).center(Fill).into()
     } else {
         tracks(model, len)
     };
@@ -31,8 +32,8 @@ pub(super) fn view(model: &Model) -> View<'_> {
     .into()
 }
 
-fn error_row(reason: &str) -> View<'_> {
-    let message = text(reason)
+fn error_row(lang: Language, reason: &str) -> View<'_> {
+    let message = text(lang.message(reason))
         .size(size::BODY)
         .wrapping(text::Wrapping::WordOrGlyph);
     let message = container(message).padding(iced::padding::right(scrollbar::SAFE_PADDING));
@@ -68,10 +69,11 @@ fn add(model: &Model) -> View<'static> {
 }
 
 fn toolbar(model: &Model) -> View<'_> {
+    let lang = model.config.language;
     let action = Msg::MiniAction;
     let search = &model.mini.search;
     let mid: View<'_> = match search {
-        Some(query) => TextInput::new("Поиск в очереди", query)
+        Some(query) => TextInput::new(lang.search_queue(), query)
             .id(SEARCH)
             .height(CONTROL)
             .size(size::BODY)
@@ -79,9 +81,9 @@ fn toolbar(model: &Model) -> View<'_> {
             .into(),
         None => {
             let caption = if model.player.queue.tracks.is_empty() {
-                "Пусто"
+                lang.empty()
             } else {
-                "Очередь"
+                lang.queue()
             };
             container(text(caption).size(size::BODY))
                 .padding([2.0, gap::SM])
@@ -113,11 +115,11 @@ fn toolbar(model: &Model) -> View<'_> {
     .into()
 }
 
-fn empty(busy: bool, compact: bool) -> View<'static> {
+fn empty(lang: Language, busy: bool, compact: bool) -> View<'static> {
     let (symbol, caption) = if busy {
-        (glyph::SPINNER, "Импортируем музыку…")
+        (glyph::SPINNER, lang.importing())
     } else {
-        (glyph::DOWNLOAD, "Перетащите файлы сюда")
+        (glyph::DOWNLOAD, lang.drop_files())
     };
     let content = column![icons::mark(symbol, 44.0), text(caption).size(size::LEAD)];
     let zone = DropZone::new(content.align_x(Center).spacing(gap::SM))
@@ -206,7 +208,7 @@ fn footer(model: &Model) -> View<'_> {
     let count = if loaded {
         format!("{} / {}", queue.rank() + 1, queue.tracks.len())
     } else {
-        "Пусто".into()
+        model.config.language.empty().into()
     };
     let tool = |icon, msg| button(icon, loaded.then_some(msg), false);
     row![

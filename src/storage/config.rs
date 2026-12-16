@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Storage;
 use crate::core::equalizer::Equalizer;
+use crate::i18n::Language;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -45,6 +46,7 @@ impl PixelGrid {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Config {
+    pub language: Language,
     pub volume: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub volume_before_mute: Option<f32>,
@@ -78,6 +80,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            language: Language::default(),
             volume: 0.8,
             volume_before_mute: None,
             equalizer: Equalizer::default(),

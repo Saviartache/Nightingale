@@ -1,4 +1,5 @@
 use super::{Curve, FREQUENCIES};
+use crate::i18n::Language;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,28 +26,32 @@ pub enum Preset {
 
 impl std::fmt::Display for Preset {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Flat => "Нейтральный",
-            Self::Custom => "Свой",
-            Self::Rock => "Рок",
-            Self::Metal => "Метал",
-            Self::Pop => "Поп",
-            Self::Indie => "Инди",
-            Self::Electronic => "Электроника",
-            Self::Dance => "Танцевальная",
-            Self::HipHop => "Хип-хоп",
-            Self::Rnb => "R&B",
-            Self::Jazz => "Джаз",
-            Self::Classical => "Классика",
-            Self::Acoustic => "Акустика",
-            Self::Vocal => "Вокал",
-            Self::Bass => "Усиление баса",
-            Self::Speech => "Речь и подкасты",
-        })
+        f.write_str(self.label(Language::Ru))
     }
 }
 
 impl Preset {
+    pub fn label(self, lang: Language) -> &'static str {
+        match self {
+            Self::Flat => lang.pick("Нейтральный", "Flat"),
+            Self::Custom => lang.pick("Свой", "Custom"),
+            Self::Rock => lang.pick("Рок", "Rock"),
+            Self::Metal => lang.pick("Метал", "Metal"),
+            Self::Pop => lang.pick("Поп", "Pop"),
+            Self::Indie => lang.pick("Инди", "Indie"),
+            Self::Electronic => lang.pick("Электроника", "Electronic"),
+            Self::Dance => lang.pick("Танцевальная", "Dance"),
+            Self::HipHop => lang.pick("Хип-хоп", "Hip-hop"),
+            Self::Rnb => "R&B",
+            Self::Jazz => lang.pick("Джаз", "Jazz"),
+            Self::Classical => lang.pick("Классика", "Classical"),
+            Self::Acoustic => lang.pick("Акустика", "Acoustic"),
+            Self::Vocal => lang.pick("Вокал", "Vocals"),
+            Self::Bass => lang.pick("Усиление баса", "Bass boost"),
+            Self::Speech => lang.pick("Речь и подкасты", "Speech & podcasts"),
+        }
+    }
+
     pub const ALL: [Self; 16] = [
         Self::Flat,
         Self::Custom,

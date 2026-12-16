@@ -6,6 +6,8 @@
 
 **Музыкальный плеер для локальных файлов и онлайн-сервисов.**
 
+To switch to English, open **Настройки → Язык** and select **English**.
+
 [![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-2563EB?style=flat-square&labelColor=242938&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-2563EB?style=flat-square&labelColor=242938)](https://github.com/Saviartache/Nightingale/releases/latest/download/Nightingale.exe)
 [![macOS arm64 и x64](https://img.shields.io/badge/macOS-arm64%20%7C%20x64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#запуск)

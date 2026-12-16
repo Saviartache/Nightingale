@@ -58,9 +58,9 @@ pub fn run() -> iced::Result {
 struct App {
     appearance: Appearance,
     window: chrome::Window,
-    tray: Option<uikit::tray::Tray>,
+    tray: Option<tray::Tray>,
     model: Option<Box<Model>>,
-    failure: Option<String>,
+    failure: Option<(crate::i18n::Language, String)>,
 }
 
 #[derive(Default)]
@@ -156,7 +156,7 @@ impl App {
     fn view(&self) -> Element<'_, Message> {
         let body = match &self.model {
             Some(model) => ui::view(model, &self.window),
-            None => ui::startup(self.failure.as_deref()),
+            None => ui::startup(self.failure.as_ref()),
         };
         let expanded = self.model.as_ref().is_some_and(|m| m.fullscreen.open());
         ui::frame(&self.window, body, expanded)

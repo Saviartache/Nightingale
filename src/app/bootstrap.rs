@@ -2,6 +2,7 @@ use super::*;
 use crate::core::engine::{Control, PlaybackEngine};
 use crate::core::queue::Repeat;
 use crate::database::SavedPlayback;
+use crate::i18n::Language;
 use crate::plugins;
 use std::sync::Arc;
 
@@ -21,21 +22,27 @@ pub struct Bootstrap {
 pub(super) fn load() -> Task<Message> {
     Task::perform(
         async {
-            let boot = tokio::task::spawn_blocking(|| Bootstrap::isolated(Storage::open()?))
-                .await
-                .map_err(|e| e.to_string())??;
-            boot.restore().await
+            let boot = tokio::task::spawn_blocking(|| {
+                let storage = Storage::open().map_err(|e| (Language::default(), e))?;
+                Bootstrap::isolated(storage)
+            })
+            .await
+            .map_err(|e| (Language::default(), e.to_string()))??;
+            let lang = boot.config.language;
+            boot.restore().await.map_err(|e| (lang, e))
         },
         Message::Boot,
     )
 }
 
 impl Bootstrap {
-    pub(super) fn isolated(storage: Storage) -> Result<Self, String> {
+    pub(super) fn isolated(storage: Storage) -> Result<Self, (Language, String)> {
+        let config = storage.config().map_err(|e| (Language::default(), e))?;
+        let language = config.language;
         Ok(Self {
-            config: storage.config()?,
-            db: Database::open(&storage)?,
-            client: crate::network::client()?,
+            config,
+            db: Database::open(&storage).map_err(|e| (language, e))?,
+            client: crate::network::client().map_err(|e| (language, e))?,
             accounts: crate::storage::accounts::available(&storage),
             storage,
             session: SavedPlayback::default(),
@@ -51,7 +58,12 @@ impl Bootstrap {
         Ok(Arc::new(self))
     }
 
-    pub(super) fn start(self: Arc<Self>) -> Result<(Model, Task<Message>), String> {
+    pub(super) fn start(self: Arc<Self>) -> Result<(Model, Task<Message>), (Language, String)> {
+        let language = self.config.language;
+        self.initialize().map_err(|error| (language, error))
+    }
+
+    fn initialize(self: Arc<Self>) -> Result<(Model, Task<Message>), String> {
         let Self {
             storage,
             mut config,

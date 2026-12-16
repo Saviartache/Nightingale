@@ -1,20 +1,8 @@
 use super::super::{provider_badge, settings};
 use super::*;
 use iced::widget::Toggler;
+use render::Labels;
 use uikit::layout::gap;
-
-#[derive(Default)]
-struct Labels(Vec<(String, Rectangle)>);
-
-impl Operation for Labels {
-    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
-        visit(self);
-    }
-
-    fn text(&mut self, _: Option<&Id>, bounds: Rectangle, text: &str) {
-        self.0.push((text.to_owned(), bounds));
-    }
-}
 
 #[tokio::test]
 async fn provider_badges_align_captions_and_fit_full_names() {
@@ -31,10 +19,15 @@ async fn provider_badges_align_captions_and_fit_full_names() {
         .chain([model.providers.local().unwrap()])
         .map(|p| p.badge(&track));
     for badge in badges.chain([model.providers.badge(&track)]) {
-        for (mut panel, expected) in [
-            (provider_badge::compact(badge), badge.label),
-            (provider_badge::full(badge), badge.name),
-        ] {
+        for (mut panel, expected) in crate::i18n::Language::ALL.into_iter().flat_map(|lang| {
+            [
+                (
+                    provider_badge::compact(lang, badge),
+                    lang.provider(badge.label),
+                ),
+                (provider_badge::full(lang, badge), lang.provider(badge.name)),
+            ]
+        }) {
             let mut tree = Tree::new(panel.as_widget());
             let widget = panel.as_widget_mut();
             let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, AREA));
@@ -51,23 +44,13 @@ async fn provider_badges_align_captions_and_fit_full_names() {
     }
 }
 
-fn settings_labels(renderer: &Renderer, model: &Model, area: Size) -> Labels {
-    let mut panel = settings::view(model);
-    let mut tree = Tree::new(panel.as_widget());
-    let widget = panel.as_widget_mut();
-    let node = widget.layout(&mut tree, renderer, &Limits::new(Size::ZERO, area));
-    let mut labels = Labels::default();
-    widget.operate(&mut tree, Layout::new(&node), renderer, &mut labels);
-    labels
-}
-
 #[cfg(any(feature = "yandex", feature = "spotify"))]
 #[tokio::test]
 async fn disabled_services_open_their_own_sign_in_dialog() {
     let renderer = renderer().await;
     let (_temp, model) = model();
     let area = Size::new(892.0, 1600.0);
-    let labels = settings_labels(&renderer, &model, area);
+    let labels = render::labels(&renderer, settings::view(&model), area);
     let services = model
         .providers
         .registered_remote()
@@ -101,7 +84,7 @@ async fn provider_tiles_separate_rows_and_keep_switches_beside_titles() {
     let (_temp, model) = model();
     for (width, columns) in [(640.0, 2), (892.0, 3)] {
         let area = Size::new(width, 1600.0);
-        let labels = settings_labels(&renderer, &model, area);
+        let labels = render::labels(&renderer, settings::view(&model), area);
 
         let total = model.providers.registered_remote().count();
         let active = model.providers.remote().count();

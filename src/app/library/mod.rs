@@ -33,7 +33,7 @@ impl Model {
 
     pub(super) fn library_action(&mut self, action: Library) -> Task<Message> {
         match action {
-            Library::Pick => Task::perform(import::pick(), |paths| {
+            Library::Pick => Task::perform(import::pick(self.config.language), |paths| {
                 Message::Library(Library::Import(paths))
             }),
             Library::Attach => self.attach_file(),

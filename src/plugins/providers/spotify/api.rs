@@ -1,4 +1,5 @@
 use super::{Call, ProviderAccount, oauth, web};
+use crate::i18n::Language;
 use librespot_core::{Session, SessionConfig, authentication::Credentials};
 use reqwest::{Client, StatusCode, Url, header};
 use serde_json::Value;
@@ -117,7 +118,7 @@ impl ProviderAccount for Api {
                 grant.erase().await?;
             }
             let (catalog, player) = result.map_err(oauth::Error::message)?;
-            let user = attach(&api.client, config, catalog, player, false).await?;
+            let user = attach(&api.client, config, catalog, player, None).await?;
             api.install(revision, user)
         })
     }
@@ -140,13 +141,17 @@ impl ProviderAccount for Api {
     }
 
     fn sign_in(&self, client_id: String) -> Call<'static, ()> {
+        self.sign_in_localized(client_id, Language::default())
+    }
+
+    fn sign_in_localized(&self, client_id: String, lang: Language) -> Call<'static, ()> {
         let api = self.clone();
         let revision = self.next_login();
         Box::pin(async move {
             if api.state().revision != revision {
                 return Err(CANCELLED.into());
             }
-            let user = connect(&api.client, client_id.trim()).await?;
+            let user = connect(&api.client, client_id.trim(), lang).await?;
             api.install(revision, user)
         })
     }
@@ -164,20 +169,27 @@ pub(super) fn premium(session: &Session) -> bool {
     !session.is_invalid() && session.get_user_attribute("type").as_deref() == Some("premium")
 }
 
-async fn connect(client: &Client, catalog_id: &str) -> Result<Connected, String> {
+async fn connect(client: &Client, catalog_id: &str, lang: Language) -> Result<Connected, String> {
     let config = SessionConfig::default();
     let separate = !catalog_id.is_empty() && catalog_id != config.client_id;
     let token = if separate {
-        oauth::login(client, catalog_id, "user-top-read playlist-read-private").await?
+        oauth::login(
+            client,
+            catalog_id,
+            "user-top-read playlist-read-private",
+            lang,
+        )
+        .await?
     } else {
         oauth::login(
             client,
             &config.client_id,
             "streaming user-top-read playlist-read-private",
+            lang,
         )
         .await?
     };
-    attach(client, config, token, None, separate).await
+    attach(client, config, token, None, separate.then_some(lang)).await
 }
 
 async fn attach(
@@ -185,7 +197,7 @@ async fn attach(
     config: SessionConfig,
     token: oauth::Token,
     player: Option<oauth::Token>,
-    authorize_player: bool,
+    authorize_player: Option<Language>,
 ) -> Result<Connected, String> {
     let mut catalog = tokio::sync::Mutex::new(token);
     let profile = fetch(client, &catalog, "/v1/me", &[])
@@ -195,8 +207,8 @@ async fn attach(
         .as_str()
         .filter(|s| !s.is_empty())
         .ok_or(INVALID)?;
-    let player = if authorize_player {
-        Some(oauth::login(client, &config.client_id, "streaming").await?)
+    let player = if let Some(lang) = authorize_player {
+        Some(oauth::login(client, &config.client_id, "streaming", lang).await?)
     } else {
         player
     };

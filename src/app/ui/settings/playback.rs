@@ -10,14 +10,14 @@ fn toggle(label: &'static str, enabled: bool, action: fn(bool) -> Action) -> Tog
         .on_toggle(move |on| Msg::Preference(action(on)))
 }
 
-fn autostart(state: &State) -> View<'_> {
-    let label = "Автозапуск при входе в систему";
+fn autostart(state: &State, lang: Language) -> View<'_> {
+    let label = lang.autostart();
     match state {
-        State::Checking => muted("Проверяем автозапуск…").into(),
+        State::Checking => muted(lang.checking_autostart()).into(),
         State::Ready(enabled) => toggle(label, *enabled, Action::Autostart).into(),
         State::Updating(enabled) => Toggle::new(*enabled).label(label).into(),
         State::Unavailable(error) => row![
-            muted(error)
+            muted(lang.message(error))
                 .width(Fill)
                 .wrapping(text::Wrapping::WordOrGlyph),
             icons::button(glyph::REFRESH)
@@ -32,21 +32,18 @@ fn autostart(state: &State) -> View<'_> {
 
 pub(super) fn startup(model: &Model) -> View<'_> {
     let config = &model.config;
+    let lang = config.language;
     column![
-        section("Запуск и интерфейс"),
-        autostart(&model.preferences),
+        section(lang.startup()),
+        autostart(&model.preferences, lang),
+        toggle(lang.start_mini(), config.start_mini, Action::StartMini),
         toggle(
-            "Начинать с мини-плеера",
-            config.start_mini,
-            Action::StartMini
-        ),
-        toggle(
-            "Восстанавливать очередь",
+            lang.restore_queue(),
             config.restore_queue,
             Action::RestoreQueue
         ),
         toggle(
-            "Загружать обложки",
+            lang.show_artwork(),
             config.show_artwork,
             Action::ShowArtwork
         ),
@@ -57,24 +54,25 @@ pub(super) fn startup(model: &Model) -> View<'_> {
 
 pub(super) fn queue(model: &Model) -> View<'static> {
     let config = &model.config;
-    let mut preload = Toggle::new(config.preload_next && config.auto_advance)
-        .label("Загружать следующий трек заранее");
+    let lang = config.language;
+    let mut preload =
+        Toggle::new(config.preload_next && config.auto_advance).label(lang.preload_next());
     if config.auto_advance {
         preload = preload.on_toggle(|on| Msg::Preference(Action::PreloadNext(on)));
     }
     column![
-        section("Воспроизведение"),
+        section(lang.playback()),
         toggle(
-            "Автопереход к следующему треку",
+            lang.auto_advance(),
             config.auto_advance,
             Action::AutoAdvance
         ),
         preload,
         Toggle::new(model.player.queue.shuffle)
-            .label("Перемешивать очередь")
+            .label(lang.shuffle())
             .on_toggle(|on| Msg::Player(Player::Key(MediaKey::Shuffle(on)))),
         toggle(
-            "Запоминать историю",
+            lang.record_history(),
             config.record_history,
             Action::RecordHistory
         ),
@@ -85,10 +83,11 @@ pub(super) fn queue(model: &Model) -> View<'static> {
 
 pub(super) fn network(model: &Model) -> View<'static> {
     let config = &model.config;
+    let lang = config.language;
     let limit = config.download_limit as u8;
     let limits = column![
         row![
-            text("Одновременных загрузок").size(size::LEAD).width(Fill),
+            text(lang.download_limit()).size(size::LEAD).width(Fill),
             Badge::accent(limit.to_string()),
         ]
         .align_y(Center),
@@ -98,7 +97,7 @@ pub(super) fn network(model: &Model) -> View<'static> {
     .spacing(gap::XS);
     let filters = (!model.filters.is_empty()).then(|| {
         let blocking = Toggle::new(config.block_ads)
-            .label("Блокировать рекламу и трекеры")
+            .label(lang.block_ads())
             .on_toggle(Msg::Block);
         row![
             container(blocking).width(Fill),
@@ -109,14 +108,14 @@ pub(super) fn network(model: &Model) -> View<'static> {
     });
     let downloads = column![
         Toggle::new(!config.ask_quality)
-            .label("Скачивать трек в один клик")
+            .label(lang.one_click())
             .on_toggle(|on| Msg::Preference(Action::AskQuality(!on))),
         filters,
     ]
     .width(Fill)
     .spacing(gap::SM);
     column![
-        section("Сеть и загрузки"),
+        section(lang.network()),
         row![limits, downloads].spacing(gap::XL),
     ]
     .spacing(gap::SM)

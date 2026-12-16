@@ -7,16 +7,8 @@ use iced::widget::{column, tooltip};
 #[path = "../../../../tests/app/catalog/discovery_ui.rs"]
 mod tests;
 
-#[derive(Clone, Copy, PartialEq)]
-struct Choice<T>(&'static str, T);
-
-impl<T> std::fmt::Display for Choice<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.0)
-    }
-}
-
 pub(in crate::app::ui) fn related(
+    lang: Language,
     provider: &dyn MusicProvider,
     track: &Track,
 ) -> impl Iterator<Item = (&'static str, Page)> {
@@ -24,8 +16,8 @@ pub(in crate::app::ui) fn related(
     let name = artists::primary(track).trim();
     let name = name.strip_suffix(" - Topic").unwrap_or(name);
     [
-        ("Найти артиста", CatalogKind::Artist, name),
-        ("Найти альбом", CatalogKind::Album, track.album.trim()),
+        (lang.find_artist(), CatalogKind::Artist, name),
+        (lang.find_album(), CatalogKind::Album, track.album.trim()),
     ]
     .into_iter()
     .filter(move |(_, kind, query)| {
@@ -44,10 +36,11 @@ pub(in crate::app::ui) fn related(
 }
 
 pub(in crate::app::ui) fn search_kind(model: &Model) -> Option<View<'_>> {
-    let mut options = vec![Choice("Треки", None)];
+    let lang = model.config.language;
+    let mut options = vec![Choice(lang.tracks(), None)];
     for (name, kind) in [
-        ("Артисты", CatalogKind::Artist),
-        ("Альбомы", CatalogKind::Album),
+        (lang.artists(), CatalogKind::Artist),
+        (lang.albums(), CatalogKind::Album),
     ] {
         if model
             .providers
@@ -72,7 +65,10 @@ pub(in crate::app::ui) fn search_kind(model: &Model) -> Option<View<'_>> {
 
 fn service_badge(model: &Model, id: &str) -> Option<View<'static>> {
     let provider = model.providers.find(id)?;
-    Some(provider_badge::compact(provider.service_badge()))
+    Some(provider_badge::compact(
+        model.config.language,
+        provider.service_badge(),
+    ))
 }
 
 pub(super) fn items(model: &Model) -> View<'_> {
@@ -110,13 +106,14 @@ pub(super) fn items(model: &Model) -> View<'_> {
 
 pub(super) fn summary(model: &Model, id: &str, item: &CatalogItem) -> View<'static> {
     let catalog = &model.catalog;
+    let lang = model.config.language;
     let mut result = row![service_badge(model, id)]
         .spacing(gap::SM)
         .align_y(Center);
     if item.kind == CatalogKind::Artist && !catalog.items.is_empty() && !catalog.tracks.is_empty() {
         for (tracks, name, count) in [
-            (false, "Альбомы", catalog.items.len()),
-            (true, "Треки", catalog.tracks.len()),
+            (false, lang.albums(), catalog.items.len()),
+            (true, lang.tracks(), catalog.tracks.len()),
         ] {
             let switch = Button::new(text(format!("{name} · {count}")).size(size::LEAD))
                 .variant(selected(tracks == catalog.show_tracks))
@@ -132,7 +129,7 @@ pub(super) fn summary(model: &Model, id: &str, item: &CatalogItem) -> View<'stat
     result.into()
 }
 
-pub(super) fn album_actions() -> View<'static> {
+pub(super) fn album_actions(lang: Language) -> View<'static> {
     let action = |symbol, title: &'static str, message| {
         tooltip(
             icons::button(symbol).on_press(message),
@@ -145,17 +142,17 @@ pub(super) fn album_actions() -> View<'static> {
     row![
         action(
             glyph::SAVE,
-            "Сохранить альбом как плейлист",
+            lang.save_album(),
             Msg::Dialog(Some(Dialog::CopyPlaylist))
         ),
         action(
             icons::PLAYLIST_PLUS,
-            "Добавить альбом в плейлист",
+            lang.add_album(),
             Msg::Dialog(Some(Dialog::AddAlbum))
         ),
         action(
             glyph::PLUS,
-            "Добавить альбом в очередь",
+            lang.queue_album(),
             Msg::Player(Player::AppendAlbum)
         ),
     ]

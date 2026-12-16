@@ -44,7 +44,9 @@ fn artwork_theme(accent: Color) -> Theme {
 
 pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
     let Some(track) = model.player.queue.current() else {
-        return container(heading("Нет трека")).center(Fill).into();
+        return container(heading(model.config.language.no_track()))
+            .center(Fill)
+            .into();
     };
     let accent = model.artwork.accent(track);
     let slot = album::Slot::default();
@@ -70,10 +72,7 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
             .height(Fill);
         column![
             equalizer::overlay(model, display),
-            model
-                .notice
-                .as_ref()
-                .map(|(failed, message)| notice(*failed, message)),
+            notice(model),
             footer(model, track),
         ]
         .spacing(spacing)
@@ -93,12 +92,13 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
 }
 
 fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
+    let lang = model.config.language;
     let service = match model.providers.find(&track.provider) {
-        Some(provider) => provider.name(),
-        None if track.local_path.is_some() => "На устройстве",
-        None => "Сервис недоступен",
+        Some(provider) => lang.provider(provider.name()),
+        None if track.local_path.is_some() => lang.on_device(),
+        None => lang.service_unavailable(),
     };
-    let source = column![text("Сейчас играет").size(17), muted(service)].spacing(gap::XS);
+    let source = column![text(lang.now_playing()).size(17), muted(service)].spacing(gap::XS);
     row![control(glyph::CHEVRON_DOWN, Msg::Fullscreen, false), source]
         .spacing(gap::SM)
         .align_y(Center)

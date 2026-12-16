@@ -20,11 +20,15 @@ pub(in crate::app) struct Search {
 }
 
 impl Search {
-    pub(in crate::app) fn retry_names(&self, providers: &ProviderRegistry) -> String {
+    pub(in crate::app) fn retry_names(
+        &self,
+        providers: &ProviderRegistry,
+        lang: crate::i18n::Language,
+    ) -> String {
         self.next
             .iter()
             .filter(|(_, page)| matches!(page, RemotePage::Retry(_)))
-            .filter_map(|(id, _)| providers.find(id).map(|p| p.name()))
+            .filter_map(|(id, _)| providers.find(id).map(|p| lang.provider(p.name())))
             .collect::<Vec<_>>()
             .join(", ")
     }

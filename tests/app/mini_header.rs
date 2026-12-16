@@ -143,10 +143,13 @@ async fn badge_cycles_recorded_bitrate_frequency_and_both() {
     model.mini.waveform.bitrate_kbps = Some(128);
     model.mini.waveform.sample_rate_hz = Some(44_100);
     let (mut window, area) = opened(MINI_MIN_SIZE);
-    for value in ["128", "44 kHz", "128/44", "128"] {
+    for value in ["128", "44 кГц", "128/44", "128"] {
         let (_, toggle) = press(&renderer, &model, &window, area, Target(value, None));
         let _ = model.mini_update(&mut window, toggle);
     }
+    model.config.language = crate::i18n::Language::En;
+    let (_, toggle) = press(&renderer, &model, &window, area, Target("44 kHz", None));
+    assert!(matches!(toggle, Msg::MiniAction(Action::CycleBadge)));
     let (_, toggle) = press(&renderer, &model, &window, area, Target("MP3", None));
     assert!(matches!(toggle, Msg::MiniAction(Action::CycleBadge)));
 }

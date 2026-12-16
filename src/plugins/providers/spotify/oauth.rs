@@ -90,11 +90,16 @@ fn authorize(id: &str, scopes: &str, state: &str, verifier: &str) -> Result<Url,
     pkce::authorize(url, id, state, verifier)
 }
 
-pub(super) async fn login(client: &Client, id: &str, scopes: &str) -> Result<Token, String> {
+pub(super) async fn login(
+    client: &Client,
+    id: &str,
+    scopes: &str,
+    lang: crate::i18n::Language,
+) -> Result<Token, String> {
     let state = random()?;
     let verifier = random()?;
     let url = authorize(id, scopes, &state, &verifier)?;
-    let code = pkce::receive(url, &state).await?;
+    let code = pkce::receive(url, &state, lang).await?;
     let fields = [
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),

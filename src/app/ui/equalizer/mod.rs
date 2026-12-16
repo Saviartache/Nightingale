@@ -9,6 +9,7 @@ use super::*;
 use crate::app::equalizer::Action;
 use crate::core::equalizer::{Equalizer, Preset};
 use iced::widget::{Stack, column, mouse_area, opaque};
+pub(super) use presets::selector;
 use uikit::widgets::Toggle;
 
 const WIDTH: f32 = 528.0;
@@ -53,25 +54,26 @@ pub(super) fn backdrop<'a>(model: &Model, content: View<'a>) -> View<'a> {
 
 fn controls(model: &Model, focus: usize) -> View<'static> {
     let eq = model.config.equalizer;
+    let lang = model.config.language;
     column![
-        toolbar(eq),
-        bands::view(eq, focus, model.native.sample_rate()),
+        toolbar(lang, eq),
+        bands::view(lang, eq, focus, model.native.sample_rate()),
     ]
     .spacing(gap::SM)
     .height(Fill)
     .into()
 }
 
-fn toolbar(eq: Equalizer) -> View<'static> {
+fn toolbar(lang: Language, eq: Equalizer) -> View<'static> {
     let power = Toggle::new(eq.enabled)
-        .label("Эквалайзер")
+        .label(lang.equalizer())
         .on_toggle(|_| Msg::Equalizer(Action::Bypass));
     let auto = Toggle::new(eq.automatic())
-        .label("Автоуровень")
+        .label(lang.auto_level())
         .on_toggle(|auto| Msg::Equalizer(Action::Auto(auto)));
     row![
         power,
-        presets::picker(eq.preset),
+        presets::picker(lang, eq.preset),
         button(glyph::UNDO, Action::Select(Preset::Flat)),
         auto,
         button(glyph::CLOSE, Action::Toggle),

@@ -3,16 +3,16 @@ use crate::storage::PixelGrid;
 use iced::widget::column;
 use uikit::widgets::Slider;
 
-pub(super) fn view(grid: PixelGrid) -> View<'static> {
+pub(super) fn view(lang: Language, grid: PixelGrid) -> View<'static> {
     let defaults = PixelGrid::default();
     let reset = icons::button(glyph::UNDO)
         .variant(ButtonVariant::Neutral)
         .on_press_maybe((grid != defaults).then_some(change(defaults)));
-    let header = row![section("Пиксельная сетка"), reset].align_y(Center);
-    column![header, sliders(grid)].spacing(gap::SM).into()
+    let header = row![section(lang.pixel_grid()), reset].align_y(Center);
+    column![header, sliders(lang, grid)].spacing(gap::SM).into()
 }
 
-fn sliders(grid: PixelGrid) -> Grid<'static, Msg> {
+fn sliders(lang: Language, grid: PixelGrid) -> Grid<'static, Msg> {
     let density = Slider::new(PixelGrid::DENSITY, grid.density, move |density| {
         change(PixelGrid { density, ..grid })
     });
@@ -26,17 +26,17 @@ fn sliders(grid: PixelGrid) -> Grid<'static, Msg> {
         change(PixelGrid { speed, ..grid })
     });
     let percent = |value: f32| format!("{:.0}%", value * 100.0);
-    let pixels = format!("{} px", grid.pixel_size);
+    let pixels = format!("{} {}", grid.pixel_size, lang.pixels());
     Grid::new(4)
         .column_gap(gap::LG)
         .push(control(
-            "Плотность",
+            lang.density(),
             percent(grid.density),
             density.step(0.1),
         ))
-        .push(control("Размер", pixels, size.step(0.5)))
-        .push(control("Свечение", percent(grid.glow), glow.step(0.1)))
-        .push(control("Скорость", percent(grid.speed), speed.step(0.1)))
+        .push(control(lang.size(), pixels, size.step(0.5)))
+        .push(control(lang.glow(), percent(grid.glow), glow.step(0.1)))
+        .push(control(lang.speed(), percent(grid.speed), speed.step(0.1)))
 }
 
 fn change(grid: PixelGrid) -> Msg {

@@ -1,4 +1,5 @@
 use super::web;
+use crate::i18n::Language;
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
 use futures::{StreamExt, stream::FuturesUnordered};
 use reqwest::{Client, Response, Url, header};
@@ -47,13 +48,13 @@ pub(super) fn authorize(
     Ok(url)
 }
 
-pub(super) async fn receive(url: Url, state: &str) -> Result<String, String> {
+pub(super) async fn receive(url: Url, state: &str, lang: Language) -> Result<String, String> {
     let redirect = Url::parse(REDIRECT).expect("fixed loopback callback");
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, redirect.port().unwrap()))
         .await
         .map_err(|_| "Порт 8989 для входа занят")?;
     web::open(url).await?;
-    timeout(Duration::from_secs(180), callback(listener, state))
+    timeout(Duration::from_secs(180), callback(listener, state, lang))
         .await
         .map_err(|_| "Время входа в браузере истекло")?
 }
@@ -74,7 +75,7 @@ pub(super) async fn exchange(
         .await
 }
 
-async fn callback(listener: TcpListener, state: &str) -> Result<String, String> {
+async fn callback(listener: TcpListener, state: &str, lang: Language) -> Result<String, String> {
     let address = listener.local_addr().map_err(|_| FAILED)?;
     if address.ip() != Ipv4Addr::LOCALHOST || state.is_empty() {
         return Err(FAILED.into());
@@ -93,14 +94,14 @@ async fn callback(listener: TcpListener, state: &str) -> Result<String, String> 
             accepted = listener.accept(), if connections.len() < MAX_CONNECTIONS => {
                 let (socket, peer) = accepted.map_err(|_| FAILED)?;
                 if peer.ip() == Ipv4Addr::LOCALHOST {
-                    connections.push(handle(socket, &host, state));
+                    connections.push(handle(socket, &host, state, lang));
                 }
             }
         }
     }
 }
 
-async fn handle(mut socket: TcpStream, host: &str, state: &str) -> Option<Outcome> {
+async fn handle(mut socket: TcpStream, host: &str, state: &str, lang: Language) -> Option<Outcome> {
     let result = timeout(Duration::from_secs(3), read(&mut socket, host, state))
         .await
         .ok()?;
@@ -109,6 +110,7 @@ async fn handle(mut socket: TcpStream, host: &str, state: &str) -> Option<Outcom
         Some(Err(_)) => ("200 OK", "Вход не выполнен. Вернитесь в Nightingale."),
         None => ("400 Bad Request", "Некорректный запрос."),
     };
+    let body = lang.message(body);
     let response = format!(
         "HTTP/1.1 {status}\r\nConnection: close\r\nCache-Control: no-store\r\n\
          Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n\

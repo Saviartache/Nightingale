@@ -8,12 +8,22 @@ use uikit::layout::{Grid, sized};
 use uikit::widgets::Toggle;
 
 pub(super) fn view(model: &Model) -> View<'_> {
+    let lang = model.config.language;
+    let language = select(
+        Language::ALL,
+        Some(lang),
+        uikit::control::CONTROL_HEIGHT,
+        |lang| Msg::Preference(Action::Language(lang)),
+    );
     let header = row![
-        heading("Настройки").width(Fill),
+        heading(lang.settings()).width(Fill),
+        muted(lang.language()),
+        container(language).width(126),
         icons::button(icons::THEME_LIGHT_DARK)
             .variant(ButtonVariant::Neutral)
             .on_press(Msg::NextTheme),
     ]
+    .spacing(gap::SM)
     .align_y(Center);
     let content = column![
         row![
@@ -22,7 +32,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
         ]
         .spacing(gap::MD),
         Card::new(continuation(model)),
-        Card::new(pixel_grid::view(model.config.pixel_grid)),
+        Card::new(pixel_grid::view(lang, model.config.pixel_grid)),
         Card::new(providers(model)),
         Card::new(playback::network(model)),
         Card::new(menu(model)),
@@ -33,7 +43,8 @@ pub(super) fn view(model: &Model) -> View<'_> {
 }
 
 pub(super) fn smart_toggle(model: &Model) -> Toggle<'_, Msg> {
-    let mut toggle = Toggle::new(model.config.smart_queue).label("Умная очередь");
+    let mut toggle =
+        Toggle::new(model.config.smart_queue).label(model.config.language.smart_queue());
     if model.config.auto_advance {
         toggle = toggle.on_toggle(|on| Msg::Preference(Action::SmartQueue(on)));
     }
@@ -41,13 +52,14 @@ pub(super) fn smart_toggle(model: &Model) -> Toggle<'_, Msg> {
 }
 
 fn continuation(model: &Model) -> View<'_> {
+    let lang = model.config.language;
     let search = Toggle::new(model.config.search_artists)
-        .label("Искать по исполнителям у провайдеров")
+        .label(lang.search_artists())
         .on_toggle(|on| Msg::Preference(Action::SearchArtists(on)));
     let hint = if model.config.auto_advance {
-        "В конце очереди подбираем музыку из избранного и плейлистов. Повтор имеет приоритет."
+        lang.smart_queue_hint()
     } else {
-        "Чтобы включить умную очередь, разрешите автопереход к следующему треку."
+        lang.enable_auto_advance()
     };
     column![
         row![container(smart_toggle(model)).width(Fill), search].align_y(Center),
@@ -64,11 +76,16 @@ fn section(title: &str) -> iced::widget::Text<'_> {
 fn providers(model: &Model) -> View<'_> {
     const MAX_TILE_WIDTH: f32 = 410.0;
 
+    let lang = model.config.language;
     let active = model.providers.remote().count();
     let total = model.providers.registered_remote().count();
     let header = row![
-        section("Провайдеры"),
-        Badge::accent(format!("Включено · {active} из {total}")),
+        section(lang.providers()),
+        Badge::accent(format!(
+            "{} · {active} {} {total}",
+            lang.enabled(),
+            lang.of()
+        )),
     ]
     .align_y(Center);
     let services = model.providers.registered_remote().map(|service| {
@@ -83,31 +100,31 @@ fn providers(model: &Model) -> View<'_> {
         let restoring = model.login.restoring(id);
         let waiting = pending && (restoring || account.is_some_and(|a| a.browser_sign_in()));
         let hint = if restoring {
-            "Восстанавливаем вход"
+            lang.restoring_login()
         } else if waiting {
-            "Ожидаем подтверждения входа в браузере"
+            lang.waiting_for_browser()
         } else {
-            service.description()
+            lang.provider(service.description())
         };
         let title = row![
-            section(service.name()),
+            section(lang.provider(service.name())),
             account.map(|account| {
                 if waiting {
-                    return Button::secondary("Отменить")
+                    return Button::secondary(lang.cancel())
                         .hug()
                         .on_press(Msg::Account(model.login.cancel_action(id)));
                 }
                 if pending {
-                    return Button::secondary("Проверяем…").hug();
+                    return Button::secondary(lang.checking()).hug();
                 }
                 let (label, action) = if account.signed_in() {
                     (
-                        "Выйти",
+                        lang.sign_out(),
                         Msg::Account(crate::app::account::Action::SignOut(id)),
                     )
                 } else {
                     (
-                        "Войти",
+                        lang.sign_in(),
                         Msg::Dialog(Some(Dialog::Account(id, String::new()))),
                     )
                 };
@@ -115,7 +132,7 @@ fn providers(model: &Model) -> View<'_> {
             }),
             service.base_url().map(|url| {
                 let address = url.origin().ascii_serialization();
-                Button::secondary("Адрес")
+                Button::secondary(lang.address())
                     .hug()
                     .on_press(Msg::Dialog(Some(Dialog::BaseUrl(id, address))))
             }),
@@ -146,32 +163,30 @@ fn provider_tile<'a>(title: Row<'a, Msg>, hint: &'a str) -> View<'a> {
 }
 
 fn menu(model: &Model) -> View<'_> {
+    let lang = model.config.language;
     let header = row![
-        section("Боковое меню"),
+        section(lang.sidebar()),
         icons::button(glyph::EYE)
             .variant(ButtonVariant::Neutral)
             .on_press_maybe((!model.config.hidden_sidebar.is_empty()).then_some(Msg::ResetSidebar)),
     ]
     .align_y(Center);
-    let choices = sidebar::choices().map(|(id, label)| {
+    let choices = sidebar::choices(lang).map(|(id, label)| {
         Toggle::new(model.config.sidebar_visible(id))
             .label(label)
             .on_toggle(move |visible| Msg::Sidebar(id, visible))
     });
     let grid = Grid::new(3).gap(gap::SM).extend(choices);
-    column![
-        header,
-        grid,
-        muted("Если скрыть «Настройки», кнопка появится рядом с поиском."),
-    ]
-    .spacing(gap::MD)
-    .into()
+    column![header, grid, muted(lang.sidebar_hint())]
+        .spacing(gap::MD)
+        .into()
 }
 
 fn storage(model: &Model) -> View<'_> {
+    let lang = model.config.language;
     column![
         row![
-            section("Хранилище"),
+            section(lang.storage()),
             icons::button(glyph::COPY)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Preference(Action::CopyPath)),
@@ -182,7 +197,7 @@ fn storage(model: &Model) -> View<'_> {
             .wrapping(text::Wrapping::WordOrGlyph)
             .size(size::LEAD),
         row![
-            muted("Резервная копия").width(Fill),
+            muted(lang.backup()).width(Fill),
             icons::button(icons::DATABASE_EXPORT).on_press(Msg::Library(Library::Backup)),
             icons::button(icons::DATABASE_IMPORT).on_press(Msg::Dialog(Some(Dialog::Restore))),
             icons::button(icons::BROOM)

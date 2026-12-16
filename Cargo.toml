@@ -47,7 +47,7 @@ desktop = [
     "dep:aws-lc-rs", "dep:security-framework", "dep:zeroize",
     "dep:base64", "dep:getrandom", "dep:httparse",
     "dep:windows", "dep:windows-registry", "dep:unicode-segmentation",
-    "dep:objc2", "dep:objc2-app-kit", "dep:gtk",
+    "dep:objc2", "dep:objc2-app-kit", "dep:gtk", "dep:tray-icon",
     "objc2-app-kit/NSApplication", "objc2-app-kit/NSResponder",
     "objc2-app-kit/NSView", "objc2-app-kit/NSWindow", "objc2-app-kit/objc2-quartz-core",
     "dep:objc2-quartz-core",
@@ -62,6 +62,7 @@ zeroize = { version = "1.9.2", optional = true }
 iced = { version = "=0.14.0", optional = true, default-features = false, features = ["advanced", "wgpu", "crisp", "tokio", "x11", "wayland", "image-without-codecs"] }
 unicode-segmentation = { version = "1.14.0", optional = true }
 uikit = { package = "rust-ui-kit", path = "vendor/rust-ui-kit", optional = true, default-features = false, features = ["nerd-font", "image-without-codecs", "serde", "tray"] }
+tray-icon = { version = "=0.24.2", optional = true, default-features = false, features = ["gtk"] }
 rusqlite = { version = "=0.44.0", optional = true, features = ["bundled", "backup"] }
 futures = "0.3.34"
 flate2 = { version = "1.1.11", optional = true }

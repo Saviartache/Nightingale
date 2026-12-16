@@ -44,10 +44,11 @@ fn remote_footer(model: &Model, page: RemotePage) -> View<'static> {
             .into(),
         RemotePage::Retry(_) => {
             let retry = icons::button(glyph::REFRESH).on_press(Msg::MoreRemote(ticket, page));
-            let names = model.catalog.search.retry_names(&model.providers);
+            let lang = model.config.language;
+            let names = model.catalog.search.retry_names(&model.providers, lang);
             let action = tooltip(
                 retry,
-                text(format!("Повторить поиск · {names}")),
+                text(format!("{} · {names}", lang.retry_search())),
                 tooltip::Position::Top,
             )
             .style(uikit::container::card);
@@ -106,7 +107,7 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
                 .on_press(Msg::Transfer(Transfer::Queue(Some(index))))
         }),
         icons::button(icons::PLAYLIST_PLUS).on_press(Msg::Library(Library::ChoosePlaylist(index))),
-        (queue || !external).then(|| queue_tools(queue, index)),
+        (queue || !external).then(|| queue_tools(model.config.language, queue, index)),
     ];
     container(line.align_y(Center).spacing(gap::SM))
         .height(TRACK_ROW)
@@ -135,7 +136,7 @@ fn bookmark_action(model: &Model, track: &Track, index: usize) -> Button<'static
         .on_press(Msg::Library(Library::OriginalAt(index)))
 }
 
-fn queue_tools(queue: bool, index: usize) -> View<'static> {
+fn queue_tools(lang: Language, queue: bool, index: usize) -> View<'static> {
     let action = |symbol, label: &'static str, action| {
         tooltip(
             tool(symbol, Msg::Player(action)),
@@ -146,15 +147,16 @@ fn queue_tools(queue: bool, index: usize) -> View<'static> {
         .padding(gap::SM)
     };
     if queue {
-        return action(glyph::MINUS, "Убрать из очереди", Player::Remove(index)).into();
+        return action(
+            glyph::MINUS,
+            lang.remove_from_queue(),
+            Player::Remove(index),
+        )
+        .into();
     }
     row![
-        action(
-            icons::PLAYLIST_PLAY,
-            "Слушать следующим",
-            Player::Next(index)
-        ),
-        action(glyph::PLUS, "В конец очереди", Player::Append(index)),
+        action(icons::PLAYLIST_PLAY, lang.play_next(), Player::Next(index)),
+        action(glyph::PLUS, lang.append_queue(), Player::Append(index)),
     ]
     .into()
 }
@@ -170,9 +172,12 @@ fn title<'a>(model: &'a Model, track: &'a Track, index: usize, current: bool) ->
     let artist = (!artist.is_empty()).then(|| artist_link(artist, size::LEAD, LabelTone::Muted));
     let title = column![
         label(&track.title, size::TITLE, tone),
-        row![provider_badge::compact(badge), artist]
-            .align_y(Center)
-            .spacing(gap::SM),
+        row![
+            provider_badge::compact(model.config.language, badge),
+            artist
+        ]
+        .align_y(Center)
+        .spacing(gap::SM),
     ]
     .spacing(gap::XS);
     Button::new(container(title).clip(true).width(Fill))

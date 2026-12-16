@@ -6,6 +6,7 @@ pub mod core;
 pub mod database;
 #[cfg(feature = "catalog")]
 pub mod downloads;
+pub mod i18n;
 #[cfg(feature = "catalog")]
 pub mod library;
 pub mod network;

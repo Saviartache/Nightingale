@@ -22,12 +22,15 @@ fn authorize(id: &str, state: &str, verifier: &str) -> Result<Url, String> {
     pkce::authorize(url, id, state, verifier)
 }
 
-pub(super) async fn login(client: &Client) -> Result<HeaderValue, String> {
+pub(super) async fn login(
+    client: &Client,
+    lang: crate::i18n::Language,
+) -> Result<HeaderValue, String> {
     let id = client_id().ok_or("Не задан NIGHTINGALE_YANDEX_CLIENT_ID")?;
     let state = pkce::random()?;
     let verifier = Zeroizing::new(pkce::random()?);
     let url = authorize(&id, &state, &verifier)?;
-    let code = Zeroizing::new(pkce::receive(url, &state).await?);
+    let code = Zeroizing::new(pkce::receive(url, &state, lang).await?);
     let fields = [
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),

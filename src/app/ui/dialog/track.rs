@@ -5,7 +5,7 @@ use iced::widget::column;
 pub(super) fn details<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
     let panel = column![header(model, track), editor(track)].spacing(gap::SM);
     let mut modal = form(model, List::Dialog(360.0).view(panel))
-        .title("О треке")
+        .title(model.config.language.track_info())
         .max_width(690.0)
         .on_enter(Msg::Library(Library::Edit));
     if !track.artist.is_empty() {
@@ -24,7 +24,7 @@ pub(super) fn details<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> 
     }
     modal = file_actions(modal, &model.catalog.page, track);
     if let Some(provider) = provider {
-        for (label, page) in catalog::related(provider, track) {
+        for (label, page) in catalog::related(model.config.language, provider, track) {
             modal = modal.frame_action(label, Msg::Navigate(page));
         }
     }
@@ -47,16 +47,17 @@ fn file_actions<'a>(mut modal: Modal<'a, Msg>, page: &Page, track: &Track) -> Mo
 }
 
 fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
+    let lang = model.config.language;
     let info = format!(
         "{}   {}   {}",
         track.format,
-        track.quality,
+        lang.quality(&track.quality),
         time(track.duration_ms)
     );
     row![
         cover(model, Some(track), 64.0),
         column![
-            provider_badge::full(model.providers.badge(track)),
+            provider_badge::full(lang, model.providers.badge(track)),
             label(&track.title, size::TITLE, LabelTone::Normal),
             text(info).size(size::LEAD).wrapping(text::Wrapping::None),
         ]

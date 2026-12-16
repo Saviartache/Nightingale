@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::ui::buttons;
+use crate::core::equalizer::Preset;
 use crate::platform::desktop::{MINI_MIN_SIZE, MINI_SIZE};
 use iced::Size;
 use iced::advanced::{Layout, layout::Limits, widget::Tree};

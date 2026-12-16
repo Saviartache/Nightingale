@@ -4,27 +4,33 @@ use crate::core::equalizer::{FREQUENCIES, LIMIT};
 use iced::widget::{column, mouse_area, rule, slider, stack, vertical_slider};
 use uikit::color::{mix, with_alpha};
 
-pub(super) fn view(eq: Equalizer, focus: usize, rate: Option<u32>) -> View<'static> {
+pub(super) fn view(
+    lang: Language,
+    eq: Equalizer,
+    focus: usize,
+    rate: Option<u32>,
+) -> View<'static> {
     let curve = eq.curve();
     let fader = |index, name, gain| strip(index, name, gain, focus, eq.enabled);
     let mut strips = Row::with_capacity(FREQUENCIES.len());
     for (index, hz) in FREQUENCIES.into_iter().enumerate() {
-        let label = if hz >= 1000 {
-            format!("{}к", hz / 1000)
-        } else {
-            hz.to_string()
-        };
+        let label = lang.frequency(hz);
         strips = strips.push(fader(index, label, curve.gains[index]));
     }
-    let gain = fader(PREAMP, "Усиление".into(), curve.level(rate));
+    let gain = fader(PREAMP, lang.gain().into(), curve.level(rate));
     let bank = stack![
         container(rule::horizontal(1)).center(Fill),
         strips.width(Fill).height(Fill),
     ];
-    row![scale(), bank, rule::vertical(1), container(gain).width(62)]
-        .spacing(gap::XS)
-        .height(Fill)
-        .into()
+    row![
+        scale(lang),
+        bank,
+        rule::vertical(1),
+        container(gain).width(62)
+    ]
+    .spacing(gap::XS)
+    .height(Fill)
+    .into()
 }
 
 fn strip(index: usize, label: String, gain: i8, focus: usize, enabled: bool) -> View<'static> {
@@ -63,11 +69,11 @@ fn strip(index: usize, label: String, gain: i8, focus: usize, enabled: bool) -> 
         .into()
 }
 
-fn scale() -> View<'static> {
+fn scale(lang: Language) -> View<'static> {
     let spacer = || Space::new().height(Fill);
     let marker = |label| muted(label).size(size::BODY).font(font::MONO);
     column![
-        muted("дБ"),
+        muted(lang.decibels()),
         column![
             marker("+12"),
             spacer(),
@@ -77,7 +83,7 @@ fn scale() -> View<'static> {
         ]
         .align_x(Center)
         .height(Fill),
-        muted("Гц"),
+        muted(lang.hertz()),
     ]
     .align_x(Center)
     .spacing(gap::XS)

@@ -1,4 +1,5 @@
-use super::{Msg, gap, size};
+use super::{Choice, Msg, gap, size};
+use crate::i18n::Language;
 use crate::plugins::providers::MusicProvider;
 use iced::advanced::{Shell, overlay};
 use iced::keyboard::{Event as KeyEvent, Key, key::Named};
@@ -7,19 +8,10 @@ use iced::widget::overlay::menu;
 use iced::{Event, Length, Point, Rectangle, Renderer, Theme, Vector, window};
 use uikit::tokens::state::TINT_SELECTED;
 
-#[derive(Clone)]
-struct Choice(&'static str, Msg);
-
-impl std::fmt::Display for Choice {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.0)
-    }
-}
-
 #[derive(Default)]
 pub(super) struct Menu {
     anchor: Option<Point>,
-    choices: Vec<Choice>,
+    choices: Vec<Choice<Msg>>,
     hovered: Option<usize>,
     state: menu::State,
 }
@@ -31,6 +23,7 @@ impl Menu {
         services: &[&dyn MusicProvider],
         index: usize,
         custom: bool,
+        lang: Language,
     ) {
         let id = services[index].id();
         self.anchor = Some(anchor);
@@ -39,15 +32,15 @@ impl Menu {
         let mut add = |name, action| self.choices.push(Choice(name, action));
         if index > 0 {
             let previous = services[index - 1];
-            add("Переместить выше", Msg::MoveService(id, previous.id()));
+            add(lang.move_up(), Msg::MoveService(id, previous.id()));
         }
         if let Some(next) = services.get(index + 1) {
-            add("Переместить ниже", Msg::MoveService(id, next.id()));
+            add(lang.move_down(), Msg::MoveService(id, next.id()));
         }
         if custom {
-            add("По алфавиту", Msg::ResetServiceOrder);
+            add(lang.alphabetical(), Msg::ResetServiceOrder);
         }
-        add("Отключить плагин", Msg::Provider(id, false));
+        add(lang.disable_plugin(), Msg::Provider(id, false));
     }
 
     pub(super) fn update(&mut self, event: &Event, shell: &mut Shell<'_, Msg>) -> bool {

@@ -254,7 +254,7 @@ async fn download_count_stays_out_of_the_quality_list_and_selection_is_explicit(
     let options = Selection::resolve(model.providers.clone(), tracks)
         .await
         .unwrap();
-    let format = options.common[0].label();
+    let format = options.common[0].label(model.config.language);
     let dialog = Dialog::Quality(Arc::new(options), None);
     let body = content(&renderer, &model, &dialog);
     assert_eq!(body.labels, ["Лучшее доступное качество", &format]);

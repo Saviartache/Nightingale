@@ -19,7 +19,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
     let scroll = List::FullscreenQueue.view(list);
     let header = row![
         rich_text([
-            span::<(), _>("Очередь"),
+            span::<(), _>(model.config.language.queue()),
             span(format!("  {} / {len}", queue.rank() + 1))
                 .size(size::LEAD)
                 .color(with_alpha(Color::WHITE, ink::SECONDARY)),

@@ -6,35 +6,40 @@ use crate::app::service_order::SHORTCUTS;
 use crate::downloads::Status;
 use iced::widget::column;
 
-type Entry = (&'static str, char, &'static str, Page);
+type Entry = (&'static str, char, fn(Language) -> &'static str, Page);
 
 const ROW_HEIGHT: f32 = 34.0;
 
 const COLLECTION: &[Entry] = &[
-    ("home", icons::HOME, "Главная", Page::Home),
+    ("home", icons::HOME, Language::home, Page::Home),
     (
         "library",
         icons::MUSIC_BOX_MULTIPLE,
-        "Медиатека",
+        Language::library,
         Page::Library,
     ),
-    ("favorites", icons::STAR, "Избранное", Page::Favorites),
+    (
+        "favorites",
+        icons::STAR,
+        Language::favorites,
+        Page::Favorites,
+    ),
 ];
 const PLAYBACK: &[Entry] = &[
-    ("history", icons::HISTORY, "История", Page::History),
-    ("queue", icons::QUEUE, "Очередь", Page::Queue),
+    ("history", icons::HISTORY, Language::history, Page::History),
+    ("queue", icons::QUEUE, Language::queue, Page::Queue),
 ];
 const FILES: &[Entry] = &[
     (
         "downloads",
         icons::CLOUD_DOWNLOAD,
-        "Загрузки",
+        Language::downloads,
         Page::Downloads,
     ),
     (
         "downloaded",
         icons::DOWNLOAD_CIRCLE,
-        "Скачано",
+        Language::downloaded,
         Page::Downloaded,
     ),
 ];
@@ -43,12 +48,14 @@ fn pages() -> impl Iterator<Item = &'static Entry> {
     COLLECTION.iter().chain(PLAYBACK).chain(FILES)
 }
 
-pub(super) fn choices() -> impl Iterator<Item = (&'static str, &'static str)> {
-    pages().map(|&(id, _, label, _)| (id, label)).chain([
-        ("services", "Сервисы"),
-        ("playlists", "Быстрый доступ"),
-        ("settings", "Настройки"),
-    ])
+pub(super) fn choices(lang: Language) -> impl Iterator<Item = (&'static str, &'static str)> {
+    pages()
+        .map(move |&(id, _, label, _)| (id, label(lang)))
+        .chain([
+            ("services", lang.services()),
+            ("playlists", lang.quick_access()),
+            ("settings", lang.settings()),
+        ])
 }
 
 impl Model {
@@ -60,6 +67,7 @@ impl Model {
 }
 
 pub(super) fn view(model: &Model) -> Option<View<'_>> {
+    let lang = model.config.language;
     let catalog = &model.catalog;
     let visible = |id| model.config.sidebar_visible(id);
     let mut services = if visible("services") {
@@ -78,16 +86,16 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
         entries
             .iter()
             .filter(|(id, ..)| visible(id))
-            .map(|(_, symbol, name, page)| navigation(model, *symbol, page.clone(), name))
+            .map(|(_, symbol, name, page)| navigation(model, *symbol, page.clone(), name(lang)))
     };
     let mut list = Column::with_children(items(COLLECTION)).spacing(gap::XS);
     if !services.is_empty() {
         if services.len() > SHORTCUTS {
             let expanded = catalog.services_expanded;
             let (symbol, title) = if expanded {
-                (glyph::CHEVRON_UP, "Свернуть")
+                (glyph::CHEVRON_UP, lang.collapse())
             } else {
-                (glyph::CHEVRON_DOWN, "Все сервисы")
+                (glyph::CHEVRON_DOWN, lang.all_services())
             };
             list = list.push(item(
                 symbol,
@@ -101,18 +109,18 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
                 services.truncate(SHORTCUTS);
             }
         } else {
-            list = list.push(section("Сервисы"));
+            list = list.push(section(lang.services()));
         }
         list = list.push(services::view(model, services));
     }
-    for (title, entries) in [("Плеер", PLAYBACK), ("На устройстве", FILES)] {
+    for (title, entries) in [(lang.player(), PLAYBACK), (lang.on_device(), FILES)] {
         let mut group = items(entries).peekable();
         if group.peek().is_some() {
             list = list.push(section(title)).extend(group);
         }
     }
     if visible("playlists") {
-        list = list.push(section("Быстрый доступ"));
+        list = list.push(section(lang.quick_access()));
         for &index in &catalog.quick_access {
             let (id, name) = &catalog.playlists[index];
             let page = catalog.playlist_page(*id, name);
@@ -125,14 +133,14 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
         }
         list = list.push(item(
             icons::PLAYLIST_PLUS,
-            "Новый плейлист",
+            lang.new_playlist(),
             Msg::Dialog(Some(Dialog::Playlist)),
             false,
             0,
         ));
     }
     let footer =
-        visible("settings").then(|| navigation(model, icons::COG, Page::Settings, "Настройки"));
+        visible("settings").then(|| navigation(model, icons::COG, Page::Settings, lang.settings()));
     let menu = column![List::Panel.view(list), footer]
         .spacing(gap::SM)
         .width(200);

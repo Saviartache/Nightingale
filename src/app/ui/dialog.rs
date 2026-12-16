@@ -14,16 +14,17 @@ mod tests;
 
 pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> View<'a> {
     let action = Msg::Library;
+    let lang = model.config.language;
     let mut modal = match dialog {
         Dialog::Account(id, token) => account(model, id, token),
-        Dialog::Playlist => playlist(model, "Новый плейлист", Library::Create),
-        Dialog::SmartPlaylist => playlist(model, "Новый смарт-плейлист", Library::CreateSmart),
+        Dialog::Playlist => playlist(model, lang.new_playlist(), Library::Create),
+        Dialog::SmartPlaylist => playlist(model, lang.new_smart_playlist(), Library::CreateSmart),
         Dialog::Artists => form(model, catalog::artists(model))
-            .title("Исполнитель")
+            .title(lang.artist())
             .shortcut(Modifiers::ALT, Named::F2, Msg::Filter(Filter::Reset)),
-        Dialog::CopyPlaylist => playlist(model, "Сохранить плейлист", Library::CopyPlaylist),
+        Dialog::CopyPlaylist => playlist(model, lang.save_playlist(), Library::CopyPlaylist),
         Dialog::Add(_) | Dialog::AddAlbum => {
-            form(model, playlists(model)).title("Добавить в плейлист")
+            form(model, playlists(model)).title(lang.add_to_playlist())
         }
         Dialog::BaseUrl(id, value) => base_url(model, id, value),
         Dialog::Link => link(model),
@@ -37,32 +38,28 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
                 _ => None,
             };
             form(model, playlist)
-                .title("Удалить плейлист?")
+                .title(lang.delete_playlist())
                 .tone(Tone::Danger)
                 .on_enter(action(Library::Delete(*id)))
         }
         Dialog::ClearHistory => form(model, Space::new())
-            .title("Очистить историю прослушиваний?")
+            .title(lang.clear_history())
             .tone(Tone::Danger)
             .on_enter(action(Library::ClearHistory)),
         Dialog::Remove(track) => form(model, label(&track.title, size::TITLE, LabelTone::Normal))
-            .title("Удалить копию с устройства?")
+            .title(lang.remove_copy())
             .tone(Tone::Danger)
             .on_enter(action(Library::Remove(track.id.clone()))),
         Dialog::Restore => form(
             model,
-            label(
-                "Текущая база будет заменена, приложение закроется.",
-                size::LEAD,
-                LabelTone::Normal,
-            ),
+            label(lang.restore_warning(), size::LEAD, LabelTone::Normal),
         )
-        .title("Восстановить медиатеку?")
+        .title(lang.restore_library())
         .tone(Tone::Caution)
         .on_enter(action(Library::Restore)),
     };
     if matches!(model.notice, Some((true, _))) {
-        modal = modal.frame_action("Скрыть ошибку", Msg::Dismiss);
+        modal = modal.frame_action(lang.dismiss_error(), Msg::Dismiss);
     }
     // The character frame sits farther inside the panel vertically than horizontally.
     modal
@@ -83,7 +80,7 @@ fn playlist<'a>(model: &'a Model, title: &str, action: Library) -> Modal<'a, Msg
 
 fn playlists(model: &Model) -> View<'_> {
     if model.catalog.playlists.len() == model.catalog.smart.len() {
-        return muted("Сначала создайте плейлист в медиатеке").into();
+        return muted(model.config.language.create_playlist_first()).into();
     }
     let entries = model.catalog.playlists.iter().filter_map(|(id, name)| {
         if model.catalog.smart.contains_key(id) {
@@ -101,14 +98,15 @@ fn playlists(model: &Model) -> View<'_> {
 fn form<'a>(model: &'a Model, content: impl Into<View<'a>>) -> Modal<'a, Msg> {
     let mut body = Column::new().push(content).spacing(gap::SM);
     if let Some((true, reason)) = &model.notice {
-        body = body.push(notice_panel(true, reason, None));
+        body = body.push(notice_panel(model.config.language, true, reason, None));
     }
     Modal::new(body)
 }
 
 fn base_url<'a>(model: &'a Model, id: &str, value: &'a str) -> Modal<'a, Msg> {
+    let lang = model.config.language;
     let provider = model.providers.registered_service(id);
-    let name = provider.map_or("Сервис", |p| p.name());
+    let name = provider.map_or(lang.service(), |p| lang.provider(p.name()));
     let default = provider
         .and_then(|p| p.default_base_url())
         .unwrap_or_default();
@@ -118,16 +116,20 @@ fn base_url<'a>(model: &'a Model, id: &str, value: &'a str) -> Modal<'a, Msg> {
         .on_input(|s| Msg::Input(Field::BaseUrl, s))
         .on_submit(apply.clone());
     form(model, address)
-        .title(format!("Базовый адрес · {name}"))
+        .title(format!("{} · {name}", lang.base_url()))
         .on_enter(apply)
-        .frame_action("По умолчанию", Msg::Input(Field::BaseUrl, default.into()))
+        .frame_action(
+            lang.reset_default(),
+            Msg::Input(Field::BaseUrl, default.into()),
+        )
 }
 
 fn account<'a>(model: &'a Model, id: &str, token: &'a str) -> Modal<'a, Msg> {
     use crate::app::account::Action;
 
+    let lang = model.config.language;
     let service = model.providers.registered_service(id);
-    let name = service.map_or("Сервис", |p| p.name());
+    let name = service.map_or(lang.service(), |p| lang.provider(p.name()));
     let browser = service
         .and_then(|p| p.account())
         .is_some_and(|a| a.browser_sign_in());
@@ -138,22 +140,23 @@ fn account<'a>(model: &'a Model, id: &str, token: &'a str) -> Modal<'a, Msg> {
         .on_input(|s| Msg::Input(Field::Token, s))
         .on_submit(submit.clone());
     let help = if id == "spotify" {
-        "Кабинет разработчика"
+        lang.developer_portal()
     } else {
-        "Как получить токен"
+        lang.token_help()
     };
-    let title = match id {
-        "spotify" => format!("{name} · Client ID необязателен"),
-        _ if browser && token.trim().is_empty() => format!("{name} · Enter для входа в браузере"),
-        _ => format!("{name} · OAuth-токен"),
+    let hint = match id {
+        "spotify" => lang.client_id_optional(),
+        _ if browser && token.trim().is_empty() => lang.enter_to_sign_in(),
+        _ => lang.oauth_token(),
     };
     form(model, field)
-        .title(title)
+        .title(format!("{name} · {hint}"))
         .on_enter(submit)
         .frame_action(help, Msg::Account(Action::OAuth))
 }
 
 fn link(model: &Model) -> Modal<'_, Msg> {
+    let lang = model.config.language;
     let add = Msg::Library(Library::Link(false));
     let raw = model.link.trim();
     let page = Page::from_link(&model.providers, raw);
@@ -168,14 +171,14 @@ fn link(model: &Model) -> Modal<'_, Msg> {
         .on_input(|s| Msg::Input(Field::Link, s))
         .on_submit(add.clone());
     let title = match page {
-        Some(page) if page.is_album() => "Открыть альбом",
-        Some(Page::Browse(..)) => "Открыть исполнителя",
-        Some(_) => "Открыть плейлист",
-        None => "Добавить в плейлист",
+        Some(page) if page.is_album() => lang.open_album(),
+        Some(Page::Browse(..)) => lang.open_artist(),
+        Some(_) => lang.open_playlist(),
+        None => lang.add_to_playlist(),
     };
     let modal = form(model, input).title(title).on_enter(add);
     if download {
-        modal.frame_action("Скачать", Msg::Library(Library::Link(true)))
+        modal.frame_action(lang.download(), Msg::Library(Library::Link(true)))
     } else {
         modal
     }
@@ -195,11 +198,12 @@ fn quality<'a>(
             .selected(choice == index)
             .on_press(Msg::Dialog(Some(Dialog::Quality(options.clone(), index))))
     };
-    let mut list = column![download("Лучшее доступное качество".into(), None)].spacing(gap::SM);
+    let lang = model.config.language;
+    let mut list = column![download(lang.best_quality().into(), None)].spacing(gap::SM);
     for (index, option) in options.common.iter().enumerate() {
-        list = list.push(download(option.label(), Some(index)));
+        list = list.push(download(option.label(lang), Some(index)));
     }
     form(model, List::Dialog(260.0).view(list))
-        .title(format!("Скачать · {}", options.len()))
+        .title(format!("{} · {}", lang.download(), options.len()))
         .on_enter(Msg::Transfer(Transfer::Confirm(choice)))
 }

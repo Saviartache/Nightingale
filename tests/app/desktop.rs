@@ -1,6 +1,7 @@
 use super::*;
 use crate::core::equalizer::Preset;
 use crate::downloads::Download;
+use crate::i18n::Language;
 use crate::storage::{PROJECT_ID, theme};
 use iced::Size;
 use image::ImageEncoder;
@@ -72,6 +73,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         assert_eq!(theme::load(temp.path())?, ThemeType::LightPurple);
         let config = Storage::at(temp.path().join(PROJECT_ID))?.config()?;
+        assert_eq!(config.language, Language::En);
         assert!(config.equalizer.enabled);
         assert_eq!(config.equalizer.preset, Preset::Custom);
         assert_eq!(config.equalizer.output().gains[4], -6);
@@ -272,9 +274,16 @@ impl Test {
                 self.app.model.as_mut().unwrap().notice = None;
                 Message::Navigate(Page::Settings)
             }
-            3 => Message::Dialog(Some(Dialog::Link)),
+            3 => {
+                let change = Message::Preference(preferences::Action::Language(Language::En));
+                let save = self.app.update(change).map(Step::App);
+                let open = self.advance(Message::Dialog(Some(Dialog::Link)));
+                return Task::batch([save, open]);
+            }
             4 => {
-                self.app.model.as_mut().unwrap().dialog = None;
+                let model = self.app.model.as_mut().unwrap();
+                assert_eq!(model.config.language, Language::En);
+                model.dialog = None;
                 let _ = self.app.update(Message::Player(Player::Mute));
                 Message::Mini
             }

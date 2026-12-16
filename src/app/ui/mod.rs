@@ -22,11 +22,12 @@ mod buttons;
 mod history;
 
 use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, Transfer};
+use crate::i18n::Language;
 use ellipsis::{Tone as LabelTone, label};
 pub(super) use frame::{frame, root_style};
 use iced::widget::{Column, Row, Space, column, container, row, scrollable, text};
 use iced::{Center, Element, Fill};
-use select::select;
+use select::{Choice, select};
 use uikit::badge::Tone;
 use uikit::font::{self, glyph, icon};
 use uikit::layout::gap;
@@ -39,16 +40,16 @@ type View<'a> = Element<'a, Msg>;
 pub(super) const TRACK_ROW: f32 = 60.0;
 pub(super) const DOWNLOAD_ROW: f32 = 116.0;
 
-pub(super) fn startup(error: Option<&str>) -> View<'_> {
+pub(super) fn startup(error: Option<&(Language, String)>) -> View<'_> {
     let panel = match error {
-        Some(reason) => column![
-            heading("Не удалось открыть медиатеку"),
-            text(reason),
+        Some((lang, reason)) => column![
+            heading(lang.open_failed()),
+            text(lang.message(reason)),
             icons::button(glyph::REFRESH)
                 .variant(ButtonVariant::Primary)
                 .on_press(Msg::Retry),
         ],
-        None => column![heading("Nightingale"), muted("Открываем медиатеку…")],
+        None => column![heading("Nightingale"), icon(glyph::SPINNER)].align_x(Center),
     };
     container(panel.spacing(gap::MD).max_width(500))
         .center(Fill)
@@ -57,7 +58,7 @@ pub(super) fn startup(error: Option<&str>) -> View<'_> {
 
 pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View<'a> {
     if model.saving.closing {
-        return container(heading("Сохраняем изменения…"))
+        return container(heading(model.config.language.saving_changes()))
             .center(Fill)
             .into();
     }
@@ -77,7 +78,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
     };
     let search = row![
         catalog::search_kind(model),
-        TextInput::new("Поиск или ссылка", &model.catalog.query)
+        TextInput::new(model.config.language.search_or_link(), &model.catalog.query)
             .id("global-search")
             .on_input(|s| Msg::Input(Field::Search, s))
             .on_submit(Msg::Find)
@@ -98,8 +99,8 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         .height(Fill)
         .spacing(gap::SM);
     let mut main = column![equalizer::overlay(model, browser)].spacing(gap::LG);
-    if let Some((failed, message)) = &model.notice {
-        main = main.push(notice(*failed, message));
+    if let Some(panel) = notice(model) {
+        main = main.push(panel);
     }
     let sidebar = sidebar::view(model).map(|view| equalizer::backdrop(model, view));
     column![
@@ -126,15 +127,26 @@ fn file_picker() -> Button<'static, Msg> {
         .on_press(Msg::Library(Library::Pick))
 }
 
-fn notice(failed: bool, message: &str) -> View<'_> {
-    notice_panel(failed, message, Some(tool(glyph::CLOSE, Msg::Dismiss)))
+fn notice(model: &Model) -> Option<View<'_>> {
+    let (failed, message) = model.notice.as_ref()?;
+    Some(notice_panel(
+        model.config.language,
+        *failed,
+        message,
+        Some(tool(glyph::CLOSE, Msg::Dismiss)),
+    ))
 }
 
-fn notice_panel<'a>(failed: bool, message: &'a str, dismiss: Option<View<'a>>) -> View<'a> {
+fn notice_panel<'a>(
+    lang: Language,
+    failed: bool,
+    message: &'a str,
+    dismiss: Option<View<'a>>,
+) -> View<'a> {
     let (symbol, title) = if failed {
-        (glyph::WARNING, "Ошибка")
+        (glyph::WARNING, lang.error())
     } else {
-        (glyph::CHECK_CIRCLE, "Готово")
+        (glyph::CHECK_CIRCLE, lang.done())
     };
     let accent = move |theme: &iced::Theme| {
         let colors = theme.extended_palette();
@@ -144,7 +156,7 @@ fn notice_panel<'a>(failed: bool, message: &'a str, dismiss: Option<View<'a>>) -
             colors.success.strong.color
         }
     };
-    let detail = text(message)
+    let detail = text(lang.message(message))
         .size(size::LEAD)
         .wrapping(text::Wrapping::WordOrGlyph);
     let detail = scrollable(detail.width(Fill))
@@ -191,7 +203,7 @@ fn heading(label: &str) -> iced::widget::Text<'_> {
         .wrapping(text::Wrapping::None)
 }
 
-fn muted(label: &str) -> iced::widget::Text<'_> {
+fn muted<'a>(label: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
     text(label)
         .size(size::LEAD)
         .style(|theme: &iced::Theme| text::Style {
@@ -258,7 +270,7 @@ fn artist<'a>(model: &Model, track: &'a Track, size: f32) -> View<'a> {
         let source = model
             .providers
             .find(&track.provider)
-            .map_or("—", |p| p.name());
+            .map_or("—", |p| model.config.language.provider(p.name()));
         return label(source, size, LabelTone::Muted);
     }
     artist_link(name, size, LabelTone::Muted)

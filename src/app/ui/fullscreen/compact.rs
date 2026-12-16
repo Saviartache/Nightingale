@@ -24,8 +24,8 @@ pub(super) fn view<'a>(
     ]
     .spacing(gap::SM)
     .align_y(Center);
-    let content = match &model.notice {
-        Some((failed, message)) => notice(*failed, message),
+    let content = match notice(model) {
+        Some(panel) => panel,
         None => {
             let controls = if split {
                 container(player::controls(model, false))

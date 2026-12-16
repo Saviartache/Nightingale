@@ -17,7 +17,7 @@ pub(super) fn view(model: &Model, track: &Track) -> Option<View<'static>> {
             None
         }
     });
-    let value = reading(model.mini.badge, bitrate, rate);
+    let value = reading(model.config.language, model.mini.badge, bitrate, rate);
     let corners = if value.is_some() {
         border::left(radius::CONTROL)
     } else {
@@ -60,11 +60,13 @@ fn cell(value: String, corners: border::Radius, primary: bool) -> View<'static> 
         .into()
 }
 
-fn reading(mode: Badge, kbps: Option<u32>, hz: Option<u32>) -> Option<String> {
+fn reading(lang: Language, mode: Badge, kbps: Option<u32>, hz: Option<u32>) -> Option<String> {
     let khz = hz.map(|rate| (rate + 500) / 1000);
     match (mode, kbps, khz) {
         (Badge::Both, Some(bits), Some(rate)) => Some(format!("{bits}/{rate}")),
-        (Badge::Frequency, _, Some(rate)) | (_, None, Some(rate)) => Some(format!("{rate} kHz")),
+        (Badge::Frequency, _, Some(rate)) | (_, None, Some(rate)) => {
+            Some(format!("{rate} {}", lang.kilohertz()))
+        }
         (_, Some(bits), _) => Some(bits.to_string()),
         (_, None, None) => None,
     }

@@ -54,12 +54,13 @@ fn draggable(content: View<'_>, side: f32) -> View<'_> {
 }
 
 fn labels<'a>(model: &Model, track: Option<&'a Track>, compact: f32) -> View<'a> {
-    let title = track.map_or("Нет трека", |track| track.title.as_str());
+    let lang = model.config.language;
+    let title = track.map_or(lang.no_track(), |track| track.title.as_str());
     let main = size::LEAD + (size::BODY - size::LEAD) * compact;
     let sub = size::BODY + (size::MICRO - size::BODY) * compact;
     column![
         label(title, main, LabelTone::Normal),
-        player::subtitle(model, track, sub, "Добавьте музыку"),
+        player::subtitle(model, track, sub, lang.add_music()),
     ]
     .spacing(gap::XS * (1.0 - compact))
     .width(Fill)

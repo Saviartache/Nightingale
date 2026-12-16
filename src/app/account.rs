@@ -125,7 +125,7 @@ impl Model {
                 if token.trim().is_empty() && !account.browser_sign_in() {
                     return self.error("Введите OAuth-токен".into());
                 }
-                let login = account.sign_in(std::mem::take(token));
+                let login = account.sign_in_localized(std::mem::take(token), self.config.language);
                 self.dialog = None;
                 self.notice = None;
                 self.login.begin(id, login, false, None)

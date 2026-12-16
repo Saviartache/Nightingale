@@ -7,9 +7,12 @@ async fn toolbar_controls_share_a_vertical_center_at_normal_and_narrow_widths() 
     let mut renderer = super::super::buttons::renderer().await;
 
     // The full-window overlay and mini player have independent toolbars.
-    for width in [WIDTH, 410.0] {
+    for (width, lang) in [WIDTH, 410.0]
+        .into_iter()
+        .flat_map(|w| crate::i18n::Language::ALL.map(|lang| (w, lang)))
+    {
         let size = Size::new(width - 2.0 * gap::MD, CONTROL);
-        let mut view = toolbar(Equalizer::default());
+        let mut view = toolbar(lang, Equalizer::default());
         let mut tree = Tree::new(view.as_widget());
         let widget = view.as_widget_mut();
         let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, size));

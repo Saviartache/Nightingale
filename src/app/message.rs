@@ -137,7 +137,7 @@ pub enum Transfer {
 
 #[derive(Clone)]
 pub enum Message {
-    Boot(Result<Arc<Bootstrap>, String>),
+    Boot(Result<Arc<Bootstrap>, (crate::i18n::Language, String)>),
     Retry,
     Handle(isize),
     ShowLoading(u64),

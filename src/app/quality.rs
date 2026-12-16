@@ -1,5 +1,6 @@
 use crate::core::Track;
 use crate::downloads::Download;
+use crate::i18n::Language;
 use crate::plugins::providers::ProviderRegistry;
 
 pub(super) const MAX_TRACKS: usize = 512;
@@ -15,12 +16,12 @@ impl Quality {
         self.format == source.track.format && self.quality == source.track.quality
     }
 
-    pub(super) fn label(&self) -> String {
+    pub(super) fn label(&self, lang: Language) -> String {
         let format = self.format.to_uppercase();
         if self.quality.is_empty() {
-            format!("{format} · оригинал")
+            format!("{format} · {}", lang.original())
         } else {
-            format!("{format} · {}", self.quality)
+            format!("{format} · {}", lang.quality(&self.quality))
         }
     }
 }

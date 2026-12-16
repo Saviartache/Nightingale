@@ -94,6 +94,24 @@ fn old_config_preserves_playback_defaults_and_new_preferences_round_trip() {
 }
 
 #[test]
+fn language_defaults_to_russian_and_survives_config_updates() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    for (json, language) in [
+        (r#"{"volume":0.4}"#, "ru"),
+        (r#"{"volume":0.4,"language":"en"}"#, "en"),
+        (r#"{"volume":0.4,"language":"ru"}"#, "ru"),
+        (r#"{"volume":0.4,"language":"unknown"}"#, "ru"),
+    ] {
+        let config = serde_json::from_str(json).unwrap();
+        storage.save_config(&config).unwrap();
+        let loaded = storage.config().unwrap();
+        assert_eq!(loaded.volume, 0.4);
+        assert_eq!(serde_json::to_value(loaded).unwrap()["language"], language);
+    }
+}
+
+#[test]
 fn navigation_preferences_default_to_visible_and_round_trip() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();

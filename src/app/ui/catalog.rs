@@ -44,28 +44,31 @@ pub(super) fn view(model: &Model) -> View<'_> {
 }
 
 fn title(model: &Model) -> &str {
+    let lang = model.config.language;
     match &model.catalog.page {
-        Page::Home => "Всё",
-        Page::Library => "Мои плейлисты",
-        Page::Favorites => "Избранное",
-        Page::History => "Недавно слушали",
-        Page::Downloaded => "Скачано",
-        Page::Queue => "Очередь",
-        Page::Service(id) | Page::PublicPlaylist(id, _) => {
-            model.providers.find(id).map_or("Сервис", |p| p.name())
-        }
+        Page::Home => lang.all(),
+        Page::Library => lang.my_playlists(),
+        Page::Favorites => lang.favorites(),
+        Page::History => lang.recently_played(),
+        Page::Downloaded => lang.downloaded(),
+        Page::Queue => lang.queue(),
+        Page::Service(id) | Page::PublicPlaylist(id, _) => model
+            .providers
+            .find(id)
+            .map_or(lang.service(), |p| lang.provider(p.name())),
         Page::Playlist(_, name)
         | Page::Smart(_, name)
         | Page::Artist(name)
         | Page::Album(name, _) => name,
-        Page::Browse(id, item) if item.title.is_empty() => {
-            model.providers.find(id).map_or("Каталог", |p| p.name())
-        }
+        Page::Browse(id, item) if item.title.is_empty() => model
+            .providers
+            .find(id)
+            .map_or(lang.catalog(), |p| lang.provider(p.name())),
         Page::Browse(_, item) => &item.title,
         Page::Search(query) => match query.scope.kind {
-            Some(CatalogKind::Artist) => "Артисты",
-            Some(CatalogKind::Album) => "Альбомы",
-            None => "Результаты поиска",
+            Some(CatalogKind::Artist) => lang.artists(),
+            Some(CatalogKind::Album) => lang.albums(),
+            None => lang.results(),
         },
         Page::Settings | Page::Downloads => unreachable!(),
     }
@@ -143,7 +146,7 @@ fn header(model: &Model) -> View<'_> {
 fn queue_controls(model: &Model) -> View<'_> {
     let mut actions = Row::new().align_y(Center).spacing(gap::SM);
     if model.player.searching() {
-        actions = actions.push(Badge::accent("Подбор…"));
+        actions = actions.push(Badge::accent(model.config.language.picking()));
     }
     actions = actions.push(settings::smart_toggle(model));
     let queue = &model.player.queue;
@@ -167,7 +170,7 @@ fn track_actions(model: &Model) -> View<'_> {
     let page = &model.catalog.page;
     let mut actions = Row::new().align_y(Center).spacing(gap::SM);
     if page.is_album() {
-        actions = actions.push(discovery::album_actions());
+        actions = actions.push(discovery::album_actions(model.config.language));
     } else if matches!(
         page,
         Page::PublicPlaylist(..) | Page::Smart(..) | Page::Queue
@@ -212,7 +215,7 @@ fn playlists(model: &Model) -> View<'_> {
         let entry = row![
             icons::mark(icons::PLAYLIST_MUSIC, font::ICON_SIZE),
             label(name, size::TITLE, LabelTone::Normal),
-            matches!(page, Page::Smart(..)).then(|| Badge::accent("Смарт")),
+            matches!(page, Page::Smart(..)).then(|| Badge::accent(model.config.language.smart())),
             icons::mark(icons::PLAY, font::ICON_SIZE),
         ]
         .spacing(gap::MD)
@@ -229,21 +232,16 @@ fn playlists(model: &Model) -> View<'_> {
 }
 
 fn empty(model: &Model) -> View<'_> {
+    let lang = model.config.language;
     let page = &model.catalog.page;
     let saved_links = matches!(page, Page::Service(id) if model.providers.find(id)
         .is_some_and(|p| !p.capabilities().recommendations));
     let (label, detail) = match page {
         _ if page.filterable() && !model.rows().is_empty() => {
-            ("Нет совпадений", "Измените запрос или сбросьте фильтры.")
+            (lang.no_matches(), lang.change_filters())
         }
-        Page::Smart(..) => (
-            "Нет подходящих треков",
-            "Треки появятся, когда будут соответствовать условиям смарт-плейлиста.",
-        ),
-        Page::Browse(..) => (
-            "Нет доступных записей",
-            "Проверьте доступ к сервису или обновите страницу.",
-        ),
+        Page::Smart(..) => (lang.no_matching_tracks(), lang.smart_hint()),
+        Page::Browse(..) => (lang.no_entries(), lang.check_service()),
         Page::Search(query)
             if query.scope.kind.is_none()
                 && query
@@ -254,10 +252,7 @@ fn empty(model: &Model) -> View<'_> {
                         p.capabilities().external_link && !p.capabilities().search
                     }) =>
         {
-            (
-                "Среди сохранённых треков совпадений нет",
-                "Попробуйте другое название трека или исполнителя.",
-            )
+            (lang.no_saved_matches(), lang.try_title())
         }
         Page::Search(query)
             if query
@@ -266,63 +261,25 @@ fn empty(model: &Model) -> View<'_> {
                 .and_then(|id| model.providers.find(id))
                 .is_some_and(|p| !query.scope.supported_by(p.capabilities())) =>
         {
-            (
-                "Сервис не поддерживает этот тип поиска",
-                "Выберите другой тип поиска или смените сервис.",
-            )
+            (lang.unsupported_search(), lang.change_search())
         }
-        Page::Search(_) => (
-            "Нет совпадений",
-            "Попробуйте другое название трека или исполнителя.",
-        ),
-        Page::Library => (
-            "Плейлистов пока нет",
-            "Чтобы создать плейлист, нажмите на значок списка с плюсом в заголовке.",
-        ),
-        Page::Playlist(..) => (
-            "Плейлист пуст",
-            "Нажмите на значок списка с плюсом рядом с треком и выберите этот плейлист.",
-        ),
-        Page::Service(_) if saved_links => (
-            "Сохранённых записей пока нет",
-            "Найдите трек по названию или исполнителю.",
-        ),
-        Page::Service(_) => (
-            "Подборки пока недоступны",
-            "Обновите список или найдите трек через поиск.",
-        ),
-        Page::PublicPlaylist(..) => (
-            "Нет доступных треков",
-            "Проверьте ссылку и доступ к плейлисту.",
-        ),
-        Page::Favorites => (
-            "Пока нет избранного",
-            "Здесь собираются отмеченные, добавленные в плейлисты и сохранённые на устройстве треки.",
-        ),
-        Page::Queue => (
-            "Очередь пуста",
-            "Запустите музыку или добавьте треки в очередь кнопкой «+».",
-        ),
-        Page::History if !model.config.record_history => (
-            "История выключена",
-            "Включите запись истории в настройках воспроизведения.",
-        ),
-        Page::History => (
-            "Нет прослушиваний",
-            "Здесь появятся треки, которые вы слушали.",
-        ),
-        Page::Downloaded if model.providers.remote().next().is_none() => (
-            "Скачанной музыки пока нет",
-            "Включите провайдер в настройках, чтобы скачивать музыку.",
-        ),
-        Page::Downloaded => (
-            "Скачанной музыки пока нет",
-            "Нажмите кнопку загрузки рядом с треком.",
-        ),
-        _ => (
-            "С чего начнём?",
-            "Перетащите музыку в окно или выберите файлы на устройстве.",
-        ),
+        Page::Search(_) => (lang.no_matches(), lang.try_title()),
+        Page::Library => (lang.no_playlists(), lang.create_hint()),
+        Page::Playlist(..) => (lang.empty_playlist(), lang.playlist_hint()),
+        Page::Service(_) if saved_links => (lang.no_saved(), lang.search_hint()),
+        Page::Service(_) => (lang.no_picks(), lang.refresh_hint()),
+        Page::PublicPlaylist(..) => (lang.no_tracks(), lang.check_playlist()),
+        Page::Favorites => (lang.no_favorites(), lang.favorites_hint()),
+        Page::Queue => (lang.empty_queue(), lang.queue_hint()),
+        Page::History if !model.config.record_history => {
+            (lang.history_disabled(), lang.history_settings())
+        }
+        Page::History => (lang.no_history(), lang.history_hint()),
+        Page::Downloaded if model.providers.remote().next().is_none() => {
+            (lang.no_downloaded(), lang.enable_downloads())
+        }
+        Page::Downloaded => (lang.no_downloaded(), lang.download_hint()),
+        _ => (lang.get_started(), lang.import_hint()),
     };
     let mut body = column![
         icon(icons::MUSIC_NOTE).size(64),
@@ -334,9 +291,10 @@ fn empty(model: &Model) -> View<'_> {
     if matches!(page, Page::Home) {
         let mut actions = row![file_picker()];
         if let Some(service) = model.providers.services().next() {
-            let button = service
-                .icon()
-                .map_or_else(|| Button::secondary(service.name()).hug(), icons::button);
+            let button = service.icon().map_or_else(
+                || Button::secondary(lang.provider(service.name())).hug(),
+                icons::button,
+            );
             actions = actions.push(button.on_press(Msg::Navigate(Page::Service(service.id()))));
         }
         body = body.push(actions.spacing(gap::SM));

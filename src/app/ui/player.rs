@@ -92,27 +92,29 @@ pub(super) fn subtitle<'a>(
     size: f32,
     empty: &'static str,
 ) -> View<'a> {
+    let lang = model.config.language;
     match current {
         _ if model.player.starting() => {
             let status = if model.player.searching() {
-                "Подбираем трек…"
+                lang.picking_track()
             } else {
-                "Подключаемся…"
+                lang.connecting()
             };
             label(status, size, LabelTone::Accent)
         }
-        _ if model.buffering() => label("Буферизация…", size, LabelTone::Accent),
+        _ if model.buffering() => label(lang.buffering(), size, LabelTone::Accent),
         Some(track) => artist(model, track, size),
         None => label(empty, size, LabelTone::Muted),
     }
 }
 
 fn now(model: &Model) -> View<'_> {
+    let lang = model.config.language;
     let current = model.player.queue.current();
-    let title = current.map_or("Нет трека", |t| t.title.as_str());
+    let title = current.map_or(lang.no_track(), |t| t.title.as_str());
     let labels = column![
         label(title, size::TITLE, LabelTone::Normal),
-        subtitle(model, current, size::LEAD, "Добавьте музыку в очередь"),
+        subtitle(model, current, size::LEAD, lang.add_to_queue()),
     ]
     .spacing(gap::XS);
     row![

@@ -33,7 +33,13 @@ async fn mini_import_keeps_playable_files_in_selection_order_on_partial_failure(
     let mut window = chrome::Window::default();
     let drop = Message::Library(Library::Import(paths.clone()));
     assert_eq!(model.mini_update(&mut window, drop).units(), 1);
-    let result = import_for_queue(model.storage.clone(), model.db.clone(), Some(paths)).await;
+    let result = import_for_queue(
+        model.storage.clone(),
+        model.db.clone(),
+        Some(paths),
+        model.config.language,
+    )
+    .await;
     let _ = model.update(Message::MiniImported(result));
     assert_eq!(model.importing, 0);
     let queue = &model.player.queue;

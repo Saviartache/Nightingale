@@ -11,7 +11,13 @@ impl Model {
     pub(super) fn sidebar_services(&self) -> Vec<&dyn MusicProvider> {
         let order = &self.config.service_order;
         let rank = |id: &str| order.iter().position(|key| key == id).unwrap_or(usize::MAX);
-        let letters = |name: &'static str| name.chars().flat_map(char::to_lowercase);
+        let letters = |name: &'static str| {
+            self.config
+                .language
+                .provider(name)
+                .chars()
+                .flat_map(char::to_lowercase)
+        };
         let mut services: Vec<_> = self.providers.services().collect();
         services.sort_unstable_by(|a, b| {
             rank(a.id())

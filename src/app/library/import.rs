@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::Language;
 use std::path::PathBuf;
 
 #[cfg(test)]
@@ -19,10 +20,11 @@ impl Model {
         let track = self.providers.bookmark(&track);
         let storage = self.storage.clone();
         let db = self.db.clone();
+        let lang = self.config.language;
         self.importing += 1;
         Task::perform(
             async move {
-                let Some(file) = picker().pick_file().await else {
+                let Some(file) = picker(lang).pick_file().await else {
                     return Ok(None);
                 };
                 let path = file.path().to_owned();
@@ -58,7 +60,12 @@ impl Model {
     fn start_mini_import(&mut self, paths: Option<Vec<PathBuf>>) -> Task<Message> {
         self.importing += 1;
         self.mini.imports.pending = Some(Vec::new());
-        let job = import_for_queue(self.storage.clone(), self.db.clone(), paths);
+        let job = import_for_queue(
+            self.storage.clone(),
+            self.db.clone(),
+            paths,
+            self.config.language,
+        );
         Task::perform(job, Message::MiniImported)
     }
 
@@ -135,17 +142,17 @@ impl Model {
     }
 }
 
-fn picker() -> rfd::AsyncFileDialog {
+fn picker(lang: Language) -> rfd::AsyncFileDialog {
     rfd::AsyncFileDialog::new()
-        .set_title("Импорт музыки")
+        .set_title(lang.import_music())
         .add_filter(
-            "Аудио",
+            lang.audio(),
             &["mp3", "m4a", "flac", "wav", "ogg", "aiff", "aif"],
         )
 }
 
-pub(super) async fn pick() -> Vec<PathBuf> {
-    picker()
+pub(super) async fn pick(lang: Language) -> Vec<PathBuf> {
+    picker(lang)
         .pick_files()
         .await
         .unwrap_or_default()
@@ -158,10 +165,11 @@ async fn import_for_queue(
     storage: Storage,
     db: Database,
     paths: Option<Vec<PathBuf>>,
+    lang: Language,
 ) -> (Vec<Track>, Option<String>) {
     let paths = match paths {
         Some(paths) => paths,
-        None => pick().await,
+        None => pick(lang).await,
     };
     let mut tracks = Vec::with_capacity(paths.len());
     let report = import(storage, db, paths, |track| tracks.push(track)).await;

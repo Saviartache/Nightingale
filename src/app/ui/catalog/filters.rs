@@ -12,56 +12,44 @@ pub(super) fn summary(model: &Model) -> View<'static> {
         format!("{count} / {total}")
     });
     let save = matches!(model.catalog.page, Page::Favorites | Page::Playlist(..)).then(|| {
-        Button::secondary("Смарт-плейлист")
+        Button::secondary(model.config.language.smart_playlist())
             .hug()
             .on_press(Msg::Dialog(Some(Dialog::SmartPlaylist)))
     });
     row![badge, save].align_y(Center).spacing(gap::SM).into()
 }
 
-impl std::fmt::Display for Sort {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Position => "По порядку",
-            Self::Title => "Название",
-            Self::Artist => "Исполнитель",
-            Self::Album => "Альбом",
-            Self::Duration => "Длительность",
-        })
-    }
-}
-
 pub(super) fn bar(model: &Model) -> View<'_> {
+    let lang = model.config.language;
     let rule = &model.catalog.filters.rule;
     let artist = row![
         icons::mark(icons::ACCOUNT_MUSIC, font::ICON_SIZE),
         label(
-            rule.artist.as_deref().unwrap_or("Все исполнители"),
+            rule.artist.as_deref().unwrap_or(lang.all_artists()),
             size::LEAD,
             LabelTone::Normal
         ),
     ]
     .align_y(Center)
     .spacing(gap::SM);
-    let sort = select(
-        [
-            Sort::Position,
-            Sort::Title,
-            Sort::Artist,
-            Sort::Album,
-            Sort::Duration,
-        ],
-        Some(rule.sort),
-        CONTROL_HEIGHT,
-        |sort| Msg::Filter(Filter::Sort(sort)),
-    );
+    let choices = [
+        Choice(lang.position(), Sort::Position),
+        Choice(lang.title(), Sort::Title),
+        Choice(lang.artist(), Sort::Artist),
+        Choice(lang.album(), Sort::Album),
+        Choice(lang.duration(), Sort::Duration),
+    ];
+    let current = choices.iter().find(|c| c.1 == rule.sort).copied();
+    let sort = select(choices, current, CONTROL_HEIGHT, |Choice(_, sort)| {
+        Msg::Filter(Filter::Sort(sort))
+    });
     let arrow = if rule.descending {
         glyph::ARROW_DOWN
     } else {
         glyph::ARROW_UP
     };
     row![
-        TextInput::new("Поиск в списке", &rule.query)
+        TextInput::new(lang.search_list(), &rule.query)
             .on_input(|s| Msg::Filter(Filter::Query(s)))
             .width(Fill),
         Button::new(artist)
@@ -105,7 +93,7 @@ fn artist_rows(model: &Model) -> View<'_> {
     let picker = &state.picker;
     let count = picker.matches.len();
     if count == 0 {
-        return muted("Исполнители не найдены").into();
+        return muted(model.config.language.no_artists()).into();
     }
     let first = picker.first.min(count.saturating_sub(picker.visible));
     let range = first.saturating_sub(2)..(first + picker.visible + 2).min(count);
