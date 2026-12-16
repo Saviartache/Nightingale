@@ -27,7 +27,7 @@ labels! {
     start_mini: "Начинать с мини-плеера", "Start in mini player mode";
     restore_queue: "Восстанавливать очередь", "Restore queue";
     show_artwork: "Загружать обложки", "Load cover art";
-    obs_widget: "Виджет для OBS", "OBS widget";
+    obs_widget: "Виджет для OBS", "OBS";
     obs_server: "Локальный сервер", "Local server";
     obs_hint: "Показывайте обложку, название трека, исполнителя и время воспроизведения в OBS на этом компьютере.",
         "Show cover art, title, artist and playback time in OBS on this computer.";
