@@ -253,10 +253,10 @@ impl Probe {
     }
 
     async fn play(&self, track: Track, full: bool) -> Result<(), Box<dyn Error>> {
-        let duration = track.duration_ms;
+        let mut duration = track.duration_ms;
         let seek = matches!(
             track.provider.as_str(),
-            "soundcloud" | "spotify" | "realmusic" | "promodj"
+            "soundcloud" | "spotify" | "realmusic" | "promodj" | "jamendo" | "bandcamp"
         ) && duration > 12_000
             && !full;
         let local = track.local_path.clone();
@@ -292,8 +292,16 @@ impl Probe {
                         break;
                     }
                 }
-                Some(PlaybackEvent::Started(_)) => {}
-                Some(PlaybackEvent::Ended) if full && duration.abs_diff(position) <= 1500 => break,
+                Some(PlaybackEvent::Started(ms)) => {
+                    if duration == 0 {
+                        duration = ms;
+                    }
+                }
+                Some(PlaybackEvent::Ended)
+                    if full && duration > 0 && duration.abs_diff(position) <= 1500 =>
+                {
+                    break;
+                }
                 Some(PlaybackEvent::Failed(error)) => {
                     return Err(format!("{error} ({position} ms)").into());
                 }

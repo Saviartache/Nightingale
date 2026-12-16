@@ -24,7 +24,8 @@ pub(crate) fn stream_url(raw: &str) -> Result<Url, String> {
     if url.scheme() != "https"
         || !url.username().is_empty()
         || url.password().is_some()
-        || ((url.port().is_some() || url.query().is_some()) && !temporary_media(&url))
+        || url.port().is_some()
+        || (url.query().is_some() && !temporary_media(&url))
         || url.fragment().is_some()
         || !host.contains('.')
         || host.ends_with(".localhost")
@@ -39,13 +40,6 @@ fn temporary_media(url: &Url) -> bool {
     let Some(host) = url.domain() else {
         return false;
     };
-    #[cfg(feature = "services")]
-    if services::radio(url) {
-        return true;
-    }
-    if url.port().is_some() {
-        return false;
-    }
     #[cfg(feature = "services")]
     if services::signed(url) {
         return true;

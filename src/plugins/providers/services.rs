@@ -21,21 +21,11 @@ mod kion_music;
 mod links;
 #[path = "melon/mod.rs"]
 mod melon;
-#[path = "mixcloud/mod.rs"]
-mod mixcloud;
-#[path = "netease_cloud_music/mod.rs"]
-mod netease_cloud_music;
-#[path = "pandora/mod.rs"]
-mod pandora;
 #[path = "promodj/mod.rs"]
 mod promodj;
 mod provider;
 #[path = "qobuz/mod.rs"]
 mod qobuz;
-#[path = "qq_music/mod.rs"]
-mod qq_music;
-#[path = "radio101/mod.rs"]
-mod radio101;
 #[path = "realmusic/mod.rs"]
 mod realmusic;
 #[path = "tidal/mod.rs"]
@@ -73,13 +63,8 @@ const SITES: &[Site] = &[
     jiosaavn::SITE,
     kion_music::SITE,
     melon::SITE,
-    mixcloud::SITE,
-    netease_cloud_music::SITE,
-    pandora::SITE,
     promodj::SITE,
     qobuz::SITE,
-    qq_music::SITE,
-    radio101::SITE,
     realmusic::SITE,
     tidal::SITE,
     tophit::SITE,

@@ -91,7 +91,7 @@ impl Sources {
                 return false;
             }
         };
-        if provider != track.provider || url.len() > 8192 || provider == "radio101" {
+        if provider != track.provider || url.len() > 8192 {
             return false;
         }
         self.0.truncate(CAPACITY - 1);

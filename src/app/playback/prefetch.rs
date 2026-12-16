@@ -131,11 +131,6 @@ impl Model {
                 && self.config.preload_next
                 && player.is_playing()
                 && track.local_path.is_none()
-                && track.provider != "radio101"
-                && player
-                    .queue
-                    .current()
-                    .is_none_or(|t| t.provider != "radio101")
         });
         let Some(next) = next else {
             if player.ahead.target.is_some() {

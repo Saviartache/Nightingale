@@ -17,7 +17,6 @@ const CASES: &[(&str, &str, &str)] = &[
         "promodj.com/dja.r.1.o.n/tracks/8010161/Evgenarion_Art_Rock_178",
         "rock",
     ),
-    ("radio101", "101.ru/radio/channel/160", "rock"),
     (
         "realmusic",
         "www.realrocks.ru/id207566/music/2123082/",
@@ -54,6 +53,10 @@ async fn check_one(probe: &Probe, id: &str, link: &str, query: &str) -> Result<(
         return Err("Missing title or wrong record".into());
     }
     println!("{id} metadata verified");
+    let mode = std::env::args().nth(3);
+    if mode.as_deref() == Some("--recording") {
+        return probe.play(track, true).await;
+    }
     if service.capabilities().search {
         let results = service.search(query.into(), 0, 10).await?;
         if results.is_empty()
@@ -64,6 +67,7 @@ async fn check_one(probe: &Probe, id: &str, link: &str, query: &str) -> Result<(
             return Err("Missing search results".into());
         }
         println!("{id} search {}", results.len());
+        probe.play(results[0].clone(), false).await?;
         if matches!(id, "promodj" | "realmusic") {
             let later = service.search(query.into(), 30, 10).await?;
             if later.is_empty() || later.iter().all(|t| results.iter().any(|r| r.id == t.id)) {
@@ -78,6 +82,7 @@ async fn check_one(probe: &Probe, id: &str, link: &str, query: &str) -> Result<(
             return Err("Missing chart".into());
         }
         println!("{id} chart {}", results.len());
+        probe.play(results[0].clone(), false).await?;
     }
     if id == "bandcamp" {
         let album = "memoriarecords.bandcamp.com/album/digi-catalog-10";
@@ -86,8 +91,8 @@ async fn check_one(probe: &Probe, id: &str, link: &str, query: &str) -> Result<(
     if !service.capabilities().playback {
         return Err("Missing native playback".into());
     }
-    let full = std::env::args().nth(3).as_deref() == Some("--full");
-    probe.play(track.clone(), full && id != "radio101").await?;
+    let full = mode.as_deref() == Some("--full");
+    probe.play(track.clone(), full).await?;
     if id == "promodj" {
         let mut bookmark = service.bookmark(&track);
         bookmark.artwork = None;

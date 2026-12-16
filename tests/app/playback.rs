@@ -394,16 +394,6 @@ async fn an_end_event_queued_before_pause_cannot_restart_playback() {
 }
 
 #[test]
-fn live_station_addresses_are_not_reused_from_the_previous_broadcast() {
-    let mut sources = Sources::default();
-    let mut radio = track(1);
-    radio.provider = "radio101".into();
-    let source = PlaybackSource::Direct("radio101", "https://example.net/live".into());
-    assert!(!sources.remember(&radio, &source));
-    assert!(sources.get(&radio, |_| true).is_none());
-}
-
-#[test]
 fn recent_sources_use_quality_and_identity_and_evict_least_recently_played() {
     let mut sources = Sources::default();
     for i in 0..5 {

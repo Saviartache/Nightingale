@@ -21,21 +21,10 @@ const LINKS: &[(&str, &str)] = &[
     ),
     ("melon", "www.melon.com/song/detail.htm?songId=603791378"),
     (
-        "mixcloud",
-        "www.mixcloud.com/jjsauma/ambient-dub-selection-4/",
-    ),
-    ("netease_cloud_music", "music.163.com/song?id=186016"),
-    (
-        "pandora",
-        "www.pandora.com/artist/example/album/song/TRabcdef123456789",
-    ),
-    (
         "promodj",
         "promodj.com/dja.r.1.o.n/tracks/8010161/Evgenarion_Art_Rock_178",
     ),
     ("qobuz", "open.qobuz.com/track/26707741"),
-    ("qq_music", "y.qq.com/n/ryqq/songDetail/0039MnYb0qxYhV"),
-    ("radio101", "101.ru/radio/channel/160"),
     ("realmusic", "www.realmusic.ru/id207566/music/2123082/"),
     ("tidal", "tidal.com/track/580223847"),
     ("tophit", "tophit.com/ru/tracks/251446"),
@@ -85,22 +74,14 @@ fn only_full_native_services_are_offered_for_playback() {
 async fn service_catalogs_preserve_the_host_kind_and_stable_identifier() {
     let (_temp, registry) = registry();
     use CatalogKind::{Album, Artist};
-    for (provider, kind, link) in [
-        (
-            "bandcamp",
-            Album,
-            "memoriarecords.bandcamp.com/album/digi-catalog-10",
-        ),
-        (
-            "netease_cloud_music",
-            Artist,
-            "music.163.com/artist?id=6452",
-        ),
+    for link in [
+        "memoriarecords.bandcamp.com/album/digi-catalog-10",
+        "band.bandcamp.com/album/album-name",
     ] {
-        let service = registered(&registry, provider);
+        let service = registered(&registry, "bandcamp");
         let url = Url::parse(&format!("https://{link}")).unwrap();
         let mut item = service.catalog_link(&url).unwrap();
-        assert_eq!(item.kind, kind);
+        assert_eq!(item.kind, Album);
         assert!(!item.id.is_empty());
         let tagged = Url::parse(&format!("{url}#tag")).unwrap();
         assert_eq!(service.catalog_link(&tagged).unwrap(), item);
@@ -135,7 +116,6 @@ async fn public_collections_reject_injected_paths_and_other_domains() {
     let (_temp, registry) = registry();
     for (provider, link) in [
         ("audiomack", "audiomack.com/doskywrld/album/becoming-a-star"),
-        ("netease_cloud_music", "music.163.com/playlist?id=3778678"),
         (
             "jiosaavn",
             "www.jiosaavn.com/album/tu-mil-jaaye-from-king/gvlYlSBDPOc_",

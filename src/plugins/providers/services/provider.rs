@@ -78,7 +78,6 @@ impl MusicProvider for Provider {
             return reason;
         }
         match self.id() {
-            "radio101" => "Поиск станций и прямой эфир",
             "promodj" => "Поиск, воспроизведение и доступные загрузки",
             "jamendo" => "Поиск через CCMusic Search, воспроизведение с Jamendo",
             _ if self.site.search => "Поиск и воспроизведение",
