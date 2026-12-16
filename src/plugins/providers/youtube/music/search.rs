@@ -7,28 +7,46 @@ use std::time::{Duration, Instant};
 
 const LIMIT: usize = 200;
 
-#[derive(Default)]
-pub(in crate::plugins::providers::youtube) struct Search(Mutex<Option<Results>>);
+#[cfg(test)]
+#[path = "../../../../../tests/plugins/providers/search.rs"]
+mod tests;
 
-struct Results {
-    kind: CatalogKind,
+pub(in crate::plugins::providers::youtube) trait Filter:
+    Copy + Eq
+{
+    type Item: Clone;
+
+    fn params(self) -> &'static str;
+    fn parse(self, row: &Value) -> Option<(String, Self::Item)>;
+}
+
+pub(in crate::plugins::providers::youtube) struct Search<K: Filter>(Mutex<Option<Results<K>>>);
+
+impl<K: Filter> Default for Search<K> {
+    fn default() -> Self {
+        Self(Mutex::default())
+    }
+}
+
+struct Results<K: Filter> {
+    kind: K,
     query: String,
     created: Instant,
-    items: Vec<CatalogItem>,
+    items: Vec<K::Item>,
     ids: HashSet<String>,
     cursors: Cursors,
     next: Option<String>,
 }
 
-impl Search {
+impl<K: Filter> Search<K> {
     pub(in crate::plugins::providers::youtube) async fn find(
         &self,
         client: &Client,
-        kind: CatalogKind,
-        query: String,
+        kind: K,
+        query: &str,
         offset: usize,
         limit: usize,
-    ) -> Result<Vec<CatalogItem>, String> {
+    ) -> Result<Vec<K::Item>, String> {
         let query = query.trim();
         if query.is_empty() || limit == 0 || offset >= LIMIT {
             return Ok(Vec::new());
@@ -61,20 +79,21 @@ impl Search {
             .get(offset..end.min(results.items.len()))
             .unwrap_or_default()
             .to_vec();
-        if end < LIMIT && (results.next.is_some() || end <= results.items.len()) {
+        if end < LIMIT && (results.next.is_some() || end < results.items.len()) {
             *self.0.lock().map_err(|_| INVALID)? = Some(results);
         }
         Ok(found)
     }
 }
 
-impl Results {
-    async fn first(client: &Client, kind: CatalogKind, query: &str) -> Result<Self, String> {
-        let params = match kind {
-            CatalogKind::Artist => "EgWKAQIgAWoMEA4QChADEAQQCRAF",
-            CatalogKind::Album => "EgWKAQIYAWoMEA4QChADEAQQCRAF",
-        };
-        let page = request(client, SEARCH, json!({"query":query,"params":params})).await?;
+impl<K: Filter> Results<K> {
+    async fn first(client: &Client, kind: K, query: &str) -> Result<Self, String> {
+        let body = json!({"query":query,"params":kind.params()});
+        let page = request(client, SEARCH, body).await?;
+        Self::parse(kind, query, &page)
+    }
+
+    fn parse(kind: K, query: &str, page: &Value) -> Result<Self, String> {
         let sections = page["contents"]["tabbedSearchResultsRenderer"]["tabs"][0]["tabRenderer"]
             ["content"]["sectionListRenderer"]["contents"]
             .as_array()
@@ -105,14 +124,30 @@ impl Results {
             if self.items.len() == LIMIT {
                 break;
             }
-            if let Some(item) = parse(row, self.kind)
-                && self.ids.insert(item.id.clone())
+            if let Some((id, item)) = self.kind.parse(row)
+                && self.ids.insert(id)
             {
                 self.items.push(item);
             }
         }
         self.next = self.cursors.next(shelf)?;
         Ok(())
+    }
+}
+
+impl Filter for CatalogKind {
+    type Item = CatalogItem;
+
+    fn params(self) -> &'static str {
+        match self {
+            Self::Artist => "EgWKAQIgAWoMEA4QChADEAQQCRAF",
+            Self::Album => "EgWKAQIYAWoMEA4QChADEAQQCRAF",
+        }
+    }
+
+    fn parse(self, row: &Value) -> Option<(String, CatalogItem)> {
+        let item = parse(row, self)?;
+        Some((item.id.clone(), item))
     }
 }
 

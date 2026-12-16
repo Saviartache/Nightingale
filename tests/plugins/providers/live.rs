@@ -96,11 +96,15 @@ async fn run() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     if mode.as_deref() == Some("--pages") {
-        let query = "official music video";
+        let query = "Daft Punk";
         let mut ids = std::collections::HashSet::new();
         for offset in [0, 10, 20] {
             let tracks = provider.search(query.into(), offset, 10).await?;
-            if tracks.len() != 10 || tracks.into_iter().any(|t| !ids.insert(t.id)) {
+            if tracks.len() != 10
+                || tracks
+                    .into_iter()
+                    .any(|t| t.artist.is_empty() || t.duration_ms == 0 || !ids.insert(t.id))
+            {
                 return Err("Missing or repeated music results".into());
             }
         }

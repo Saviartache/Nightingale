@@ -9,16 +9,14 @@ const MAX_PAGES: usize = 16;
 const MAX_RESPONSE: usize = 8 * 1024 * 1024;
 
 pub(super) struct Pages {
-    endpoint: &'static str,
     version: Option<String>,
     target: Option<String>,
     seen: HashSet<String>,
 }
 
 impl Pages {
-    pub fn new(data: &Value, endpoint: &'static str) -> Self {
+    pub fn new(data: &Value) -> Self {
         Self {
-            endpoint,
             version: page::version(data).map(str::to_owned),
             target: None,
             seen: HashSet::new(),
@@ -42,11 +40,9 @@ impl Pages {
         };
         let meta = &command["commandMetadata"]["webCommandMetadata"];
         if meta.get("sendPost").is_some_and(|v| v != true)
-            || meta.get("apiUrl").is_some_and(|v| {
-                v.as_str()
-                    .and_then(|path| path.strip_prefix("/youtubei/v1/"))
-                    != Some(self.endpoint)
-            })
+            || meta
+                .get("apiUrl")
+                .is_some_and(|v| v != "/youtubei/v1/browse")
         {
             return Err(INVALID.into());
         }
@@ -86,11 +82,6 @@ impl Pages {
         client: &Client,
         cursor: String,
     ) -> Result<reqwest::RequestBuilder, String> {
-        let url = match self.endpoint {
-            "browse" => "https://www.youtube.com/youtubei/v1/browse",
-            "search" => "https://www.youtube.com/youtubei/v1/search",
-            _ => return Err(INVALID.into()),
-        };
         let version = self.version.as_deref().ok_or(INVALID)?;
         if self.seen.len() >= MAX_PAGES || self.seen.contains(&cursor) {
             return Err(INVALID.into());
@@ -102,7 +93,7 @@ impl Pages {
         });
         self.seen.insert(cursor);
         Ok(client
-            .post(url)
+            .post("https://www.youtube.com/youtubei/v1/browse")
             .header(header::CONTENT_TYPE, "application/json")
             .timeout(Duration::from_secs(12))
             .body(body.to_string()))

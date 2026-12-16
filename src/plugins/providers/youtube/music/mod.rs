@@ -1,11 +1,13 @@
 mod album;
 mod artist;
 mod search;
+mod song;
 
 use super::{CatalogItem, CatalogKind, CatalogPage, catalog::text, identifier, page, playlist};
 use reqwest::{Client, Url, header};
 pub(super) use search::Search;
 use serde_json::{Value, json};
+pub(super) use song::Songs;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -126,6 +128,7 @@ async fn request(
     let request = client
         .post(endpoint)
         .header(header::CONTENT_TYPE, "application/json")
+        .header(header::ACCEPT_ENCODING, "gzip")
         .timeout(Duration::from_secs(12))
         .body(body.to_string());
     let response = crate::network::get(request)
@@ -134,7 +137,7 @@ async fn request(
     if !response.status().is_success() {
         return Err(format!("{UNAVAILABLE} · HTTP {}", response.status()));
     }
-    let data = page::body(response, 8 * 1024 * 1024).await?;
+    let data = page::document(response, 8 * 1024 * 1024).await?;
     tokio::task::spawn_blocking(move || serde_json::from_slice(&data))
         .await
         .map_err(|_| INVALID)?

@@ -85,15 +85,15 @@ fn from_url(url: &Url) -> Option<Track> {
 
 pub struct YouTubeMusicProvider {
     client: Client,
-    search: catalog::Search,
-    music: music::Search,
+    search: music::Search<music::Songs>,
+    music: music::Search<CatalogKind>,
 }
 
 impl YouTubeMusicProvider {
     pub fn new(client: Client) -> Self {
         Self {
             client,
-            search: catalog::Search::default(),
+            search: music::Search::default(),
             music: music::Search::default(),
         }
     }
@@ -106,10 +106,9 @@ impl YouTubeMusicProvider {
         if let Some(track) = parse_url(query).as_ref().and_then(from_url) {
             return Ok(if offset == 0 { vec![track] } else { Vec::new() });
         }
-        if query.len() > 1024 || query.chars().any(char::is_control) || query.contains("//") {
-            return Err("Недопустимый поисковый запрос".into());
-        }
-        self.search.find(&self.client, query, offset, limit).await
+        self.search
+            .find(&self.client, music::Songs, query, offset, limit)
+            .await
     }
 }
 
@@ -184,7 +183,7 @@ impl MusicProvider for YouTubeMusicProvider {
         limit: usize,
     ) -> Call<'_, Vec<CatalogItem>> {
         Box::pin(async move {
-            let search = self.music.find(&self.client, kind, query, offset, limit);
+            let search = self.music.find(&self.client, kind, &query, offset, limit);
             timeout(Duration::from_secs(19), search)
                 .await
                 .map_err(|_| TIMEOUT)?
@@ -196,7 +195,7 @@ impl MusicProvider for YouTubeMusicProvider {
     }
 
     fn recommendations(&self) -> Call<'_, Vec<Track>> {
-        Box::pin(catalog::recommendations(&self.client))
+        self.search("хиты".into(), 0, 20)
     }
 
     fn playlist(&self, id: String) -> Call<'_, Vec<Track>> {

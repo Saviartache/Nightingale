@@ -190,7 +190,7 @@ fn rejects_a_page_that_ends_before_the_declared_total() {
 
 #[test]
 fn legacy_markers_cannot_redirect_or_change_the_endpoint() {
-    let pages = continuation::Pages::new(&Value::Null, "browse");
+    let pages = continuation::Pages::new(&Value::Null);
     let item = |path| {
         json!({"continuationItemRenderer":{"continuationEndpoint":{
             "commandMetadata":{"webCommandMetadata":{"apiUrl":path}},

@@ -59,19 +59,7 @@ fn append(
 
 pub(super) fn track(row: &Value, artist: &str, album: &str) -> Option<Track> {
     let item = &row["musicResponsiveListItemRenderer"];
-    if item["musicItemRendererDisplayPolicy"] == "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
-        || item["isPlayable"] == false
-    {
-        return None;
-    }
-    let title = column(item, 0);
-    let watch = title["runs"][0]["navigationEndpoint"]["watchEndpoint"]["videoId"].as_str();
-    let id = item["playlistItemData"]["videoId"]
-        .as_str()
-        .or(watch)
-        .filter(|id| valid_id(id) && watch.is_none_or(|other| other == *id))?;
-    let mut track = bookmark(id);
-    track.title = text(title)?;
+    let mut track = recording(item)?;
     track.artist = text(column(item, 1)).unwrap_or_else(|| artist.to_owned());
     track.album = if album.is_empty() {
         (2..=3)
@@ -90,5 +78,22 @@ pub(super) fn track(row: &Value, artist: &str, album: &str) -> Option<Track> {
         .and_then(|label| duration(&label))
         .and_then(|secs| secs.checked_mul(1000))
         .unwrap_or_default();
+    Some(track)
+}
+
+pub(super) fn recording(item: &Value) -> Option<Track> {
+    if item["musicItemRendererDisplayPolicy"] == "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
+        || item["isPlayable"] == false
+    {
+        return None;
+    }
+    let title = column(item, 0);
+    let watch = title["runs"][0]["navigationEndpoint"]["watchEndpoint"]["videoId"].as_str();
+    let id = item["playlistItemData"]["videoId"]
+        .as_str()
+        .or(watch)
+        .filter(|id| valid_id(id) && watch.is_none_or(|other| other == *id))?;
+    let mut track = bookmark(id);
+    track.title = text(title)?;
     Some(track)
 }

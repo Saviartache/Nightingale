@@ -50,7 +50,7 @@ struct Playlist {
 impl Playlist {
     fn first(data: &Value, id: &str) -> Result<Self, String> {
         let list = entries(data, id)?;
-        let mut pages = continuation::Pages::new(data, "browse");
+        let mut pages = continuation::Pages::new(data);
         if let Some(target) = list["targetId"].as_str() {
             pages = pages.for_target(target);
         }

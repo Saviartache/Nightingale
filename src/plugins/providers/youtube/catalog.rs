@@ -1,16 +1,6 @@
-mod search;
-
 use super::{bookmark, valid_id};
 use crate::core::Track;
-use reqwest::Client;
-pub(super) use search::Search;
 use serde_json::Value;
-
-pub(super) async fn recommendations(client: &Client) -> Result<Vec<Track>, String> {
-    let mut page = search::first(client, "official music video").await?;
-    page.tracks.truncate(20);
-    Ok(page.tracks)
-}
 
 pub(super) fn text(field: &Value) -> Option<String> {
     let value = match field["simpleText"].as_str().or_else(|| field.as_str()) {
@@ -99,31 +89,18 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn parses_video_results_without_promoted_entries_or_repeats() {
+    fn parses_playlist_video_without_untrusted_artwork() {
         let item = json!({"videoRenderer": {
             "videoId":"abcdefghijk", "title":{"runs":[{"text":"Song "},{"text":"1"}]},
             "ownerText":{"runs":[{"text":"Artist"}]},
             "thumbnail":{"thumbnails":[{"url":"https://i.ytimg.com.invalid/x"}]},
             "lengthText":{"simpleText":"3:05"}
         }});
-        let mut next = item.clone();
-        next["videoRenderer"]["videoId"] = "ABCDEFGHIJK".into();
-        let data = json!({"contents":{"twoColumnSearchResultsRenderer":{"primaryContents":{
-            "sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[
-                {"adSlotRenderer":next}, item, item, next
-            ]}}]}
-        }}}});
-        let results = search::Results::parse(&data).unwrap();
-        let rows = &results.tracks;
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].title, "Song 1");
-        assert_eq!(rows[0].artist, "Artist");
-        assert_eq!(rows[0].duration_ms, 185_000);
-        assert_eq!(rows[0].artwork, None);
-        assert_eq!(results.slice(0, 1).len(), 1);
-        assert_eq!(results.slice(1, 2), &rows[1..]);
-        assert!(results.slice(3, 10).is_empty());
-        assert!(search::Results::parse(&Value::Null).is_err());
+        let track = video(&item["videoRenderer"]).unwrap();
+        assert_eq!(track.title, "Song 1");
+        assert_eq!(track.artist, "Artist");
+        assert_eq!(track.duration_ms, 185_000);
+        assert_eq!(track.artwork, None);
     }
 
     #[test]
