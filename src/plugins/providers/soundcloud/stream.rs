@@ -1,23 +1,35 @@
-use super::{AudioSource, SoundCloudProvider, UNAVAILABLE, feed, hls};
+use super::{AudioSource, SoundCloudProvider, UNAVAILABLE, api, feed, hls};
 use crate::core::PlaybackSource;
 use reqwest::Url;
 
 impl SoundCloudProvider {
     pub(super) async fn audio(&self, media: &feed::Media, id: &str) -> Result<AudioSource, String> {
-        let mut failed = if self.api.configured() {
-            match self.aac(media).await {
-                Ok(source) => return Ok(source),
-                Err(error) => Some(error),
+        let mut failed = None;
+        let mut public = media.variants.iter().peekable();
+        let mut configured = self.api.configured();
+        let mut alternate = Vec::new().into_iter().peekable();
+        loop {
+            let rate = public.peek().map_or(0, |v| v.rate);
+            // Avoid an account request when the public page offers equal or better audio.
+            if configured && rate < api::BEST_RATE {
+                configured = false;
+                match self.api.streams(&self.client, media.track).await {
+                    Ok(streams) => alternate = streams.into_iter().peekable(),
+                    Err(error) => failed = Some(error),
+                }
             }
-        } else {
-            None
-        };
-        for variant in &media.variants {
-            let result = async {
-                let url = variant.playlist(&self.client).await?;
-                self.hls(url, variant.rate, media.duration_ms).await
+            let (playlist, rate) = if let Some((url, rate)) = alternate.next_if(|v| v.1 > rate) {
+                (Ok(url), rate)
+            } else if let Some(variant) = public.next() {
+                (variant.playlist(&self.client).await, variant.rate)
+            } else {
+                break;
             };
-            match result.await {
+            let result = match playlist {
+                Ok(url) => self.hls(url, rate, media.duration_ms).await,
+                Err(error) => Err(error),
+            };
+            match result {
                 Ok(source) => return Ok(source),
                 Err(error) => failed = Some(error),
             }
@@ -26,18 +38,6 @@ impl SoundCloudProvider {
             Ok(Some(url)) => Ok(mp3(url)),
             Ok(None) | Err(_) => Err(failed.unwrap_or_else(|| UNAVAILABLE.into())),
         }
-    }
-
-    async fn aac(&self, media: &feed::Media) -> Result<AudioSource, String> {
-        let variants = self.api.streams(&self.client, media.track).await?;
-        let mut failure = None;
-        for (url, rate) in variants {
-            match self.hls(url, rate, media.duration_ms).await {
-                Ok(source) => return Ok(source),
-                Err(error) => failure = Some(error),
-            }
-        }
-        Err(failure.unwrap_or_else(|| UNAVAILABLE.into()))
     }
 
     async fn hls(&self, url: Url, rate: u16, duration: u64) -> Result<AudioSource, String> {

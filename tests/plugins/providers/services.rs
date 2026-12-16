@@ -75,7 +75,8 @@ pub(super) async fn check(mut probe: Probe) -> Result<(), Box<dyn Error>> {
             let track = provider
                 .metadata(probe.registry.track_link(link)?.id)
                 .await?;
-            probe.play(track, false).await?;
+            let full = std::env::args().nth(3).as_deref() == Some("--full");
+            probe.play(track, full).await?;
             println!("SoundCloud playback without RSS verified");
             use nightingale::plugins::providers::CatalogKind;
             for kind in [CatalogKind::Artist, CatalogKind::Album] {

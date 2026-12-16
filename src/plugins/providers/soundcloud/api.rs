@@ -15,6 +15,7 @@ use std::time::Duration;
 
 const BAD_LOCATION: &str = "SoundCloud вернул неверный адрес аудиопотока";
 const OFFLINE: &str = "Не удалось подключиться к SoundCloud";
+pub(super) const BEST_RATE: u16 = 160;
 
 pub(super) struct Api(Option<auth::Access>);
 
@@ -92,7 +93,7 @@ async fn select(
     body: &str,
 ) -> Result<Vec<(Url, u16)>, String> {
     let data: Streams = serde_json::from_str(body).map_err(|_| INCOMPLETE)?;
-    let variants = [(data.hls_aac_160_url, 160), (data.hls_aac_96_url, 96)];
+    let variants = [(data.hls_aac_160_url, BEST_RATE), (data.hls_aac_96_url, 96)];
     let requests = variants.into_iter().filter_map(|(raw, rate)| {
         let raw = raw?;
         Some(async move { resolve(client, url, auth, &raw).await.map(|u| (u, rate)) })

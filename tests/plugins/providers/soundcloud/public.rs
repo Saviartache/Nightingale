@@ -30,6 +30,25 @@ fn selects_full_aac_in_quality_order_without_duplicate_requests() {
 }
 
 #[test]
+fn ranks_only_full_advertised_aac_and_bounds_attempts() {
+    let mut cut = variant("aac_320k");
+    cut["snipped"] = true.into();
+    let streams = Streams {
+        transcodings: vec![
+            variant("aac_64k"),
+            variant("aac_96k"),
+            cut,
+            variant("aac_256k"),
+            variant("aac_160k"),
+            variant("aac_256k"),
+        ],
+    };
+    let variants = streams.variants(293, 213890, Some(APP), Some("test"));
+    let rates: Vec<_> = variants.iter().map(|v| v.rate).collect();
+    assert_eq!(rates, [256, 160, 96]);
+}
+
+#[test]
 fn rejects_snippets_foreign_urls_and_unsupported_transcodings() {
     for (field, bad) in [
         ("url", json!(URL.replace(".com/", ".com.example/"))),
@@ -40,6 +59,11 @@ fn rejects_snippets_foreign_urls_and_unsupported_transcodings() {
         ("snipped", Value::Null),
         ("duration", json!(30000)),
         ("preset", json!("abr_sq")),
+        ("preset", json!("aac_160k_preview")),
+        ("preset", json!("aac_0k")),
+        ("preset", json!("aac_+320k")),
+        ("preset", json!("aac_9999k")),
+        ("preset", json!("aac_096k")),
         ("format", json!({"protocol":"encrypted-hls"})),
     ] {
         let mut data = variant("aac_160k");

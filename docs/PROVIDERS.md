@@ -178,18 +178,18 @@ Nightingale проверяет варианты из `/tracks/<id>/download-info
 
 ## SoundCloud
 
-Вставьте [ссылку на трек](https://soundcloud.com/faddydj/droope-x-faddy-x-edusx-que-no-pare-original-mix)
-в поиск, нажмите **Enter**, затем кнопку воспроизведения. Nightingale запускает
-запись в своём плеере без браузера и WebView. Работают очередь, пауза,
-перемотка и эквалайзер. Скачивание отключено.
+Выберите **SoundCloud** в боковом меню. Введите название или имя исполнителя,
+нажмите **Enter** и запустите трек. Работают очередь, пауза, перемотка и эквалайзер.
+Скачивание отключено.
 
-* **Без настройки** плеер получает публичный поток AAC с мобильной страницы трека.
-  Сначала он выбирает 160 кбит/с, затем 96 кбит/с. Если оба недоступны, проверяет
+* **Без настройки** плеер выбирает до трёх полных потоков AAC с мобильной страницы
+  трека и проверяет их по убыванию битрейта. Если они недоступны, проверяет
   MP3 из [открытой RSS-ленты автора](https://help.soundcloud.com/hc/en-us/articles/115003451347-Adding-tracks-to-your-RSS-feed).
   Пример записи без RSS — [Flickermood](https://soundcloud.com/forss/flickermood).
   Плеер сверяет идентификатор и длительность записи и отклоняет отрывки.
-* **С доступом к API** плеер сначала запрашивает [AAC HLS](https://developers.soundcloud.com/blog/api-streaming-urls/)
-  через API и при необходимости переходит к публичным источникам.
+* **С доступом к API** плеер также проверяет доступные [AAC HLS](https://developers.soundcloud.com/blog/api-streaming-urls/)
+  перед переходом к качеству ниже 160 кбит/с. При равном битрейте приоритет
+  у публичного потока.
   Перед запуском задайте `NIGHTINGALE_SOUNDCLOUD_CLIENT_ID` и
   `NIGHTINGALE_SOUNDCLOUD_CLIENT_SECRET` своего [приложения SoundCloud](https://developers.soundcloud.com/docs/api/guide).
   Можно передать готовый `NIGHTINGALE_SOUNDCLOUD_ACCESS_TOKEN`. Он имеет
@@ -209,6 +209,7 @@ Nightingale проверяет варианты из `/tracks/<id>/download-info
 Команда `cargo run --locked --example public-media -- --services soundcloud`
 проверяет поиск, тренды, сет, артиста и альбом во временной медиатеке.
 Проверка воспроизводит две записи с нулевой громкостью и перематывает их.
+Добавьте `--full`, чтобы проверить воспроизведение второй записи до конца.
 
 ## Поиск и плейлисты YouTube Music
 
