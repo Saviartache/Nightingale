@@ -5,7 +5,7 @@ pub use filters::{Filters, RequestFilter};
 pub(crate) use policy::stream_url;
 pub use policy::{PublicResolver, public_url};
 
-use reqwest::{RequestBuilder, Response};
+use reqwest::{Method, RequestBuilder, Response, StatusCode, header};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,16 +23,32 @@ pub fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Retry one transient connection failure, never an HTTP rejection or a partial body.
+#[cfg(test)]
+#[path = "../../tests/network/retry.rs"]
+mod retry;
+
+/// One retry before any response bytes have been handed to a consumer.
 pub(crate) async fn get(request: RequestBuilder) -> reqwest::Result<Response> {
+    let (client, request) = request.build_split();
+    let request = request?;
+    let read = matches!(*request.method(), Method::GET | Method::HEAD);
     let retry = request.try_clone();
-    let result = request.send().await;
-    if let Err(error) = &result
-        && (error.is_timeout() || error.is_connect())
-        && let Some(request) = retry
-    {
+    let result = client.execute(request).await;
+    let transient = match &result {
+        Err(error) => error.is_connect() || (read && error.is_timeout()),
+        Ok(response) => {
+            read && matches!(
+                response.status(),
+                StatusCode::BAD_GATEWAY
+                    | StatusCode::SERVICE_UNAVAILABLE
+                    | StatusCode::GATEWAY_TIMEOUT
+            ) && !response.headers().contains_key(header::RETRY_AFTER)
+        }
+    };
+    if transient && let Some(request) = retry {
+        drop(result);
         tokio::time::sleep(Duration::from_millis(350)).await;
-        return request.send().await;
+        return client.execute(request).await;
     }
     result
 }

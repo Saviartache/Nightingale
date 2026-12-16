@@ -18,9 +18,7 @@ pub(super) fn field<T: DeserializeOwned>(data: &str, key: &str) -> Result<T, Str
 }
 
 async fn receive(request: RequestBuilder, limit: usize) -> Result<String, String> {
-    let mut response = request
-        .timeout(Duration::from_secs(12))
-        .send()
+    let mut response = crate::network::get(request.timeout(Duration::from_secs(12)))
         .await
         .map_err(|_| UNAVAILABLE)?;
     if !response.status().is_success() {
