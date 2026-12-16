@@ -94,7 +94,7 @@ async fn loopback_accepts_the_real_callback_despite_unrelated_browser_connection
         assert!(!reply.contains(STATE));
     };
     let (result, ()) = tokio::join!(
-        timeout(Duration::from_secs(5), receive(listener, STATE)),
+        timeout(Duration::from_secs(5), callback(listener, STATE)),
         client
     );
     assert_eq!(result.unwrap().unwrap(), "AQ-secret=");
@@ -105,7 +105,7 @@ async fn loopback_denial_finishes_without_reflecting_input() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let address = listener.local_addr().unwrap();
     let (result, reply) = tokio::join!(
-        timeout(Duration::from_secs(5), receive(listener, STATE)),
+        timeout(Duration::from_secs(5), callback(listener, STATE)),
         send(address, "/login?error=access_denied&state=state_123")
     );
     assert!(result.unwrap().unwrap_err().contains("отменён"));
