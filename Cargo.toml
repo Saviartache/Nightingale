@@ -28,13 +28,10 @@ required-features = ["yandex"]
 [features]
 default = [
     "desktop", "youtube", "hitmo", "yandex", "zaycev", "adblock",
-    "archive", "audius", "soundcloud", "spotify", "services",
+    "soundcloud", "spotify",
 ]
 storage = ["dep:dirs", "dep:serde_json", "dep:tempfile"]
 catalog = ["storage", "dep:image", "dep:lofty", "dep:rusqlite", "dep:sha2"]
-services = ["catalog", "dep:opus-pure"]
-archive = ["catalog", "dep:open"]
-audius = ["catalog", "dep:open"]
 soundcloud = ["catalog", "dep:open", "dep:roxmltree"]
 spotify = [
     "catalog", "dep:open", "dep:base64", "dep:getrandom", "dep:httparse", "dep:librespot-core",
@@ -85,7 +82,6 @@ librespot-core = { package = "spotatui-librespot-core", version = "=0.8.10", def
 librespot-playback = { package = "spotatui-librespot-playback", version = "=0.8.10", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs"], optional = true }
 open = { version = "5.4.5", optional = true }
-opus-pure = { version = "=0.2.6", optional = true }
 tempfile = { version = "3.27.0", optional = true }
 image = { version = "0.25.10", optional = true, default-features = false, features = ["png", "jpeg", "webp"] }
 rfd = { version = "0.18.0", optional = true }

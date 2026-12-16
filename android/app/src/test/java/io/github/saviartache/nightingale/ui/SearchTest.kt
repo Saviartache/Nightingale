@@ -5,12 +5,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SearchTest {
-    private val providers = listOf("Audius", "YouTube Music")
+    private val providers = listOf("SoundCloud", "YouTube Music")
 
     @Test
     fun emptyGlobalRequestReturnsHomeAndEmptyServiceRequestOpensRecommendations() {
         assertEquals(SearchTarget("browse", "home"), searchTarget("   ", "", providers))
-        assertEquals(SearchTarget("search", "", 1), searchTarget("", "Audius", providers))
+        assertEquals(SearchTarget("search", "", 1), searchTarget("", "SoundCloud", providers))
     }
 
     @Test
@@ -29,7 +29,7 @@ class SearchTest {
     @Test
     fun pastedUrlsOnlyReachTheLinkResolver() {
         for (link in listOf("https://example.org/song.mp3", "http://example.org", "//example.org")) {
-            assertEquals(SearchTarget("link", link), searchTarget(" $link ", "Audius", providers))
+            assertEquals(SearchTarget("link", link), searchTarget(" $link ", "SoundCloud", providers))
         }
     }
 }

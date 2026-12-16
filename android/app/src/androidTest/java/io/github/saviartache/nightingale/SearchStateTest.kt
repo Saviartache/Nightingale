@@ -13,12 +13,12 @@ class SearchStateTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.search.query.edit { append("Ночной джаз") }
-                activity.search.service = "Audius"
+                activity.search.service = "SoundCloud"
             }
             scenario.recreate()
             scenario.onActivity { activity ->
                 assertEquals("Ночной джаз", activity.search.query.text.toString())
-                assertEquals("Audius", activity.search.service)
+                assertEquals("SoundCloud", activity.search.service)
             }
         }
     }

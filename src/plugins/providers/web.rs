@@ -1,13 +1,6 @@
 use reqwest::Response;
 
-#[cfg(any(
-    feature = "archive",
-    feature = "audius",
-    feature = "services",
-    feature = "soundcloud",
-    feature = "yandex",
-    feature = "zaycev"
-))]
+#[cfg(any(feature = "soundcloud", feature = "yandex", feature = "zaycev"))]
 pub(super) async fn fetch(
     request: reqwest::RequestBuilder,
     service: &str,
@@ -52,14 +45,6 @@ pub(super) async fn body(
     String::from_utf8(data).map_err(|_| format!("Ответ {service} имеет неверную кодировку"))
 }
 
-#[cfg(any(
-    feature = "archive",
-    feature = "audius",
-    feature = "soundcloud",
-    feature = "spotify",
-    feature = "yandex",
-    feature = "zaycev"
-))]
 pub(super) async fn open(url: reqwest::Url) -> Result<(), String> {
     if super::registry::parse_url(url.as_str()).is_none() {
         return Err("Недопустимый адрес сервиса".into());

@@ -1,6 +1,6 @@
 use super::http::{Clip, Remote, Session};
 use super::segments::{Reader, buffer};
-use super::worker::{Input, Interrupt, probe_recording};
+use super::worker::{Input, Interrupt, skip_empty_id3};
 use crate::core::{PlaybackSource, Segments};
 use rodio::{Decoder, Source};
 use std::io::Cursor;
@@ -51,12 +51,8 @@ impl Preview {
                 (Box::new(reader), stream.0.size())
             }
         };
-        if matches!(self.input, Recording::Clip(_))
-            && len >= 36
-            && probe_recording(reader.as_mut()).ok()?
-        {
-            #[cfg(feature = "services")]
-            return Some(super::opus::Audio::open(reader, self.failed.clone()).ok()?);
+        if matches!(self.input, Recording::Clip(_)) && len >= 10 {
+            skip_empty_id3(reader.as_mut()).ok()?;
         }
         let decoder = Decoder::builder()
             .with_data(reader)

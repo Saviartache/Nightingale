@@ -3,18 +3,6 @@ use nightingale::plugins::providers::builtins;
 
 const CASES: &[(&str, &str, &str, &str)] = &[
     (
-        "audius",
-        "https://audius.co/masego/you-gon-learn-some-jazz-today-52158",
-        "jazz",
-        "https://audius.co/masego/album/loose-thoughts-5614",
-    ),
-    (
-        "archive",
-        "https://archive.org/download/DWK123/ProleteR_-_01_-_April_Showers.mp3",
-        "ProleteR",
-        "https://archive.org/details/DWK123",
-    ),
-    (
         "soundcloud",
         "https://soundcloud.com/faddydj/droope-x-faddy-x-edusx-que-no-pare-original-mix",
         "Forss",

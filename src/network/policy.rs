@@ -20,12 +20,13 @@ pub(crate) fn stream_url(raw: &str) -> Result<Url, String> {
         return Err(invalid.into());
     }
     let url = Url::parse(raw.trim()).map_err(|_| invalid)?;
-    let host = url.domain().ok_or(invalid)?.trim_end_matches('.');
+    let domain = url.domain().ok_or(invalid)?;
+    let host = domain.trim_end_matches('.');
     if url.scheme() != "https"
         || !url.username().is_empty()
         || url.password().is_some()
         || url.port().is_some()
-        || (url.query().is_some() && !temporary_media(&url))
+        || (url.query().is_some() && !signed_media(domain, url.path()))
         || url.fragment().is_some()
         || !host.contains('.')
         || host.ends_with(".localhost")
@@ -36,30 +37,12 @@ pub(crate) fn stream_url(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-fn temporary_media(url: &Url) -> bool {
-    let Some(host) = url.domain() else {
-        return false;
-    };
-    #[cfg(feature = "services")]
-    if services::signed(url) {
-        return true;
-    }
-    signed_media(host, url.path())
-}
-
-#[cfg(feature = "services")]
-mod services;
-
 fn signed_media(host: &str, path: &str) -> bool {
     #[cfg(feature = "soundcloud")]
     if crate::config::network::soundcloud_media(host, path)
         || (path.ends_with(".m3u8") && crate::config::network::soundcloud_hls(host, path))
     {
         return true;
-    }
-    #[cfg(feature = "audius")]
-    if host == crate::config::network::AUDIUS_CDN {
-        return crate::config::network::audius_content(path).is_some();
     }
     SIGNED_MEDIA
         .iter()
@@ -92,10 +75,6 @@ fn tunnel_address(host: &str, ip: IpAddr) -> bool {
     }
     #[cfg(feature = "zaycev")]
     if crate::config::network::zaycev_cdn(host) {
-        return true;
-    }
-    #[cfg(feature = "services")]
-    if crate::config::network::SERVICE_HOSTS.contains(&host) {
         return true;
     }
     TUNNEL_HOSTS.contains(&host) || TUNNEL_SUFFIXES.iter().any(|&suffix| host.ends_with(suffix))

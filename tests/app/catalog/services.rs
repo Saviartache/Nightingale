@@ -29,13 +29,12 @@ async fn search_in_bookmarks_is_local_and_limited_to_the_selected_service() {
     assert!(!results.more);
 }
 
-#[cfg(feature = "services")]
 #[tokio::test]
 async fn unavailable_services_do_not_enter_the_queue_but_local_copies_can_play() {
     let (_temp, mut model) = opened_catalog().await;
-    let unavailable = Service("deezer").track("track/12");
-    let song = Service("bandcamp").track("band/track/song");
-    let mut local = Service("deezer").track("track/23");
+    let unavailable = Service("removed").track("track/12");
+    let song = Service::playable(&mut model).track("song");
+    let mut local = Service("removed").track("track/23");
     local.local_path = Some("music/own-copy.mp3".into());
     model.catalog.page = Page::Playlist(3, "Mixed".into());
     model.catalog.tracks = vec![song.clone(), unavailable, local.clone()];

@@ -2,8 +2,6 @@ package io.github.saviartache.nightingale
 
 internal object DemoMusic {
     val providers = mapOf(
-        "archive" to "Internet Archive",
-        "audius" to "Audius",
         "hitmo" to "Hitmo",
         "soundcloud" to "SoundCloud",
         "youtube" to "YouTube Music",
@@ -40,17 +38,17 @@ internal object DemoMusic {
         song("1", "Afterglow", "Luna Parade", "Coastal Radio", 203, "youtube"),
         song("2", "Высота", "Северный сад", "Выше крыш", 192, "hitmo", downloaded = true),
         song("3", "Paper Planes", "Eli North", "Still Motion", 266, "soundcloud", favorite = true),
-        song("4", "Без слов", "Лето внутри", "Два на два", 217, "audius"),
+        song("4", "Без слов", "Лето внутри", "Два на два", 217, "hitmo"),
         song("5", "Night Transit", "Orbit Avenue", "Inbound", 312, "youtube", favorite = true, downloaded = true),
         song("6", "До рассвета", "Пятый причал", "Маяки", 189, "zaycev"),
-        song("7", "November Rainfall", "Theo Vale Trio", "Studio Sessions", 281, "archive"),
+        song("7", "November Rainfall", "Theo Vale Trio", "Studio Sessions", 281, "soundcloud"),
         song("2", "Там, где снег", "Северный сад", "Выше крыш", 244, "hitmo"),
         song("0", "Дальний свет", "Тихий берег", "По линии света", 178, "local"),
         song("5", "Last Platform", "Orbit Avenue", "Inbound", 258, "youtube"),
         song("3", "Homebound", "Eli North", "Still Motion", 211, "soundcloud"),
         song("4", "Август", "Лето внутри", "Два на два", 193, "zaycev", favorite = true),
-        song("1", "Low Tide", "Luna Parade", "Coastal Radio", 227, "audius"),
-        song("7", "Blue Room", "Theo Vale Trio", "Studio Sessions", 341, "archive"),
+        song("1", "Low Tide", "Luna Parade", "Coastal Radio", 227, "soundcloud"),
+        song("7", "Blue Room", "Theo Vale Trio", "Studio Sessions", 341, "soundcloud"),
         song("6", "Имена", "Пятый причал", "Маяки", 204, "direct"),
     )
     val imports = listOf(

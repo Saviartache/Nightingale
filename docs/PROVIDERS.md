@@ -5,8 +5,6 @@
 | `local` | Общий каталог SQLite, избранное, локальные плейлисты и рекомендации по истории | Импорт и воспроизведение собственных файлов |
 | [`spotify`](#spotify) | Треки, артисты, альбомы, плейлисты и личный топ после входа | Нативное воспроизведение с Premium через librespot, без скачивания |
 | [`soundcloud`](#soundcloud) | Треки, артисты, альбомы, тренды и сеты | Публичные AAC HLS и MP3 из RSS, без скачивания |
-| [`audius`](#audius-и-internet-archive) | Поиск, популярные треки, плейлисты и альбомы | Публичные MP3 в плеере |
-| [`archive`](#audius-и-internet-archive) | Поиск по музыкальным коллекциям Internet Archive и альбомы по ссылке | Открытые MP3 в плеере |
 | `direct` | Добавление постоянной HTTPS-ссылки | Разрешённый оригинал или его локальная копия |
 | [`hitmo`](#hitmo) | Треки, артисты, дискографии, альбомы и топ | Поток MP3 и загрузка доступных записей |
 | [`yandex`](#яндекс-музыка) | После входа с Плюсом доступны чарт, треки, исполнители, альбомы и плейлисты | Только полные MP3, без скачивания |
@@ -208,30 +206,9 @@ Nightingale проверяет варианты из `/tracks/<id>/download-info
 При разработке изучены [HLS в sctui](https://github.com/Illogicalll/sctui/blob/6e49f78ddc20d3a6cf5b594e70a27f8554d80ba3/src/player/stream/hls.rs)
 и [чтение RSS в venox_site](https://github.com/AfkaraLP/venox_site/blob/91ac399a3915155383a21d6b0439af12d5f60e16/backend/src/model/soundcloud.rs).
 
-## Audius и Internet Archive
-
-* **Audius** использует [REST API](https://docs.audius.co/api/). В поиск можно
-  вставить ссылку на [трек](https://audius.co/masego/you-gon-learn-some-jazz-today-52158),
-  [альбом](https://audius.co/masego/album/loose-thoughts-5614) или плейлист.
-  Плеер запрашивает адрес MP3 перед воспроизведением и проверяет узел хранения
-  и идентификатор аудио. Временный адрес в медиатеку не записывается.
-* **Internet Archive** ищет в Netlabels и Free Music Archive. Поиск проверяет
-  MP3 из трёх самых скачиваемых релизов по запросу. Можно открыть
-  [релиз целиком](https://archive.org/details/DWK123) или указать ссылку на
-  конкретный MP3 по пути `archive.org/download/<идентификатор>/<файл>`.
-  [Метаданные](https://archive.org/developers/md-read.html) определяют порядок
-  треков и доступность файлов.
-
-Оба плагина открывают списки до 500 записей и воспроизводят доступные MP3
-без скачивания на диск. Команда `cargo run --locked --example public-media -- --services`
-проверяет четыре сервиса во временной медиатеке и запускает начало трёх
-аудиозаписей с нулевой громкостью. Для проверки одного сервиса добавьте его
-идентификатор после `--services`.
-
-При разработке изучены [SpinLog](https://github.com/Type-KMT/SpinLog/commit/c49d9ba86b091fec8c72add92085f6ac972966b1),
-[music_plr](https://github.com/GooseOb/music_plr/blob/cbcd14cc256e19c150914a457067f4194c7bfaf4/src/infrastructure/providers/backends/soundcloud.rs),
-[EchoX](https://github.com/dnysaz/echox/blob/main/src/lib/api.ts)
-и [Mopidy Internet Archive](https://github.com/tkem/mopidy-internetarchive/blob/622b7f2f9dacb8469d76d1563709d2b268705549/src/mopidy_internetarchive/client.py).
+Команда `cargo run --locked --example public-media -- --services soundcloud`
+проверяет поиск, тренды, сет, артиста и альбом во временной медиатеке.
+Проверка воспроизводит две записи с нулевой громкостью и перематывает их.
 
 ## Поиск и плейлисты YouTube Music
 

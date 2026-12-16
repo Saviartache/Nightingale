@@ -11,18 +11,21 @@ async fn only_enabled_native_services_are_included_in_playback() {
     let (events, _receiver) = mpsc::channel(20);
     let s = Services::new(temp.path().join("store"), events).unwrap();
     let link = |raw| s.providers.track_link(raw).unwrap();
-    let song = link("https://band.bandcamp.com/track/one");
+    let song = link("https://soundcloud.com/forss/flickermood");
     let external = nightingale::core::Track {
-        provider: "tidal".into(),
-        id: "tidal:track/123".into(),
+        provider: "removed".into(),
+        id: "removed:track/123".into(),
         source_id: "track/123".into(),
         ..Default::default()
     };
     let info = track(&s, &song);
-    assert_eq!(info["service"]["name"], "Bandcamp");
+    assert_eq!(info["service"]["name"], "SoundCloud");
     assert!(info["service"].get("url").is_none());
     assert!(query::providers(&s).all(|p| p.capabilities().playback));
-    assert!(query::providers(&s).all(|p| p.id() != "deezer"));
+    assert_eq!(
+        query::providers(&s).map(|p| p.id()).collect::<Vec<_>>(),
+        ["hitmo", "soundcloud", "youtube", "zaycev"]
+    );
     let mut browser = Browser::default();
     let batch = Batch {
         tracks: vec![external.clone(), song.clone()],
@@ -44,15 +47,18 @@ async fn only_enabled_native_services_are_included_in_playback() {
 async fn services_without_a_chart_show_saved_music_on_their_home_page() {
     let temp = tempfile::tempdir().unwrap();
     let (events, _receiver) = mpsc::channel(20);
-    let s = Services::new(temp.path().join("store"), events).unwrap();
-    let mut song = s
-        .providers
-        .track_link("https://www.jamendo.com/track/32/song")
-        .unwrap();
-    song.title = "Morning".into();
+    let mut s = Services::new(temp.path().join("store"), events).unwrap();
+    s.providers.register(super::TestProvider).unwrap();
+    let song = nightingale::core::Track {
+        id: "test:32".into(),
+        provider: "test".into(),
+        source_id: "32".into(),
+        title: "Morning".into(),
+        ..Default::default()
+    };
     s.db.upsert(song.clone()).await.unwrap();
     let idx = query::providers(&s)
-        .position(|p| p.id() == "jamendo" && !p.capabilities().recommendations)
+        .position(|p| p.id() == "test" && !p.capabilities().recommendations)
         .unwrap();
     let mut browser = Browser::default();
     let page = Page::search(&s, "", idx as i64 + 1).unwrap();

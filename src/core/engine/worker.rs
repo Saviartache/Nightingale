@@ -22,20 +22,14 @@ mod tests;
 pub(super) trait Input: Read + Seek + Send + Sync {}
 impl<T: Read + Seek + Send + Sync> Input for T {}
 
-pub(super) fn probe_recording(reader: &mut dyn Input) -> std::io::Result<bool> {
-    let mut header = [0; 36];
+pub(super) fn skip_empty_id3(reader: &mut dyn Input) -> std::io::Result<()> {
+    let mut header = [0; 10];
     reader.read_exact(&mut header)?;
     // Symphonia seeks outside the tag when an ID3v2 header has no payload.
-    let start = if matches!(
-        &header[..10],
-        b"ID3\x04\0\0\0\0\0\0" | b"ID3\x03\0\0\0\0\0\0"
-    ) {
-        10
-    } else {
-        0
-    };
-    reader.seek_relative(start - header.len() as i64)?;
-    Ok(header.starts_with(b"OggS") && header[26] == 1 && &header[28..] == b"OpusHead")
+    if !matches!(&header, b"ID3\x04\0\0\0\0\0\0" | b"ID3\x03\0\0\0\0\0\0") {
+        reader.seek_relative(-(header.len() as i64))?;
+    }
+    Ok(())
 }
 
 pub(super) struct Worker {
@@ -47,11 +41,7 @@ pub(super) struct Worker {
     pub sample_rate: Arc<AtomicU32>,
 }
 
-enum Decoded {
-    Standard(Decoder<Box<dyn Input>>, bool),
-    #[cfg(feature = "services")]
-    Opus(Box<super::opus::Audio>),
-}
+type Decoded = (Decoder<Box<dyn Input>>, bool);
 
 #[derive(Clone)]
 pub(super) struct Interrupt {
@@ -201,15 +191,9 @@ impl Worker {
             )?;
             self.render(source, request, interrupt, previous, audio, true)?
         } else {
-            match self.decode(source, request, interrupt.clone(), failed.clone())? {
-                Decoded::Standard(decoder, seekable) => {
-                    self.render(source, request, interrupt, previous, decoder, seekable)?
-                }
-                #[cfg(feature = "services")]
-                Decoded::Opus(decoder) => {
-                    self.render(source, request, interrupt, previous, *decoder, true)?
-                }
-            }
+            let (decoder, seekable) =
+                self.decode(source, request, interrupt.clone(), failed.clone())?;
+            self.render(source, request, interrupt, previous, decoder, seekable)?
         };
         if failed.load(Ordering::Relaxed) {
             return Err("Соединение с источником прервано".into());
@@ -282,7 +266,7 @@ impl Worker {
                     request.position,
                     failed,
                 )
-                .map(|decoder| Decoded::Standard(decoder, true));
+                .map(|decoder| (decoder, true));
             }
             PlaybackSource::Local(path) => {
                 let file = self.media.open_audio(path)?;
@@ -309,13 +293,8 @@ impl Worker {
                 }
             }
         };
-        if !matches!(source, PlaybackSource::Segments(_))
-            && len.is_some_and(|n| n >= 36)
-            && probe_recording(reader.as_mut())
-                .map_err(|_| "Не удалось прочитать заголовок аудио")?
-        {
-            #[cfg(feature = "services")]
-            return super::opus::Audio::open(reader, failed).map(Decoded::Opus);
+        if !matches!(source, PlaybackSource::Segments(_)) && len.is_some_and(|n| n >= 10) {
+            skip_empty_id3(reader.as_mut()).map_err(|_| "Не удалось прочитать заголовок аудио")?;
         }
         let mut builder = Decoder::builder().with_data(reader);
         if let Some(bytes) = len {
@@ -327,7 +306,7 @@ impl Worker {
         }
         builder
             .build()
-            .map(|decoder| Decoded::Standard(decoder, len.is_some()))
+            .map(|decoder| (decoder, len.is_some()))
             .map_err(|error| format!("Не удалось декодировать аудио · {error}"))
     }
 }

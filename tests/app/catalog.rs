@@ -41,6 +41,11 @@ async fn remote(
 }
 
 impl Service {
+    fn playable(model: &mut Model) -> Self {
+        model.providers.register(Self("test")).unwrap();
+        Self("test")
+    }
+
     fn track(&self, id: &str) -> Track {
         Track {
             id: format!("{}:{id}", self.0),
@@ -63,6 +68,7 @@ impl MusicProvider for Service {
 
     fn capabilities(&self) -> ProviderCapabilities {
         ProviderCapabilities {
+            playback: true,
             recommendations: true,
             playlists: true,
             search: true,

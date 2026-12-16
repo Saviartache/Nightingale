@@ -157,6 +157,8 @@ async fn playlist_toolbar_plays_the_first_visible_track_and_can_reset_empty_resu
     model.catalog.tracks = ["Январь", "Ночь", "Август"]
         .map(|title| Track {
             title: title.into(),
+            provider: "local".into(),
+            local_path: Some(format!("music/{title}.mp3")),
             ..Track::default()
         })
         .into();

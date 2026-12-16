@@ -114,8 +114,12 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
 }
 
 fn bookmark_action(model: &Model, track: &Track, index: usize) -> Button<'static, Msg> {
-    let service = model.providers.find(&track.provider);
-    if let Some(url) = service.and_then(|p| p.collection_link(track)) {
+    let Some(service) = model.providers.find(&track.provider) else {
+        return icons::button(icons::MUSIC_NOTE)
+            .variant(ButtonVariant::Neutral)
+            .on_press(Msg::Details(index));
+    };
+    if let Some(url) = service.collection_link(track) {
         let page = Page::from_link(&model.providers, url.as_str());
         let icon = if page.as_ref().is_some_and(Page::is_album) {
             icons::ALBUM
@@ -128,7 +132,7 @@ fn bookmark_action(model: &Model, track: &Track, index: usize) -> Button<'static
     }
     icons::button(glyph::EXTERNAL_LINK)
         .variant(ButtonVariant::Neutral)
-        .on_press_maybe(service.map(|_| Msg::Library(Library::OriginalAt(index))))
+        .on_press(Msg::Library(Library::OriginalAt(index)))
 }
 
 fn queue_tools(queue: bool, index: usize) -> View<'static> {

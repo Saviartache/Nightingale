@@ -123,8 +123,6 @@ private val badges = mapOf(
     "direct" to Badge("HTTPS", Glyph.LINK, Color(0xFF2A6EE0)),
     "youtube" to Badge("YouTube", 0xF05C3, Color(0xFFEB1B37)),
     "hitmo" to Badge("Hitmo", 0xF025, Color(0xFF627C9A)),
-    "archive" to Badge("Archive", 0xF0070, Color(0xFF527396)),
-    "audius" to Badge("Audius", 0xF01C2, Color(0xFF7E35DF)),
     "soundcloud" to Badge("SoundCloud", 0xF1BE, Color(0xFFFF5500)),
     "yandex" to Badge("Яндекс", 0xF06C4, Color(0xFFFFBE00)),
     "zaycev" to Badge("Zaycev.net", 0xF0907, Color(0xFF3E8BDA)),

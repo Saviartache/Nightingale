@@ -11,16 +11,8 @@ use nightingale::storage::Storage;
 use std::{error::Error, time::Duration};
 use tokio::time::timeout;
 
-#[cfg(all(
-    feature = "archive",
-    feature = "audius",
-    feature = "soundcloud",
-    feature = "spotify"
-))]
+#[cfg(all(feature = "soundcloud", feature = "spotify"))]
 mod services;
-
-#[cfg(feature = "services")]
-mod extended;
 
 #[cfg(feature = "zaycev")]
 #[path = "zaycev/live.rs"]
@@ -66,25 +58,11 @@ async fn run() -> Result<(), Box<dyn Error>> {
         registry: ProviderRegistry::default(),
     };
     let mode = std::env::args().nth(1);
-    #[cfg(feature = "services")]
-    if mode.as_deref() == Some("--extended") {
-        return timeout(Duration::from_secs(540), extended::check(probe)).await?;
-    }
     if mode.as_deref() == Some("--services") {
-        #[cfg(all(
-            feature = "archive",
-            feature = "audius",
-            feature = "soundcloud",
-            feature = "spotify"
-        ))]
+        #[cfg(all(feature = "soundcloud", feature = "spotify"))]
         return timeout(Duration::from_secs(540), services::check(probe)).await?;
-        #[cfg(not(all(
-            feature = "archive",
-            feature = "audius",
-            feature = "soundcloud",
-            feature = "spotify"
-        )))]
-        return Err("Enable archive, audius, soundcloud and spotify for --services".into());
+        #[cfg(not(all(feature = "soundcloud", feature = "spotify")))]
+        return Err("Enable soundcloud and spotify for --services".into());
     }
     if mode.as_deref() == Some("--zaycev") {
         #[cfg(feature = "zaycev")]
@@ -254,10 +232,8 @@ impl Probe {
 
     async fn play(&self, track: Track, full: bool) -> Result<(), Box<dyn Error>> {
         let mut duration = track.duration_ms;
-        let seek = matches!(
-            track.provider.as_str(),
-            "soundcloud" | "spotify" | "realmusic" | "promodj" | "jamendo" | "bandcamp"
-        ) && duration > 12_000
+        let seek = matches!(track.provider.as_str(), "soundcloud" | "spotify")
+            && duration > 12_000
             && !full;
         let local = track.local_path.clone();
         let source = self.registry.resolve(track, false).await?;

@@ -1,20 +1,6 @@
 #[cfg(feature = "youtube")]
 const YOUTUBE_CDN: &str = ".googlevideo.com";
 
-#[cfg(feature = "audius")]
-pub(crate) const AUDIUS_CDN: &str =
-    "validator.eeba4a6ca56a0d87af802270217c2a51.r2.cloudflarestorage.com";
-
-#[cfg(feature = "audius")]
-pub(crate) fn audius_content(path: &str) -> Option<&str> {
-    let (bucket, cid) = path.strip_prefix('/')?.split_once('/')?;
-    let valid = matches!(bucket.len(), 3 | 5)
-        && bucket.bytes().all(|b| b.is_ascii_alphanumeric())
-        && matches!(cid.len(), 46 | 62)
-        && cid.bytes().all(|b| b.is_ascii_alphanumeric());
-    valid.then_some(cid)
-}
-
 #[cfg(feature = "soundcloud")]
 pub(crate) fn soundcloud_media(host: &str, path: &str) -> bool {
     host == "cf-media.sndcdn.com"
@@ -62,14 +48,6 @@ pub(crate) fn zaycev_cdn(host: &str) -> bool {
 /// Exact public hosts eligible for the system tunnel's RFC 2544 address range.
 pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     "upload.wikimedia.org",
-    #[cfg(feature = "archive")]
-    "archive.org",
-    #[cfg(feature = "audius")]
-    "api.audius.co",
-    #[cfg(feature = "audius")]
-    "creatornode.audius.co",
-    #[cfg(feature = "audius")]
-    AUDIUS_CDN,
     #[cfg(feature = "soundcloud")]
     "m.soundcloud.com",
     #[cfg(feature = "soundcloud")]
@@ -139,58 +117,8 @@ pub(crate) const TUNNEL_HOSTS: &[&str] = &[
 ];
 
 pub(crate) const TUNNEL_SUFFIXES: &[&str] = &[
-    #[cfg(feature = "archive")]
-    ".us.archive.org",
     #[cfg(feature = "youtube")]
     YOUTUBE_CDN,
-    #[cfg(feature = "services")]
-    ".bandcamp.com",
-    #[cfg(feature = "services")]
-    ".promodj.com",
-];
-
-#[cfg(feature = "services")]
-pub(crate) const SERVICE_HOSTS: &[&str] = &[
-    "music.amazon.com",
-    "m.media-amazon.com",
-    "images-na.ssl-images-amazon.com",
-    "play.anghami.com",
-    "artwork.anghami.com",
-    "audiomack.com",
-    "i.audiomack.com",
-    "bandcamp.com",
-    "f1.bcbits.com",
-    "f2.bcbits.com",
-    "f4.bcbits.com",
-    "t4.bcbits.com",
-    "www.boomplay.com",
-    "source.boomplaymusic.com",
-    "www.deezer.com",
-    "cdn-images.dzcdn.net",
-    "e-cdns-images.dzcdn.net",
-    "www.jamendo.com",
-    "ccmusicsearch.com",
-    "usercontent.jamendo.com",
-    "prod-1.storage.jamendo.com",
-    "www.jiosaavn.com",
-    "c.saavncdn.com",
-    "music.mts.ru",
-    "www.melon.com",
-    "m2.melon.com",
-    "cdnimg.melon.co.kr",
-    "promodj.com",
-    "open.qobuz.com",
-    "static.qobuz.com",
-    "www.realrocks.ru",
-    "files.realrocks.ru",
-    "tidal.com",
-    "resources.tidal.com",
-    "tophit.com",
-    "vk.com",
-    "music.wink.ru",
-    "zvuk.com",
-    "cdn-zvuk.com",
-    "cdn-zvooq.com",
 ];
 
 /// Trusted CDN suffixes (including the label boundary) and exact signed media paths.

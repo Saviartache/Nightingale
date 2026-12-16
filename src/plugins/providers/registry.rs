@@ -17,9 +17,6 @@ impl Registration {
 
     fn enabled(&self) -> Option<&dyn MusicProvider> {
         let provider = self.configured()?;
-        if provider.unavailable_reason().is_some() {
-            return None;
-        }
         provider
             .account()
             .is_none_or(|a| a.signed_in())
@@ -70,9 +67,6 @@ impl ProviderRegistry {
             .ok_or_else(|| format!("Нет провайдера {id}"))?;
         if let Some(provider) = entry.enabled() {
             return Ok(provider);
-        }
-        if let Some(reason) = entry.provider.unavailable_reason() {
-            return Err(format!("{} · {reason}", entry.provider.name()));
         }
         let action = if entry.configured().is_some() {
             "Войдите в"
@@ -152,10 +146,9 @@ impl ProviderRegistry {
 
     pub fn external_only(&self, track: &Track) -> bool {
         track.local_path.is_none()
-            && self.0.get(track.provider.as_str()).is_some_and(|entry| {
+            && self.0.get(track.provider.as_str()).is_none_or(|entry| {
                 let caps = entry.provider.capabilities();
-                entry.provider.unavailable_reason().is_some()
-                    || (caps.external_link && !caps.playback)
+                (caps.external_link && !caps.playback)
                     || entry.provider.collection_link(track).is_some()
             })
     }

@@ -82,10 +82,14 @@ fn tunnel_addresses_are_restricted_to_media_services() {
 #[test]
 fn catalog_and_artwork_hosts_follow_provider_features() {
     for (host, enabled) in [
-        ("api.audius.co", cfg!(feature = "audius")),
-        ("creatornode.audius.co", cfg!(feature = "audius")),
-        ("archive.org", cfg!(feature = "archive")),
-        ("ia903106.us.archive.org", cfg!(feature = "archive")),
+        ("api.audius.co", false),
+        ("creatornode.audius.co", false),
+        ("archive.org", false),
+        ("ia903106.us.archive.org", false),
+        ("artist.bandcamp.com", false),
+        ("prod-1.storage.jamendo.com", false),
+        ("cdn.promodj.com", false),
+        ("files.realrocks.ru", false),
         ("api.spotify.com", cfg!(feature = "spotify")),
         ("accounts.spotify.com", cfg!(feature = "spotify")),
         ("open.spotify.com", false),
@@ -109,16 +113,11 @@ fn catalog_and_artwork_hosts_follow_provider_features() {
 }
 
 #[test]
-fn catalog_streams_are_ephemeral_and_bound_to_their_cdn() {
+fn removed_providers_cannot_use_temporary_media_urls() {
     let hash = "0123456789abcdef0123456789abcdef";
     for raw in [
         format!("https://t4.bcbits.com/stream/{hash}/mp3-128/207?token=x"),
         "https://prod-1.storage.jamendo.com/?trackid=5&format=mp31&from=web".into(),
-    ] {
-        assert_eq!(stream_url(&raw).is_ok(), cfg!(feature = "services"));
-        assert!(public_url(&raw).is_err());
-    }
-    for raw in [
         format!("https://cdnt-preview.dzcdn.net/api/1/1/ac/d1/{hash}.mp3?token=x"),
         format!("https://pub0101.101.ru/stream/pro/aac/64/160?token={hash}"),
         format!("https://pub0102.101.ru:8443/stream/pro/aac/64/160?token={hash}"),
@@ -140,6 +139,7 @@ fn soundcloud_accepts_signed_mp3_only_for_playback() {
     assert_eq!(stream_url(original).is_ok(), cfg!(feature = "soundcloud"));
     for invalid in [
         "https://cf-media.sndcdn.com.invalid/Xhd5KcWT9AkX.128.mp3?sig=test",
+        "https://cf-media.sndcdn.com./Xhd5KcWT9AkX.128.mp3?sig=test",
         "https://cf-media.sndcdn.com/a/Xhd5KcWT9AkX.128.mp3?sig=test",
         "https://cf-media.sndcdn.com/Xhd5KcWT9AkX.128.mp3.exe?sig=test",
         "https://i1.sndcdn.com/Xhd5KcWT9AkX.128.mp3?sig=test",

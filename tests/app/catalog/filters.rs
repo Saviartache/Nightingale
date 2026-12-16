@@ -52,6 +52,7 @@ fn saved_rules_match_collaborations_and_use_stable_order_for_ties() {
 #[tokio::test]
 async fn playlist_search_does_not_change_global_search_or_source_order() {
     let (_temp, mut model) = opened_catalog().await;
+    Service::playable(&mut model);
     let tracks = songs();
     let id = model
         .db

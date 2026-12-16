@@ -3,11 +3,14 @@ use super::*;
 use crate::app::service_order::tests::Service;
 use iced::Vector;
 
-#[cfg(feature = "services")]
 #[tokio::test]
 async fn expanded_services_scroll_to_the_last_provider_and_collapse_to_the_active_one() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
+    model.providers = Default::default();
+    for id in ["Alpha", "Beta", "Delta", "Echo", "Foxtrot", "Golf", "Zulu"] {
+        model.providers.register(Service(id, id)).unwrap();
+    }
     let last = *model.sidebar_services().last().unwrap();
     let (label, id) = (last.name(), last.id());
     for action in ["Все сервисы", label, "Свернуть"] {
@@ -30,7 +33,7 @@ fn services() -> (tempfile::TempDir, Model, iced::Task<Msg>) {
     let boot = Bootstrap::isolated(storage).unwrap();
     let (mut model, startup) = Arc::new(boot).start().unwrap();
     model.providers = Default::default();
-    for service in [Service("first", "Spotify"), Service("second", "Audius")] {
+    for service in [Service("first", "Spotify"), Service("second", "Hitmo")] {
         model.providers.register(service).unwrap();
     }
     (temp, model, startup)
@@ -129,7 +132,7 @@ fn gesture(
 async fn dragging_reorders_services_without_navigation_and_can_be_cancelled() {
     let renderer = renderer().await;
     let (_temp, mut model, _startup) = services();
-    let top = row(&renderer, &model, "Audius");
+    let top = row(&renderer, &model, "Hitmo");
     let bottom = row(&renderer, &model, "Spotify");
     assert!(top.y < bottom.y);
     let drag = |end| {
@@ -150,7 +153,7 @@ async fn dragging_reorders_services_without_navigation_and_can_be_cancelled() {
     ));
     let _ = model.update(moved.into_iter().next().unwrap());
     assert_eq!(row(&renderer, &model, "Spotify").y, top.y);
-    assert_eq!(row(&renderer, &model, "Audius").y, bottom.y);
+    assert_eq!(row(&renderer, &model, "Hitmo").y, bottom.y);
 }
 
 #[tokio::test]

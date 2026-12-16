@@ -5,7 +5,7 @@ use crate::core::queue::Repeat;
 #[tokio::test]
 async fn later_search_results_extend_playback_without_filling_the_editable_queue() {
     let (_temp, mut model) = opened_catalog().await;
-    let service = Service("test");
+    let service = Service::playable(&mut model);
     let first = service.track("first");
     let selected = service.track("second");
     let last = service.track("third");
@@ -36,7 +36,7 @@ async fn later_search_results_extend_playback_without_filling_the_editable_queue
 #[tokio::test]
 async fn search_play_preserves_the_queue_and_reuses_tracks_already_in_it() {
     let (_temp, mut model) = opened_catalog().await;
-    let service = Service("test");
+    let service = Service::playable(&mut model);
     let current = service.track("current");
     let next = service.track("next");
     let found = service.track("found");
@@ -68,7 +68,7 @@ async fn search_play_preserves_the_queue_and_reuses_tracks_already_in_it() {
 #[tokio::test]
 async fn search_play_keeps_manual_entries_before_and_after_the_selection() {
     let (_temp, mut model) = opened_catalog().await;
-    let service = Service("test");
+    let service = Service::playable(&mut model);
     let current = service.track("current");
     let next = service.track("next");
     let found = service.track("found");
@@ -88,7 +88,7 @@ async fn search_play_keeps_manual_entries_before_and_after_the_selection() {
 #[tokio::test]
 async fn playing_a_playlist_keeps_the_manual_queue_and_follows_all_rows_at_the_selection() {
     let (_temp, mut model) = opened_catalog().await;
-    let service = Service("test");
+    let service = Service::playable(&mut model);
     model.player.queue.push(service.track("old"));
     model.catalog.page = Page::Playlist(1, "list".into());
     model.catalog.tracks = vec![service.track("first"), service.track("second")];

@@ -75,7 +75,7 @@ fn providers(model: &Model) -> View<'_> {
         let state = model.providers.find(id).is_some();
         let pending = model.login.pending(id);
         let mut switch = Toggle::new(state);
-        if !pending && service.unavailable_reason().is_none() {
+        if !pending {
             switch = switch.on_toggle(move |on| Msg::Provider(id, on));
         }
         let account = service.account();
@@ -118,7 +118,7 @@ fn providers(model: &Model) -> View<'_> {
                     .hug()
                     .on_press(Msg::Dialog(Some(Dialog::BaseUrl(id, address))))
             }),
-            service.unavailable_reason().is_none().then_some(switch),
+            switch,
         ];
         provider_tile(title, hint)
     });

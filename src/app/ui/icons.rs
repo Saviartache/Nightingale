@@ -38,14 +38,7 @@ pub(super) const ARROW_EXPAND: char = '\u{f0616}';
 
 pub(super) const COMPACT: f32 = 24.0;
 const FILE_MUSIC: char = '\u{f0223}';
-const BANK: char = '\u{f0070}';
-const DELTA: char = '\u{f01c2}';
 const SOUNDCLOUD: char = '\u{f1be}';
-const LEVELS: char = '\u{f00e9}';
-const RADIO: char = '\u{f0439}';
-const CHART: char = '\u{f201}';
-const SIGNAL: char = '\u{f012}';
-const DIAMOND: char = '\u{f219}';
 
 pub(super) fn mark(symbol: char, size: f32) -> text::Text<'static> {
     fitted_mark(symbol, size, size)
@@ -58,31 +51,14 @@ pub(super) fn fitted_mark(symbol: char, size: f32, height: f32) -> text::Text<'s
         PLAY | FILE_MUSIC | '\u{f1d6}' => 0.8,
         PAUSE | glyph::TRASH | glyph::COPY | glyph::PAPERCLIP | '\u{f0510}' => 0.86,
         REPEAT | REPEAT_ONCE => 0.9,
-        BANK => 0.91,
         SOUNDCLOUD => 1.06,
-        '\u{f04b}' => 1.08,
-        '\u{f05f5}' | '\u{f8d9}' => 0.69,
-        RADIO => 0.95,
         _ => 1.0,
     };
-    let mark = font::icon(symbol)
+    font::icon(symbol)
         .size(size * scale)
         .wrapping(text::Wrapping::None)
-        .center();
-    let adjustment = match symbol {
-        DELTA | RADIO | CHART | SIGNAL => 0.1,
-        LEVELS => 0.18,
-        DIAMOND => -0.08,
-        _ => 0.0,
-    };
-    if adjustment != 0.0 {
-        // Balance the ink without moving the label or changing the row height.
-        mark.height(height)
-            .line_height(Pixels(height - size * adjustment))
-            .align_y(iced::Top)
-    } else {
-        mark.line_height(Pixels(height))
-    }
+        .center()
+        .line_height(Pixels(height))
 }
 
 pub(super) fn button(symbol: char) -> Button<'static, Msg> {

@@ -158,18 +158,32 @@ fn service_navigation_and_link_handling_follow_the_build_features() {
     let registry = builtins(db, reqwest::Client::new()).unwrap();
     assert!(registry.local().is_ok());
     assert!(registry.get("direct").is_ok());
-    for (id, enabled) in [
-        ("archive", cfg!(feature = "archive")),
-        ("audius", cfg!(feature = "audius")),
+    let public = [
+        ("hitmo", cfg!(feature = "hitmo")),
         ("soundcloud", cfg!(feature = "soundcloud")),
-    ] {
+        ("youtube", cfg!(feature = "youtube")),
+        ("zaycev", cfg!(feature = "zaycev")),
+    ];
+    let subscriptions = [
+        ("spotify", cfg!(feature = "spotify")),
+        ("yandex", cfg!(feature = "yandex")),
+    ];
+    let count = public
+        .iter()
+        .chain(&subscriptions)
+        .filter(|(_, included)| *included)
+        .count();
+    assert_eq!(registry.registered_remote().count(), count + 1);
+    for service in registry.registered_remote() {
+        let caps = service.capabilities();
+        assert!(caps.playback, "{}", service.id());
+        assert!(caps.file_links || caps.search, "{}", service.id());
+    }
+    for (id, enabled) in public {
         assert_eq!(registry.find(id).is_some(), enabled, "{id}");
         assert_eq!(registry.services().any(|p| p.id() == id), enabled, "{id}");
     }
-    for (id, included) in [
-        ("spotify", cfg!(feature = "spotify")),
-        ("yandex", cfg!(feature = "yandex")),
-    ] {
+    for (id, included) in subscriptions {
         let service = registry.registered_remote().find(|p| p.id() == id);
         assert_eq!(service.is_some(), included, "{id}");
         if let Some(service) = service {
