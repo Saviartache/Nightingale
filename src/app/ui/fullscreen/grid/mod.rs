@@ -1,3 +1,4 @@
+mod matte;
 mod pipeline;
 
 #[cfg(test)]

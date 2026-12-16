@@ -1,4 +1,4 @@
-use super::{Frame, MAX_RIPPLES};
+use super::{Frame, MAX_RIPPLES, matte};
 use iced::advanced::image;
 use iced::widget::shader;
 use iced::{Rectangle, wgpu};
@@ -134,9 +134,10 @@ impl Pipeline {
         }
         // The cached preview and its replacement icon have distinct handles.
         if self.uploaded != Some(*id) {
+            let masked = matte::soften(pixels, *width as usize);
             queue.write_texture(
                 self.texture.as_image_copy(),
-                pixels,
+                masked.as_deref().unwrap_or(pixels),
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(*width * 4),

@@ -173,6 +173,31 @@ async fn artwork_preserves_highlights_and_lets_the_line_through_its_shadows() {
     let pixels = row.as_flattened().repeat(4);
     let art = render(Some(image::Handle::from_rgba(4, 4, pixels)));
     assert_stripe_contrast(&bare, &art);
+
+    // The ink inside the white outline is identical to the surrounding field.
+    let pink = [240, 16, 164, 255];
+    let logo = ::image::RgbaImage::from_fn(64, 64, |x, y| {
+        let edge = x.abs_diff(32).max(y.abs_diff(32));
+        ::image::Rgba(if (10..=12).contains(&edge) {
+            [255; 4]
+        } else {
+            pink
+        })
+    });
+    let art = render(Some(image::Handle::from_rgba(64, 64, logo.into_raw())));
+    let mut peaks = 0;
+    for y in (59_u32..392).step_by(7) {
+        for x in (59_u32..392).step_by(7) {
+            let p = (x, y);
+            if x.abs_diff(224) > 100 && bare[p][1] > 230 {
+                assert!(art[p][1] > 190, "line blocked at {p:?}: {:?}", art[p]);
+                peaks += 1;
+            }
+        }
+    }
+    assert!(peaks > 12);
+    let center = art[(227, 227)];
+    assert!(center[0] > 200 && center[1] < 80, "{center:?}");
 }
 
 #[cfg(feature = "desktop-test")]
