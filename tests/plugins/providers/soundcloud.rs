@@ -125,6 +125,25 @@ fn missing_search_entities_do_not_hide_the_rest_of_a_page() {
 }
 
 #[test]
+fn restricted_sounds_are_not_offered_as_playable_results() {
+    for (field, value) in [
+        ("policy", json!("SNIP")),
+        ("policy", json!("BLOCK")),
+        ("streamable", json!(false)),
+        ("state", json!("processing")),
+    ] {
+        let mut data = entities();
+        data["tracks"][OTHER]["data"][field] = value;
+        let page = page(data);
+        let results = page.search("Forss", 0, 10).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].source_id, "forss/flickermood");
+        assert_eq!(page.trending().unwrap(), results);
+        assert_eq!(page.playlist("forss/sets/soulhack").unwrap().len(), 3);
+    }
+}
+
+#[test]
 fn artist_and_album_pages_use_canonical_identifiers() {
     use super::CatalogKind;
     let mut data = entities();

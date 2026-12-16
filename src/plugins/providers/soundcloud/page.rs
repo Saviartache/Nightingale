@@ -121,8 +121,19 @@ struct User {
 }
 
 impl Entities {
+    fn listed(&self, urn: &str) -> Option<Track> {
+        let sound = lookup(&self.tracks, urn).ok()?;
+        if !sound.discoverable() {
+            return None;
+        }
+        self.describe(urn, sound).ok()
+    }
+
     fn track(&self, urn: &str) -> Result<Track, String> {
-        let sound = lookup(&self.tracks, urn)?;
+        self.describe(urn, lookup(&self.tracks, urn)?)
+    }
+
+    fn describe(&self, urn: &str, sound: &Sound) -> Result<Track, String> {
         let user = lookup(&self.users, sound.user.as_deref().ok_or(INCOMPLETE)?)?;
         sound.track(urn, user.username.as_deref().ok_or(INCOMPLETE)?)
     }
@@ -175,7 +186,7 @@ impl Page {
             .take(SEARCH_SIZE)
             .skip(offset)
             .take(limit)
-            .filter_map(|item| entities.track(&item.id).ok())
+            .filter_map(|item| entities.listed(&item.id))
             .collect();
         Ok(tracks)
     }
@@ -216,7 +227,7 @@ impl Page {
             .collection
             .iter()
             .take(SET_LIMIT)
-            .filter_map(|id| entities.track(id).ok())
+            .filter_map(|id| entities.listed(id))
             .collect();
         Ok(tracks)
     }

@@ -106,6 +106,13 @@ impl Sound {
         })
     }
 
+    pub(super) fn discoverable(&self) -> bool {
+        // Search cards sometimes omit playback fields. Reject explicit restrictions only.
+        self.streamable != Some(false)
+            && self.state.as_deref().is_none_or(|s| s == "finished")
+            && matches!(self.policy.as_deref(), None | Some("ALLOW" | "MONETIZE"))
+    }
+
     pub(super) fn track(&self, urn: &str, artist: &str) -> Result<Track, String> {
         let url = self.public_url(urn)?;
         let id = links::path(&url)

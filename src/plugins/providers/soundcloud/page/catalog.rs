@@ -80,7 +80,7 @@ impl Page {
             tracks: tracks
                 .into_iter()
                 .flat_map(|list| &list.collection)
-                .filter_map(|key| data.track(key).ok())
+                .filter_map(|key| data.listed(key))
                 .collect(),
         })
     }
