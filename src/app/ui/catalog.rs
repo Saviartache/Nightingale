@@ -12,10 +12,7 @@ pub(super) use discovery::{related, search_kind};
 pub(super) use filters::artists;
 use uikit::control::CONTROL_HEIGHT;
 use uikit::widget::column;
-
-const COVER: f32 = 40.0;
-const DURATION_WIDTH: f32 = 48.0;
-const TRACK_CONTENT_HEIGHT: f32 = 50.0;
+use uikit::widgets::media::tracks::loading_rows;
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let catalog = &model.catalog;
@@ -90,14 +87,6 @@ fn page_heading(model: &Model) -> View<'_> {
         _ => label(title(model), size, LabelTone::Normal),
     };
     column![heading, subtitle].width(Fill).into()
-}
-
-fn loading_rows(count: usize) -> View<'static> {
-    uikit::widgets::SkeletonRows::new(count, TRACK_ROW)
-        .gap(TRACK_ROW - TRACK_CONTENT_HEIGHT)
-        .leading(COVER)
-        .trailing(DURATION_WIDTH, 6)
-        .into()
 }
 
 fn header(model: &Model) -> View<'_> {

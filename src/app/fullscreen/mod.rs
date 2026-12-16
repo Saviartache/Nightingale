@@ -5,7 +5,8 @@ use uikit::widget::operation::{AbsoluteOffset, scroll_to};
 #[path = "../../../tests/app/fullscreen.rs"]
 mod tests;
 
-pub(in crate::app) const QUEUE_ROW: f32 = 40.0;
+pub(in crate::app) const QUEUE_ROW: f32 = uikit::widgets::media::queue::OVERLAY_HEIGHT;
+pub(in crate::app) const QUEUE_ID: &str = "fullscreen-queue";
 const INITIAL_ROWS: usize = 32;
 
 #[derive(Clone)]
@@ -40,7 +41,7 @@ impl Screen {
             x: 0.0,
             y: self.first as f32 * QUEUE_ROW,
         };
-        scroll_to("fullscreen-queue", offset)
+        scroll_to(QUEUE_ID, offset)
     }
 
     fn reset(&mut self, track: Option<&Track>) {

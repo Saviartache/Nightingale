@@ -52,20 +52,15 @@ fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         "{}   {}   {}",
         track.format,
         lang.quality(&track.quality),
-        time(track.duration_ms)
+        media::duration(track.duration_ms)
     );
-    row![
-        cover(model, Some(track), 64.0),
-        column![
-            provider_badge::full(lang, model.providers.badge(track)),
-            label(&track.title, size::TITLE, LabelTone::Normal),
-            text(info).size(size::LEAD).wrapping(text::Wrapping::None),
-        ]
-        .spacing(gap::XS),
-    ]
-    .spacing(gap::SM)
-    .align_y(Center)
-    .into()
+    media::tracks::details(
+        model.artwork.thumbnail(track),
+        provider_badge::full(lang, model.providers.badge(track)),
+        &track.title,
+        info,
+        graphemes,
+    )
 }
 
 fn editor(track: &Track) -> View<'_> {

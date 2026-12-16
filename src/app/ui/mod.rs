@@ -33,7 +33,7 @@ use uikit::font::{self, glyph, icon};
 use uikit::layout::gap;
 use uikit::menu::Choice;
 use uikit::text::{heading, muted};
-use uikit::tokens::{ink, radius, type_scale as size};
+use uikit::tokens::type_scale as size;
 use uikit::widget::{Column, Row, Space, column, container, row, text};
 use uikit::widgets::ellipsis::Tone as LabelTone;
 use uikit::widgets::icons::tool;
@@ -45,8 +45,8 @@ use uikit::{Center, Element, Fill};
 use unicode_segmentation::UnicodeSegmentation;
 
 type View<'a> = Element<'a, Msg>;
-pub(super) const TRACK_ROW: f32 = 60.0;
-pub(super) const DOWNLOAD_ROW: f32 = 116.0;
+pub(super) const TRACK_ROW: f32 = media::tracks::HEIGHT;
+pub(super) const DOWNLOAD_ROW: f32 = uikit::widgets::progress::TRANSFER_HEIGHT;
 
 pub(super) fn startup(error: Option<&(Language, String)>) -> View<'_> {
     let panel = match error {
@@ -170,21 +170,6 @@ fn notice_panel<'a>(
         Some(button) => notice.dismiss(button).into(),
         None => notice.into(),
     }
-}
-
-fn cover(model: &Model, track: Option<&Track>, side: f32) -> View<'static> {
-    rounded_cover(model, track, side, radius::CONTROL.into(), 0.0)
-}
-
-fn rounded_cover(
-    model: &Model,
-    track: Option<&Track>,
-    side: f32,
-    corners: uikit::border::Radius,
-    controls_height: f32,
-) -> View<'static> {
-    let handle = track.and_then(|t| model.artwork.thumbnail(t));
-    media::cover(handle, side, corners, controls_height)
 }
 
 fn graphemes(value: &str) -> Vec<usize> {

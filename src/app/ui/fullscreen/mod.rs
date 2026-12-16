@@ -4,9 +4,6 @@ mod queue;
 
 use super::*;
 use crate::app::fullscreen::Action;
-use uikit::Color;
-use uikit::color::with_alpha;
-use uikit::tokens::media::NIGHT;
 #[cfg(all(test, feature = "desktop-test"))]
 pub(super) use uikit::tokens::media::THEME;
 use uikit::widget::{Stack, column, responsive};

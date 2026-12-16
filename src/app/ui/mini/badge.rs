@@ -17,21 +17,10 @@ pub(super) fn view(model: &Model, track: &Track) -> Option<View<'static>> {
         }
     });
     let value = reading(model.config.language, model.mini.badge, bitrate, rate);
-    let mut content = SplitBadge::new(format.to_ascii_uppercase()).compact();
-    if let Some(value) = value {
-        content = content.detail(value);
-    }
-    if bitrate.is_none() || rate.is_none() {
-        return Some(content.into());
-    }
-    Some(
-        Button::new(content)
-            .ghost(false)
-            .padding(0)
-            .height(16)
-            .on_press(Msg::MiniAction(Action::CycleBadge))
-            .into(),
-    )
+    let cycle = bitrate
+        .zip(rate)
+        .map(|_| Msg::MiniAction(Action::CycleBadge));
+    Some(media::format_badge(format, value, cycle))
 }
 
 fn reading(lang: Language, mode: Badge, kbps: Option<u32>, hz: Option<u32>) -> Option<String> {

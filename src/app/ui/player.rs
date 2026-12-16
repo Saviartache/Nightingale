@@ -2,8 +2,7 @@ use super::*;
 use crate::app::equalizer::Action;
 use crate::core::queue::Repeat;
 use crate::platform::MediaKey;
-use uikit::widget::column;
-use uikit::widgets::media::{Mode, Transport};
+use uikit::widgets::media::{Mode, Transport, queue, tracks};
 
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../tests/app/speaker.rs"]
@@ -25,7 +24,7 @@ pub(super) fn play_icon(model: &Model) -> icons::Symbol {
     }
 }
 
-pub(super) fn skip(model: &Model, forward: bool) -> Option<Msg> {
+fn skip(model: &Model, forward: bool) -> Option<Msg> {
     model.can_skip(forward).then(|| {
         key(if forward {
             MediaKey::Next
@@ -40,6 +39,10 @@ pub(super) fn toggle(model: &Model) -> Option<Msg> {
 }
 
 pub(super) fn controls(model: &Model, scale: Scale) -> View<'static> {
+    transport(model).view(scale)
+}
+
+pub(super) fn transport(model: &Model) -> Transport<Msg> {
     let queue = &model.player.queue;
     let repeat = match queue.repeat {
         Repeat::One => icons::REPEAT_ONCE,
@@ -60,7 +63,30 @@ pub(super) fn controls(model: &Model, scale: Scale) -> View<'static> {
             action: Msg::Player(Player::Repeat),
         },
     }
-    .view(scale)
+}
+
+pub(super) fn queued(
+    model: &Model,
+    rank: usize,
+    slot: usize,
+    style: queue::Style<Msg>,
+) -> View<'_> {
+    let queue = &model.player.queue;
+    let track = &queue.tracks[slot];
+    let current = (slot == queue.index).then(|| play_icon(model));
+    let select = if current.is_some() {
+        key(MediaKey::Toggle)
+    } else {
+        Msg::Player(Player::SelectQueued(slot))
+    };
+    queue::Entry {
+        rank,
+        current,
+        title: &track.title,
+        duration_ms: track.duration_ms,
+        select,
+    }
+    .view(style, graphemes, |size| artist(model, track, size))
 }
 
 pub(super) fn subtitle<'a>(
@@ -89,24 +115,12 @@ fn now(model: &Model) -> View<'_> {
     let lang = model.config.language;
     let current = model.player.queue.current();
     let title = current.map_or(lang.no_track(), |t| t.title.as_str());
-    let labels = column![
+    tracks::now_playing(
+        current.and_then(|track| model.artwork.thumbnail(track)),
         label(title, size::TITLE, LabelTone::Normal),
         subtitle(model, current, size::LEAD, lang.add_to_queue()),
-    ]
-    .spacing(gap::XS);
-    row![
-        Button::new(cover(model, current, 44.0))
-            .ghost(false)
-            .padding(0)
-            .width(44.into())
-            .height(44)
-            .on_press_maybe(current.map(|_| Msg::Fullscreen)),
-        container(labels).clip(true).width(Fill)
-    ]
-    .spacing(gap::MD)
-    .align_y(Center)
-    .width(Fill)
-    .into()
+        current.map(|_| Msg::Fullscreen),
+    )
 }
 
 pub(super) fn timeline(model: &Model) -> View<'_> {
@@ -146,22 +160,7 @@ pub(super) fn bar(model: &Model) -> View<'_> {
         .push(volume(model, Scale::Regular))
         .push(tool(icons::QUEUE, Msg::Navigate(Page::Queue)))
         .push(tool(icons::ARROW_COLLAPSE, Msg::Mini));
-    Card::new(
-        column![
-            row![
-                now(model),
-                controls(model, Scale::Regular),
-                container(actions).align_right(Fill)
-            ]
-            .spacing(gap::MD)
-            .align_y(Center),
-            timeline(model),
-        ]
-        .spacing(gap::SM),
-    )
-    .padding([gap::MD, gap::LG])
-    .width(Fill)
-    .into()
+    tracks::bar(now(model), transport(model), actions, timeline(model))
 }
 
 pub(super) fn compact_controls(model: &Model) -> View<'_> {

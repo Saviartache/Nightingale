@@ -1,7 +1,7 @@
 use super::*;
 use crate::downloads::{Progress, Status};
 use uikit::widget::column;
-use uikit::widgets::ProgressBar;
+use uikit::widgets::progress;
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let lang = model.config.language;
@@ -25,7 +25,7 @@ fn list(model: &Model) -> View<'_> {
     let range = model.range_for(count);
     let items = model.downloads.values().skip(range.start).map(|progress| {
         let disabled = model.providers.is_disabled(&progress.provider);
-        container(item(model.config.language, progress, disabled)).height(DOWNLOAD_ROW)
+        item(model.config.language, progress, disabled)
     });
     let rows = viewport::rows(model, &range, count, DOWNLOAD_ROW, items);
     ScrollList::panel(rows).id("songs").into()
@@ -33,42 +33,33 @@ fn list(model: &Model) -> View<'_> {
 
 fn item(lang: Language, progress: &Progress, disabled: bool) -> View<'_> {
     let id = || progress.id.clone();
-    let fraction = progress
-        .total
-        .filter(|&n| n != 0)
-        .map_or(0.0, |n| progress.downloaded as f32 / n as f32);
-    let title = label(&progress.title, size::TITLE, LabelTone::Normal);
-    let mut header = row![title]
-        .height(uikit::control::CONTROL_HEIGHT)
-        .align_y(Center)
-        .spacing(gap::SM);
-    if !matches!(progress.status, Status::Complete) {
-        let control = match progress.status {
-            Status::Paused | Status::Failed(_) if disabled => {
-                tool(icons::COG, Msg::Navigate(Page::Settings))
-            }
-            Status::Paused | Status::Failed(_) => {
-                tool(icons::PLAY, Msg::Transfer(Transfer::Resume(id())))
-            }
-            _ => tool(icons::PAUSE, Msg::Transfer(Transfer::Pause(id()))),
-        };
-        header = header
-            .push(control)
-            .push(tool(glyph::CLOSE, Msg::Transfer(Transfer::Cancel(id()))));
+    let action = match progress.status {
+        Status::Complete => None,
+        Status::Paused | Status::Failed(_) if disabled => {
+            Some((icons::COG, Msg::Navigate(Page::Settings)))
+        }
+        Status::Paused | Status::Failed(_) => {
+            Some((icons::PLAY, Msg::Transfer(Transfer::Resume(id()))))
+        }
+        _ => Some((icons::PAUSE, Msg::Transfer(Transfer::Pause(id())))),
+    };
+    progress::Transfer {
+        title: &progress.title,
+        completed: progress.downloaded,
+        total: progress.total,
+        failed: matches!(progress.status, Status::Failed(_)) && !disabled,
+        cancel: action
+            .is_some()
+            .then(|| Msg::Transfer(Transfer::Cancel(id()))),
+        action,
     }
-    let body = column![
-        header,
-        ProgressBar::new(fraction),
-        stats(lang, progress, disabled)
-    ]
-    .spacing(gap::SM);
-    Card::new(body).padding(gap::MD).width(Fill).into()
+    .view(stats(lang, progress, disabled), graphemes)
 }
 
-fn stats(lang: Language, progress: &Progress, disabled: bool) -> View<'_> {
+fn stats(lang: Language, progress: &Progress, disabled: bool) -> String {
     let mib = |n| format!("{:.1} {}", n as f64 / 1_048_576.0, lang.mib());
     let bytes = mib(progress.downloaded);
-    let label = match &progress.status {
+    match &progress.status {
         Status::Paused | Status::Failed(_) if disabled => {
             format!("{}   ·   {bytes}", lang.provider_disabled())
         }
@@ -88,12 +79,5 @@ fn stats(lang: Language, progress: &Progress, disabled: bool) -> View<'_> {
                 lang.remaining()
             )
         }
-    };
-    let detail = text(label).size(size::LEAD).wrapping(text::Wrapping::None);
-    let detail = container(detail).width(Fill).clip(true);
-    if matches!(progress.status, Status::Failed(_)) && !disabled {
-        detail.style(Tone::Danger.appearance()).into()
-    } else {
-        detail.into()
     }
 }

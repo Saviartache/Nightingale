@@ -4,7 +4,7 @@ use super::{Dialog, Library, Message, Model, Page, Queue, Task, chrome, equalize
 use std::ops::Range;
 use uikit::widget::operation::{AbsoluteOffset, focus, scroll_to};
 
-pub(super) const ROW: f32 = 32.0;
+pub(super) const ROW: f32 = uikit::widgets::media::queue::COMPACT_HEIGHT;
 pub(super) const LIST: &str = "mini-queue";
 pub(super) const SEARCH: &str = "mini-search";
 

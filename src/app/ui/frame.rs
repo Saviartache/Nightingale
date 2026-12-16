@@ -1,8 +1,7 @@
 use super::super::chrome::{Action, Window};
 use super::{Msg, View, mini};
 use crate::app::mini::Action::SuperMini;
-use crate::platform::desktop::MINI_HEAD;
-use uikit::window::{Bar, Compact, View as WindowView, frame, grip};
+use uikit::window::{Bar, View as WindowView, frame, grip};
 use uikit::{Fill, Vector};
 
 pub(super) fn corner(window: &Window) -> f32 {
@@ -45,13 +44,9 @@ fn compact<'a>(window: &Window, body: View<'a>) -> WindowView<'a, Msg> {
     } else {
         Msg::MiniAction(SuperMini)
     };
-    let mut panel = Compact::new(body, Msg::Close, minimize, mini::COVER);
-    match window.compact_height() {
-        None if window.panels.super_mini() => return panel.folded(mini::pill_radius()).build(),
-        Some(height) if height < MINI_HEAD => {
-            panel = panel.folded(mini::compact_radius(height));
-        }
-        _ => {}
+    let mut panel = mini::layout(window).frame(body, Msg::Close, minimize);
+    if window.compact_height().is_none() && window.panels.super_mini() {
+        return panel.build();
     }
     if let Some((height, anchored)) = window.folding_frame() {
         panel = panel.transition(

@@ -1,7 +1,8 @@
 use super::*;
 use crate::app::RemotePage;
 use crate::platform::MediaKey;
-use uikit::widget::{column, sensor, tooltip};
+use uikit::widget::{sensor, tooltip};
+use uikit::widgets::media::tracks::{Track as TrackRow, action};
 
 const LOADING_ROWS: usize = 3;
 
@@ -76,12 +77,6 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         };
         (Some(Msg::Player(play)), None)
     };
-    let content = Button::new(track_content(model, track, current))
-        .ghost(false)
-        .height(TRACK_CONTENT_HEIGHT)
-        .width(Fill)
-        .padding([0.0, gap::SM])
-        .on_press_maybe(play);
     let lang = model.config.language;
     let actions = row![
         action(glyph::INFO_CIRCLE, lang.track_info(), Msg::Details(index)),
@@ -98,9 +93,16 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         (queue || !external).then(|| queue_tools(lang, queue, index)),
     ]
     .spacing(gap::SM);
-    container(row![content, actions].align_y(Center))
-        .height(TRACK_ROW)
-        .into()
+    let source = provider_badge::compact(lang, model.providers.badge(track));
+    TrackRow {
+        title: &track.title,
+        artist: &track.artist,
+        artwork: model.artwork.thumbnail(track),
+        current,
+        duration_ms: track.duration_ms,
+        boundaries: graphemes,
+    }
+    .view(source, play, actions)
 }
 
 fn bookmark_action(model: &Model, track: &Track, index: usize) -> Option<Button<'static, Msg>> {
@@ -117,13 +119,6 @@ fn bookmark_action(model: &Model, track: &Track, index: usize) -> Option<Button<
         icons::button(glyph::EXTERNAL_LINK).on_press(Msg::Library(Library::OriginalAt(index)))
     };
     Some(button.variant(ButtonVariant::Neutral))
-}
-
-fn action(symbol: char, label: &'static str, message: Msg) -> View<'static> {
-    icons::button(symbol)
-        .ghost(false)
-        .on_press(message)
-        .hint(label, tooltip::Position::Top)
 }
 
 fn queue_tools(lang: Language, queue: bool, index: usize) -> View<'static> {
@@ -147,41 +142,4 @@ fn queue_tools(lang: Language, queue: bool, index: usize) -> View<'static> {
         ),
     ]
     .into()
-}
-
-fn track_content<'a>(model: &'a Model, track: &'a Track, current: bool) -> Row<'a, Msg> {
-    let tone = if current {
-        LabelTone::Accent
-    } else {
-        LabelTone::Normal
-    };
-    let badge = model.providers.badge(track);
-    let artist = track.artist.trim();
-    let artist = (!artist.is_empty()).then(|| label(artist, size::LEAD, LabelTone::Muted));
-    let title = column![
-        label(&track.title, size::TITLE, tone),
-        row![
-            provider_badge::compact(model.config.language, badge),
-            artist
-        ]
-        .align_y(Center)
-        .spacing(gap::SM),
-    ]
-    .spacing(gap::XS);
-    let duration = if track.duration_ms == 0 {
-        "—".into()
-    } else {
-        time(track.duration_ms)
-    };
-    row![
-        cover(model, Some(track), COVER),
-        container(title).clip(true).width(Fill),
-        text(duration)
-            .font(font::MONO)
-            .size(size::LEAD)
-            .width(DURATION_WIDTH)
-            .align_x(Center),
-    ]
-    .align_y(Center)
-    .spacing(gap::SM)
 }
