@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 use window::Window;
 
 #[cfg(test)]
-#[path = "../../../../tests/plugins/providers/sabr.rs"]
+#[path = "../../../../tests/plugins/providers/youtube/sabr.rs"]
 mod tests;
 
 const INVALID: &str = "YouTube не предоставил параметры аудиопотока SABR";
