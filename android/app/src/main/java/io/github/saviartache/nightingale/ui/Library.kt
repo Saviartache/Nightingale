@@ -3,6 +3,7 @@ package io.github.saviartache.nightingale.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,9 +20,10 @@ internal fun Library(catalog: Catalog, open: () -> Unit) {
     var deleting by remember { mutableStateOf<Playlist?>(null) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("Мои плейлисты", Modifier.weight(1f), size = 20)
+            Label("Мои плейлисты", Modifier.weight(1f).padding(start = 4.dp), size = 20)
             Tool(Glyph.ADD_PLAYLIST, "Новый плейлист", Face.Primary) { create = true }
         }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outline)
         if (catalog.playlists.isEmpty()) {
             MenuRow(Glyph.PLUS, "Создать первый плейлист") { create = true }
         }

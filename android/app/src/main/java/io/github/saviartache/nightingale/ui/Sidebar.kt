@@ -26,7 +26,10 @@ internal fun Sidebar(
     onImport: () -> Unit,
 ) {
     val page = catalog.page.takeIf { panel == Panel.Catalog }
-    Column(Modifier.widthIn(max = 268.dp).fillMaxHeight().padding(10.dp)) {
+    Column(
+        Modifier.widthIn(max = 268.dp).fillMaxHeight().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Logo(Modifier.padding(8.dp).size(28.dp))
             Label("Nightingale", Modifier.weight(1f), size = 17)
@@ -79,10 +82,10 @@ internal fun MenuRow(
     val tint = if (active) colors.primary else colors.onSurface
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Control)
-            .background(if (active) tint.copy(alpha = .16f) else Color.Transparent)
+            .background(if (active && symbol != Glyph.CHECK) tint.copy(alpha = .10f) else Color.Transparent)
             .semantics { selected = active }
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

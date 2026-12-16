@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -21,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 // ZedMono Nerd Font code points used by the desktop player.
 internal object Glyph {
@@ -73,10 +76,17 @@ internal fun Mark(symbol: Int, size: Int = 30, tint: Color = colors.onSurface) {
         Glyph.REPEAT, Glyph.REPEAT_ONE -> .9f
         else -> 1f
     }
-    val font = with(LocalDensity.current) { (size * scale).dp.toSp() }
+    val em = (size * scale).dp
+    val font = with(LocalDensity.current) { em.toSp() }
+    // Ink centers above the baseline in ZedMono's 1000-unit em.
+    val center = if (symbol == Glyph.DOWN) .309f else .342f
     Text(
         remember(symbol) { glyphText(symbol) },
-        Modifier.clearAndSetSemantics {},
+        Modifier.clearAndSetSemantics {}.layout { measurable, constraints ->
+            val glyph = measurable.measure(constraints)
+            val y = glyph.height / 2f + em.toPx() * center - glyph[FirstBaseline]
+            layout(glyph.width, glyph.height) { glyph.place(0, y.roundToInt()) }
+        },
         fontSize = font, lineHeight = font, color = tint,
         maxLines = 1, overflow = TextOverflow.Visible,
     )

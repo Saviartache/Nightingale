@@ -7,8 +7,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.Font
@@ -23,6 +26,9 @@ import io.github.saviartache.nightingale.R
 internal fun PlatformBack(enabled: Boolean = true, onBack: () -> Unit) {
     BackHandler(enabled, onBack)
 }
+
+@Composable
+internal fun keyboardNavigation() = rememberUpdatedState(LocalInputModeManager.current.inputMode == InputMode.Keyboard)
 
 @Composable
 internal fun LoginDialog(dismiss: () -> Unit) {

@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import io.github.saviartache.nightingale.Bridge
@@ -75,7 +76,11 @@ internal fun SearchBar(
         onSearch()
         search.submit(providers)
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         if (open != null) Tool(Glyph.MENU, "Меню", onClick = open)
         Box(Modifier.weight(1f)) {
             EntryField(
@@ -114,10 +119,11 @@ internal fun SourcePicker(providers: List<String>, search: Search, refresh: Bool
 }
 
 @Composable
-internal fun PickerMenu(expanded: Boolean, dismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun PickerMenu(expanded: Boolean, dismiss: () -> Unit, width: Dp = 240.dp, content: @Composable () -> Unit) {
     DropdownMenu(
         expanded, onDismissRequest = dismiss,
-        modifier = Modifier.width(240.dp).heightIn(max = 180.dp).background(colors.surface),
+        modifier = Modifier.width(width).heightIn(max = 180.dp),
+        shape = Surface, containerColor = colors.surface,
     ) { content() }
 }
 
@@ -143,7 +149,7 @@ internal fun EntryField(
                 .border(
                     if (focused) 2.dp else 1.dp,
                     if (focused) colors.primary else colors.outline, Control,
-                ).padding(horizontal = 10.dp, vertical = 6.dp),
+                ).padding(horizontal = 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (state.text.isEmpty()) Label(hint, tint = muted)

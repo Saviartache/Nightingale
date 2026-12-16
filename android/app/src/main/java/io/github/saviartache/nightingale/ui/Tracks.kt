@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,8 +33,10 @@ internal fun Tracks(
     val busy = !queue && catalog.busy
     val more = !queue && catalog.more
     val transfers = page == "downloads" && catalog.transfers.isNotEmpty()
+    val compact = LocalWindowInfo.current.containerDpSize.width < 360.dp
     Column(Modifier.fillMaxSize()) {
         Header(catalog, page, rows.firstOrNull(), search, back)
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outline)
         if (rows.isEmpty() && !busy && !transfers && !more) {
             Empty(page, onImport)
             return@Column
@@ -45,7 +49,7 @@ internal fun Tracks(
                 }
                 items(rows) { track ->
                     val active = current == track.id
-                    TrackRow(track, active, active && playing, queue, catalog)
+                    TrackRow(track, active, active && playing, queue, catalog, compact)
                 }
                 if (more) {
                     item {
@@ -82,7 +86,11 @@ private fun Header(
         "search" -> "Поиск"
         else -> "Всё"
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         if (back != null) Tool(Glyph.BACK, "Назад", onClick = back)
         Label(title, Modifier.weight(1f).padding(start = 4.dp), size = 20)
         if ((page == "home" || page == "search") && catalog.providers.isNotEmpty()) {
@@ -130,7 +138,7 @@ private fun Empty(page: String, onImport: () -> Unit) {
 private fun Placeholder() {
     val shade = colors.onSurface.copy(alpha = .08f)
     Row(
-        Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp),
+        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

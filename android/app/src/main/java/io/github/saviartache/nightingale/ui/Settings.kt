@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.runtime.*
@@ -30,9 +31,7 @@ internal fun Settings(catalog: Catalog, player: Playback, theme: () -> Unit) {
             MenuRow(Glyph.THEME, "Сменить тему", onClick = theme)
         }
         Section("Воспроизведение")
-        Column(Modifier.fillMaxWidth().card().padding(horizontal = 12.dp)) {
-            AudioSettings(player, catalog.presets)
-        }
+        AudioSettings(player, catalog.presets, Modifier.fillMaxWidth().card().padding(16.dp))
         Section("Сервисы")
         Column(Modifier.fillMaxWidth().card()) {
             MenuRow(0xF06C4, if (catalog.yandex) "Яндекс Музыка · Выйти" else "Яндекс Музыка · Войти") {
@@ -44,15 +43,24 @@ internal fun Settings(catalog: Catalog, player: Playback, theme: () -> Unit) {
 }
 
 @Composable
-internal fun AudioSettings(player: Playback, presets: List<String>) {
+internal fun AudioSettings(player: Playback, presets: List<String>, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Equalizer(player.preset, presets)
+        HorizontalDivider(color = colors.outline)
+        PlaybackSpeed(player.speed)
+    }
+}
+
+@Composable
+private fun Equalizer(current: String, presets: List<String>) {
     var expanded by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Label("Эквалайзер", Modifier.weight(1f))
-        Box {
-            PickerButton(player.preset.ifEmpty { "Выключен" }) { expanded = true }
-            PickerMenu(expanded, { expanded = false }) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Label("Эквалайзер")
+        BoxWithConstraints {
+            PickerButton(current.ifEmpty { "Выключен" }, fullWidth = true) { expanded = true }
+            PickerMenu(expanded, { expanded = false }, width = minOf(maxWidth, 380.dp)) {
                 for (preset in listOf("") + presets) {
-                    val active = player.preset == preset
+                    val active = current == preset
                     MenuRow(if (active) Glyph.CHECK else Glyph.SLIDERS, preset.ifEmpty { "Выключен" }, active) {
                         expanded = false
                         Bridge.send("preset", preset)
@@ -61,15 +69,21 @@ internal fun AudioSettings(player: Playback, presets: List<String>) {
             }
         }
     }
+}
+
+@Composable
+private fun PlaybackSpeed(current: Float) {
     var speed by remember { mutableStateOf<Float?>(null) }
-    val value = speed ?: player.speed
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Label("Скорость", Modifier.weight(1f))
-        Label("${(value * 100).roundToLong()} %", tint = colors.primary)
-    }
-    Rail("Скорость", value, .5f..2f, steps = 29, change = { speed = it }) {
-        speed?.let { Bridge.send("speed", number = (it * 100).roundToLong()) }
-        speed = null
+    val value = speed ?: current
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("Скорость", Modifier.weight(1f))
+            Label("${(value * 100).roundToLong()} %", tint = colors.primary)
+        }
+        Rail("Скорость", value, .5f..2f, steps = 29, change = { speed = it }) {
+            speed?.let { Bridge.send("speed", number = (it * 100).roundToLong()) }
+            speed = null
+        }
     }
 }
 

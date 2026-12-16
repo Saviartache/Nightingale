@@ -47,8 +47,8 @@ internal fun Nightingale(search: Search, onImport: () -> Unit) {
                 Browser(catalog, panel, { panel = it }, search, theme, onImport) { open, back ->
                     val keyboard = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                     Column(
-                        Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        Modifier.fillMaxSize().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         SearchBar(search, catalog.providers, open, onImport) {
                             panel = Panel.Catalog
@@ -121,15 +121,21 @@ private fun Browser(
                 Box(Modifier.weight(1f)) { body(null, back) }
             }
         } else {
+            val sheetWidth = minOf(maxWidth, 268.dp)
+            val hiddenOffset = with(LocalDensity.current) { -sheetWidth.roundToPx() }
+            // Off-screen controls must not take focus from the catalog.
+            val visible by remember(drawer, hiddenOffset) {
+                derivedStateOf { drawer.isOpen || drawer.currentOffset > hiddenOffset }
+            }
             ModalNavigationDrawer(
                 drawerState = drawer,
                 drawerContent = {
                     ModalDrawerSheet(
                         drawerContainerColor = colors.background,
                         windowInsets = WindowInsets(0, 0, 0, 0),
-                        modifier = Modifier.width(268.dp),
+                        modifier = Modifier.width(sheetWidth).fillMaxHeight(),
                         drawerShape = Surface,
-                    ) { menu() }
+                    ) { if (visible) menu() }
                 },
             ) {
                 body({

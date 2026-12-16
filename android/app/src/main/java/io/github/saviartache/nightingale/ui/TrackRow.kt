@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,7 +19,14 @@ import io.github.saviartache.nightingale.Catalog
 import io.github.saviartache.nightingale.Track
 
 @Composable
-internal fun TrackRow(track: Track, active: Boolean, playing: Boolean, queue: Boolean, catalog: Catalog) {
+internal fun TrackRow(
+    track: Track,
+    active: Boolean,
+    playing: Boolean,
+    queue: Boolean,
+    catalog: Catalog,
+    compact: Boolean,
+) {
     val play = {
         when {
             active -> Bridge.send(if (playing) "pause" else "play")
@@ -27,7 +35,7 @@ internal fun TrackRow(track: Track, active: Boolean, playing: Boolean, queue: Bo
         }
     }
     val action = if (playing) "Пауза" else "Слушать"
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Tool(
             if (playing) Glyph.PAUSE else Glyph.PLAY, "$action · ${track.title}",
             if (active) Face.Primary else Face.Neutral, onClick = play,
@@ -35,11 +43,22 @@ internal fun TrackRow(track: Track, active: Boolean, playing: Boolean, queue: Bo
         Row(
             Modifier.weight(1f).clip(Control)
                 .clickable(onClickLabel = action, role = Role.Button, onClick = play)
-                .heightIn(min = 52.dp),
+                .heightIn(min = 56.dp).padding(horizontal = 6.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Cover(track.artwork, Modifier.size(40.dp))
+            val duration = if (track.duration > 0) clock(track.duration) else null
+            if (compact) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Cover(track.artwork, Modifier.size(36.dp))
+                    if (duration != null) Label(duration, size = 11, tint = muted)
+                }
+            } else {
+                Cover(track.artwork, Modifier.size(40.dp))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Label(track.title, tint = if (active) colors.primary else colors.onSurface)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -47,8 +66,8 @@ internal fun TrackRow(track: Track, active: Boolean, playing: Boolean, queue: Bo
                     Label(track.artist.ifBlank { track.album }, Modifier.weight(1f), 12, muted)
                 }
             }
+            if (!compact && duration != null) Label(duration, size = 11, tint = muted)
         }
-        if (track.duration > 0) Label(clock(track.duration), size = 11, tint = muted)
         Tool(
             Glyph.STAR, if (track.favorite) "Убрать из избранного" else "В избранное",
             if (track.favorite) Face.Primary else Face.Neutral,
@@ -69,11 +88,18 @@ private fun TrackMenu(catalog: Catalog, track: Track, queue: Boolean) {
         Tool(Glyph.MORE, "Действия · ${track.title}") { menu = true }
         DropdownMenu(
             expanded = menu, onDismissRequest = { menu = false },
-            modifier = Modifier.width(256.dp).background(colors.surface),
+            modifier = Modifier.width(264.dp), shape = Surface, containerColor = colors.surface,
         ) {
-            Label(track.title, Modifier.padding(horizontal = 12.dp))
-            val detail = listOf(track.artist, track.album, track.quality).filter(String::isNotBlank).joinToString(" · ")
-            if (detail.isNotEmpty()) Section(detail)
+            Column(
+                Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Label(track.title, size = 15)
+                val detail = listOf(track.artist, track.album).filter(String::isNotBlank).joinToString(" · ")
+                if (detail.isNotEmpty()) Label(detail, size = 12, tint = muted)
+                if (track.quality.isNotBlank()) Label(track.quality, size = 11, tint = muted)
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = colors.outline)
             if (!queue) MenuRow(Glyph.PLUS, "В конец очереди") { perform("append") }
             MenuRow(Glyph.ADD_PLAYLIST, "В плейлист") {
                 menu = false

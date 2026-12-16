@@ -30,16 +30,17 @@ internal fun Action(text: String, enabled: Boolean = true, onClick: () -> Unit) 
 }
 
 @Composable
-internal fun PickerButton(text: String, onClick: () -> Unit) {
+internal fun PickerButton(text: String, fullWidth: Boolean = false, onClick: () -> Unit) {
+    val width = if (fullWidth) Modifier.fillMaxWidth() else Modifier.widthIn(max = 164.dp)
     Row(
-        Modifier.widthIn(max = 164.dp).heightIn(min = 48.dp).clip(Control)
+        width.heightIn(min = 48.dp).clip(Surface)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 4.dp).card().padding(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(vertical = 4.dp).card().padding(horizontal = 14.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Label(text, Modifier.weight(1f, fill = false), 12)
-        Mark(Glyph.DOWN, 18)
+        Label(text, Modifier.weight(1f, fill = fullWidth), size = if (fullWidth) 14 else 12)
+        Mark(Glyph.DOWN, 18, muted)
     }
 }
 
@@ -52,12 +53,13 @@ internal fun PanelDialog(
 ) {
     Dialog(onDismissRequest = dismiss, properties = dialogProperties(sensitive)) {
         Column(
-            Modifier.fillMaxWidth().card().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.widthIn(max = 420.dp).fillMaxWidth().card()
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label(title, Modifier.weight(1f), size = 17)
-                Tool(Glyph.CLOSE, "Закрыть", onClick = dismiss)
+                Label(title, Modifier.weight(1f), size = 18)
+                Box(Modifier.offset(x = 10.dp)) { Tool(Glyph.CLOSE, "Закрыть", onClick = dismiss) }
             }
             content()
         }

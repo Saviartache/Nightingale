@@ -22,12 +22,12 @@ import kotlin.math.roundToLong
 @Composable
 internal fun MiniPlayer(player: Playback, expand: () -> Unit) {
     val track = player.track ?: return
-    Column(Modifier.fillMaxWidth().card().padding(8.dp)) {
+    Column(Modifier.fillMaxWidth().card().padding(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier.weight(1f).clip(Control)
                     .clickable(onClickLabel = "Развернуть плеер", role = Role.Button, onClick = expand)
-                    .heightIn(min = 48.dp),
+                    .heightIn(min = 48.dp).padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -95,7 +95,11 @@ internal fun NowPlaying(player: Playback, catalog: Catalog, collapse: () -> Unit
         Modifier.fillMaxSize().background(shade).padding(horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Tool(Glyph.DOWN, "Свернуть плеер", onClick = collapse)
             Label("Сейчас играет", Modifier.weight(1f), 17)
             Tool(Glyph.SLIDERS, "Настройки звука") { settings = true }
@@ -128,7 +132,7 @@ internal fun NowPlaying(player: Playback, catalog: Catalog, collapse: () -> Unit
     }
     if (settings) {
         PanelDialog("Звук", { settings = false }) {
-            Column(Modifier.verticalScroll(rememberScrollState())) { AudioSettings(player, catalog.presets) }
+            AudioSettings(player, catalog.presets, Modifier.verticalScroll(rememberScrollState()))
         }
     }
 }

@@ -1,5 +1,6 @@
 package io.github.saviartache.nightingale.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,6 +10,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +65,8 @@ internal fun AppTheme(expanded: Boolean, content: @Composable (() -> Unit) -> Un
     }
     val palette = if (expanded) Palette.Dark else selected
     val scheme = remember(palette) { palette.scheme() }
+    val keyboard = keyboardNavigation()
+    val feedback = remember(scheme, keyboard) { ButtonFeedback(scheme.primary, keyboard) }
     val font = appFont()
     val typography = remember(font) {
         val body = TextStyle(fontFamily = font, fontSize = 14.sp, letterSpacing = 0.sp)
@@ -70,9 +74,11 @@ internal fun AppTheme(expanded: Boolean, content: @Composable (() -> Unit) -> Un
     }
     SystemBars(palette == Palette.Dark)
     MaterialTheme(colorScheme = scheme, typography = typography) {
-        content {
-            selected = Palette.entries[(selected.ordinal + 1) % Palette.entries.size]
-            save(selected.name)
+        CompositionLocalProvider(LocalIndication provides feedback) {
+            content {
+                selected = Palette.entries[(selected.ordinal + 1) % Palette.entries.size]
+                save(selected.name)
+            }
         }
     }
 }
