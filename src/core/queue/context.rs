@@ -92,8 +92,7 @@ impl Queue {
         }));
     }
 
-    #[cfg(feature = "desktop")]
-    pub(crate) fn play_queued(&mut self, slot: usize) -> bool {
+    pub fn play_queued(&mut self, slot: usize) -> bool {
         let Some(track) = self.take_past(slot) else {
             return self.select(slot);
         };

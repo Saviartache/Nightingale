@@ -1,0 +1,84 @@
+mod catalog;
+mod client;
+#[cfg(target_os = "android")]
+mod jni;
+mod player;
+
+pub use client::Client;
+use nightingale::core::Track;
+use nightingale::database::Database;
+use nightingale::network::{self, Filters};
+use nightingale::plugins::{self, providers::ProviderRegistry};
+use nightingale::storage::Storage;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+use tokio::sync::mpsc;
+
+#[derive(Clone)]
+struct Services {
+    storage: Storage,
+    db: Database,
+    client: reqwest::Client,
+    providers: ProviderRegistry,
+    filters: Filters,
+    events: mpsc::Sender<String>,
+}
+
+struct Command {
+    action: String,
+    value: String,
+    number: i64,
+}
+
+enum Selection {
+    Play {
+        tracks: Vec<Track>,
+        index: usize,
+        append: bool,
+    },
+    Change(Box<Track>),
+    SignedOut(&'static str),
+}
+
+impl Services {
+    fn new(root: PathBuf, events: mpsc::Sender<String>) -> Result<Self, String> {
+        let storage = Storage::at(root)?;
+        let db = Database::open(&storage)?;
+        let client = network::client()?;
+        let providers = plugins::providers::builtins(db.clone(), client.clone())?;
+        let filters = plugins::filters(&storage, &client);
+        providers.configure_filters(&filters, storage.config()?.block_ads);
+        Ok(Self {
+            storage,
+            db,
+            client,
+            providers,
+            filters,
+            events,
+        })
+    }
+
+    async fn emit(&self, value: Value) {
+        if self.events.send(value.to_string()).await.is_err() {
+            eprintln!("Android event stream closed");
+        }
+    }
+
+    async fn error(&self, message: impl ToString) {
+        self.emit(json!({"type": "message", "message": message.to_string()}))
+            .await;
+    }
+}
+
+fn track(storage: &Storage, item: &Track) -> Value {
+    let artwork = item
+        .artwork
+        .as_ref()
+        .filter(|path| path.starts_with("artwork/"))
+        .and_then(|path| storage.resolve(path).ok());
+    json!({
+        "id": item.id, "title": item.title, "artist": item.artist, "album": item.album,
+        "duration": item.duration_ms, "artwork": artwork, "favorite": item.favorite,
+        "provider": item.provider, "local": item.local_path.is_some(), "quality": item.quality,
+    })
+}

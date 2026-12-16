@@ -1,0 +1,2 @@
+-keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
+-keep class io.github.saviartache.nightingale.Native { native <methods>; }

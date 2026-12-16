@@ -1,0 +1,121 @@
+package io.github.saviartache.nightingale.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import io.github.saviartache.nightingale.Bridge
+import io.github.saviartache.nightingale.Catalog
+import io.github.saviartache.nightingale.Track
+
+@Composable
+internal fun TrackRow(track: Track, active: Boolean, playing: Boolean, queue: Boolean, catalog: Catalog) {
+    val play = {
+        when {
+            active -> Bridge.send(if (playing) "pause" else "play")
+            queue -> Bridge.send("jump", track.id)
+            else -> Bridge.send("select", track.id)
+        }
+    }
+    val action = if (playing) "Пауза" else "Слушать"
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+        Tool(
+            if (playing) Glyph.PAUSE else Glyph.PLAY, "$action · ${track.title}",
+            if (active) Face.Primary else Face.Neutral, onClick = play,
+        )
+        Row(
+            Modifier.weight(1f).clip(Control)
+                .clickable(onClickLabel = action, role = Role.Button, onClick = play)
+                .heightIn(min = 52.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Cover(track.artwork, Modifier.size(40.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Label(track.title, tint = if (active) colors.primary else colors.onSurface)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    ProviderMark(track.provider)
+                    Label(track.artist.ifBlank { track.album }, Modifier.weight(1f), 12, muted)
+                }
+            }
+        }
+        if (track.duration > 0) Label(clock(track.duration), size = 11, tint = muted)
+        Tool(
+            Glyph.STAR, if (track.favorite) "Убрать из избранного" else "В избранное",
+            if (track.favorite) Face.Primary else Face.Neutral,
+        ) { Bridge.send("favorite", track.id) }
+        TrackMenu(catalog, track, queue)
+    }
+}
+
+@Composable
+private fun TrackMenu(catalog: Catalog, track: Track, queue: Boolean) {
+    var menu by remember(track.id) { mutableStateOf(false) }
+    var add by remember(track.id) { mutableStateOf(false) }
+    fun perform(action: String, number: Long = 0L) {
+        menu = false
+        Bridge.send(action, track.id, number)
+    }
+    Box {
+        Tool(Glyph.MORE, "Действия · ${track.title}") { menu = true }
+        DropdownMenu(
+            expanded = menu, onDismissRequest = { menu = false },
+            modifier = Modifier.width(256.dp).background(colors.surface),
+        ) {
+            Label(track.title, Modifier.padding(horizontal = 12.dp))
+            val detail = listOf(track.artist, track.album, track.quality).filter(String::isNotBlank).joinToString(" · ")
+            if (detail.isNotEmpty()) Section(detail)
+            if (!queue) MenuRow(Glyph.PLUS, "В конец очереди") { perform("append") }
+            MenuRow(Glyph.ADD_PLAYLIST, "В плейлист") {
+                menu = false
+                add = true
+            }
+            if (!track.local && track.provider in catalog.downloadable && catalog.transfers.none { it.id == track.id }) {
+                MenuRow(Glyph.DOWNLOAD, "Скачать") { perform("download") }
+            }
+            if (catalog.page == "playlist" && !queue) {
+                MenuRow(Glyph.DELETE, "Убрать из плейлиста") { perform("remove", catalog.playlist) }
+            }
+        }
+    }
+    if (add) AddToPlaylist(catalog.playlists, track.id) { add = false }
+}
+
+private class Badge(val name: String, val symbol: Int, val accent: Color)
+
+private val badges = mapOf(
+    "local" to Badge("Файл", 0xF0223, Color(0xFF009070)),
+    "direct" to Badge("HTTPS", Glyph.LINK, Color(0xFF2A6EE0)),
+    "youtube" to Badge("YouTube", 0xF05C3, Color(0xFFEB1B37)),
+    "hitmo" to Badge("Hitmo", 0xF025, Color(0xFF627C9A)),
+    "archive" to Badge("Archive", 0xF0070, Color(0xFF527396)),
+    "audius" to Badge("Audius", 0xF01C2, Color(0xFF7E35DF)),
+    "soundcloud" to Badge("SoundCloud", 0xF1BE, Color(0xFFFF5500)),
+    "yandex" to Badge("Яндекс", 0xF06C4, Color(0xFFFFBE00)),
+    "zaycev" to Badge("Zaycev.net", 0xF0907, Color(0xFF3E8BDA)),
+    "spotify" to Badge("Spotify", 0xF1BC, Color(0xFF1ED760)),
+)
+
+@Composable
+internal fun ProviderMark(provider: String, full: Boolean = false) {
+    val badge = badges[provider] ?: return
+    val ink = colors.onSurface.copy(alpha = .60f).compositeOver(badge.accent)
+    Row(
+        Modifier.background(badge.accent.copy(alpha = .10f), Control)
+            .border(1.dp, badge.accent.copy(alpha = .22f), Control).padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Mark(badge.symbol, 20, ink)
+        if (full) Label(badge.name, size = 11, tint = ink)
+    }
+}

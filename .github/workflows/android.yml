@@ -1,0 +1,82 @@
+name: Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    name: ${{ matrix.abi }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: arm64-v8a, target: aarch64-linux-android }
+          - { abi: x86_64, target: x86_64-linux-android }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: kit
+        run: echo "revision=$(git rev-parse --verify HEAD:vendor/rust-ui-kit)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Saviartache/rust-iced-ui
+          ref: ${{ steps.kit.outputs.revision }}
+          path: vendor/rust-ui-kit
+          ssh-key: ${{ secrets.NIGHTINGALE_UI_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@34200a0beec884c862797c4cb3a7f0a9a0ce5c28
+        with:
+          gradle-version: '9.9.4'
+      - name: Install build tools
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;30.0.16248370"
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
+          cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Verify native library
+        if: matrix.abi == 'arm64-v8a'
+        working-directory: android/native
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev
+          cargo fmt -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --lib
+      - name: Assemble and test
+        working-directory: android
+        run: gradle -PnightingaleAbi=${{ matrix.abi }} :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - name: Check APK signature
+        if: matrix.abi == 'arm64-v8a'
+        run: '"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/debug/app-debug.apk'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.abi == 'arm64-v8a'
+        with:
+          name: Nightingale-Android-arm64-v8a
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          compression-level: 0
+      - name: Enable the Android emulator
+        if: matrix.abi == 'x86_64'
+        run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - name: Launch app and verify JNI on Android
+        if: matrix.abi == 'x86_64'
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
+        with:
+          api-level: 35
+          arch: x86_64
+          working-directory: android
+          script: gradle -PnightingaleAbi=x86_64 :app:connectedDebugAndroidTest
