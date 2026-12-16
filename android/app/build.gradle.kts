@@ -5,7 +5,6 @@ plugins {
 
 val native = rootProject.file("native")
 val repo = rootDir.parentFile
-val libraries = layout.buildDirectory.dir("generated/jniLibs")
 val ndkRevision = "30.0.16248370"
 val abi = providers.gradleProperty("nightingaleAbi").orElse("arm64-v8a").get()
 require(abi == "arm64-v8a" || abi == "x86_64")
@@ -31,10 +30,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     buildFeatures { compose = true }
-    sourceSets["main"].apply {
-        assets.srcDir(repo.resolve("vendor/rust-ui-kit/assets/fonts"))
-        jniLibs.srcDir(libraries)
-    }
+    sourceSets["main"].assets.directories += repo.resolve("vendor/rust-ui-kit/assets/fonts").absolutePath
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -43,8 +39,14 @@ android {
     }
 }
 
+abstract class BuildRust : Exec() {
+    @get:OutputDirectory abstract val destination: DirectoryProperty
+}
+
 val sdk = androidComponents.sdkComponents.sdkDirectory
-val rustLibrary = tasks.register<Exec>("buildRust") {
+val libraries = layout.buildDirectory.dir("generated/jniLibs/$abi")
+val rustLibrary = tasks.register<BuildRust>("buildRust") {
+    destination.set(libraries)
     workingDir(native)
     val ndk = sdk.get().dir("ndk/$ndkRevision")
     environment("ANDROID_NDK_HOME", ndk.asFile)
@@ -59,11 +61,10 @@ val rustLibrary = tasks.register<Exec>("buildRust") {
     inputs.dir(repo.resolve("scripts/migrations"))
     inputs.property("ndkVersion", ndkRevision)
     inputs.property("abi", abi)
-    outputs.dir(libraries)
 }
 
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
-    dependsOn(rustLibrary)
+androidComponents.onVariants { variant ->
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(rustLibrary, BuildRust::destination)
 }
 
 val verifierVersion = native.resolve("Cargo.lock").readLines().let { lines ->
