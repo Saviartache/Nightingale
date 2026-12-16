@@ -28,10 +28,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import io.github.saviartache.nightingale.Bridge
 
 @Stable
-internal class Search {
+internal class Search : ViewModel() {
     val query = TextFieldState()
     var service by mutableStateOf("")
 

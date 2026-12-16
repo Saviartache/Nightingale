@@ -20,14 +20,13 @@ import kotlinx.coroutines.launch
 internal enum class Panel { Catalog, Library, Queue, Settings }
 
 @Composable
-fun Nightingale(onImport: () -> Unit) {
+internal fun Nightingale(search: Search, onImport: () -> Unit) {
     val catalog by Bridge.catalog.collectAsStateWithLifecycle()
     val playback = Bridge.playback.collectAsStateWithLifecycle()
     val current by remember { derivedStateOf { playback.value.track } }
     val playing by remember { derivedStateOf { playback.value.playing || playback.value.loading } }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var panel by rememberSaveable { mutableStateOf(Panel.Catalog) }
-    val search = remember { Search() }
     val full = expanded && current != null
     val messages = remember { SnackbarHostState() }
     LaunchedEffect(messages) {
