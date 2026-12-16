@@ -16,32 +16,29 @@ use uikit::control::CONTROL_HEIGHT;
 
 const COVER: f32 = 40.0;
 const DURATION_WIDTH: f32 = 48.0;
-const TRACK_CONTENT_HEIGHT: f32 = 50.0;
-// Track controls are centered beside a taller, two-line title.
-const TRACK_GAP: f32 = gap::SM - (TRACK_CONTENT_HEIGHT - CONTROL_HEIGHT) / 2.0;
+pub(super) const TRACK_CONTENT_HEIGHT: f32 = 50.0;
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let catalog = &model.catalog;
-    let (content, content_gap) = if catalog.page == Page::Library && !catalog.playlists.is_empty() {
-        (playlists(model), gap::SM)
+    let content = if catalog.page == Page::Library && !catalog.playlists.is_empty() {
+        playlists(model)
     } else if !catalog.items.is_empty() && !catalog.show_tracks {
-        (discovery::items(model), gap::SM)
+        discovery::items(model)
     } else if model.row_count() > 0 || catalog.more || catalog.remote_page.is_some() {
-        (tracks::list(model), TRACK_GAP)
+        tracks::list(model)
     } else if catalog.show_loading {
-        (loading::rows(6), TRACK_GAP)
+        loading::rows(6)
     } else {
-        (empty(model), gap::SM)
+        empty(model)
     };
     let header = header(model);
-    let has_filters = catalog.page.filterable();
-    let toolbar = if has_filters {
+    let toolbar = if catalog.page.filterable() {
         column![header, filters::bar(model)].spacing(gap::SM).into()
     } else {
         header
     };
     column![toolbar, content]
-        .spacing(if has_filters { gap::SM } else { content_gap })
+        .spacing(gap::SM)
         .height(Fill)
         .into()
 }

@@ -15,7 +15,6 @@ pub(super) fn view(model: &Model) -> View<'_> {
     ]
     .align_y(Center);
     let content = column![
-        header,
         row![
             Card::new(playback::startup(model)),
             Card::new(playback::queue(model)),
@@ -28,7 +27,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
         Card::new(storage(model)),
     ]
     .spacing(gap::MD);
-    List::Panel.view(content)
+    List::Panel.view(column![header, content].spacing(gap::SM))
 }
 
 pub(super) fn smart_toggle(model: &Model) -> Toggle<'_, Msg> {

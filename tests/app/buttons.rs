@@ -278,7 +278,7 @@ async fn toolbar_icons_dispatch_actions_and_keep_busy_import_disabled() {
 }
 
 #[tokio::test]
-async fn playlist_and_track_rows_start_one_button_gap_below_the_header() {
+async fn playlist_and_track_buttons_start_at_their_expected_row_insets() {
     use uikit::control::CONTROL_HEIGHT;
     use uikit::layout::gap;
 
@@ -286,10 +286,14 @@ async fn playlist_and_track_rows_start_one_button_gap_below_the_header() {
     let (_temp, mut model) = model();
     model.catalog.playlists = vec![(1, "Mix".into()), (2, "Live".into())];
     model.catalog.tracks = vec![remote_track(); 2];
-    for (name, page) in [("playlists", Page::Library), ("tracks", Page::History)] {
+    let play_inset = (catalog::TRACK_CONTENT_HEIGHT - CONTROL_HEIGHT) / 2.0;
+    for (name, page, inset) in [
+        ("playlists", Page::Library, 0.0),
+        ("tracks", Page::History, play_inset),
+    ] {
         model.catalog.page = page;
         for index in 0..2 {
-            let top = CONTROL_HEIGHT + gap::SM + index as f32 * super::TRACK_ROW;
+            let top = CONTROL_HEIGHT + gap::SM + inset + index as f32 * super::TRACK_ROW;
             for offset in [-1.0, 0.0] {
                 let point = Point::new(CONTROL_HEIGHT / 2.0, top + offset);
                 let (_, captured, _) = interact(

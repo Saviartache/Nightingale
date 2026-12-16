@@ -1,3 +1,4 @@
+use super::super::{downloads, settings};
 use super::*;
 use crate::app::fullscreen::{Action, QUEUE_ROW};
 use crate::platform::MediaKey;
@@ -66,21 +67,54 @@ async fn favorites_toolbar_has_equal_gaps_above_and_below_play() {
     assert_eq!(sort.y - play.y, play.y - folder.y);
 }
 
-#[tokio::test]
-async fn playlist_filters_leave_a_gap_above_the_scrollable_tracks() {
-    let renderer = renderer().await;
-    let (_temp, mut model) = model();
-    model.catalog.page = Page::Playlist(1, "Mix".into());
-    model.catalog.tracks = vec![remote_track(); 100];
-
-    let mut panel = catalog::view(&model);
+fn toolbar_gap(renderer: &Renderer, mut panel: View<'_>) -> f32 {
     let mut tree = Tree::new(panel.as_widget());
     let limits = Limits::new(Size::ZERO, AREA);
-    let node = panel.as_widget_mut().layout(&mut tree, &renderer, &limits);
-    let layout = Layout::new(&node);
+    let node = panel.as_widget_mut().layout(&mut tree, renderer, &limits);
+    let mut layout = Layout::new(&node);
+    // Settings scrolls the header and cards together.
+    while layout.children().len() == 1 {
+        layout = layout.child(0);
+    }
     let toolbar = layout.child(0).bounds();
-    let tracks = layout.child(1).bounds();
-    assert_eq!(tracks.y - (toolbar.y + toolbar.height), gap::SM);
+    layout.child(1).bounds().y - (toolbar.y + toolbar.height)
+}
+
+#[tokio::test]
+async fn catalog_keeps_the_favorites_gap_above_scrollable_tracks_and_loading_rows() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.catalog.tracks = vec![remote_track(); 100];
+    model.catalog.playlists.push((1, "Mix".into()));
+    model.player.queue.push(remote_track());
+    for (name, page) in [
+        ("favorites", Page::Favorites),
+        ("playlist", Page::Playlist(1, "Mix".into())),
+        ("library", Page::Library),
+        ("home", Page::Home),
+        ("history", Page::History),
+        ("downloaded", Page::Downloaded),
+        ("queue", Page::Queue),
+        ("search", Page::Search("Mix".into())),
+        ("service", Page::Service("hitmo")),
+    ] {
+        model.catalog.page = page;
+        let distance = toolbar_gap(&renderer, catalog::view(&model));
+        assert_eq!(distance, gap::SM, "{name}");
+    }
+
+    model.catalog.page = Page::Search("Mix".into());
+    model.catalog.tracks.clear();
+    model.catalog.show_loading = true;
+    assert_eq!(toolbar_gap(&renderer, catalog::view(&model)), gap::SM);
+}
+
+#[tokio::test]
+async fn downloads_and_settings_keep_the_favorites_gap_below_the_header() {
+    let renderer = renderer().await;
+    let (_temp, model) = model();
+    assert_eq!(toolbar_gap(&renderer, downloads::view(&model)), gap::SM);
+    assert_eq!(toolbar_gap(&renderer, settings::view(&model)), gap::SM);
 }
 
 #[tokio::test]
