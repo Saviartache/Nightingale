@@ -109,6 +109,41 @@ fn catalog_and_artwork_hosts_follow_provider_features() {
 }
 
 #[test]
+fn catalog_streams_are_ephemeral_and_bound_to_their_cdn() {
+    let hash = "0123456789abcdef0123456789abcdef";
+    for raw in [
+        format!("https://t4.bcbits.com/stream/{hash}/mp3-128/207?token=x"),
+        format!("https://pub0101.101.ru/stream/pro/aac/64/160?token={hash}"),
+        format!("https://pub0102.101.ru:8443/stream/pro/aac/64/160?token={hash}"),
+        "https://prod-1.storage.jamendo.com/?trackid=5&format=mp31&from=web".into(),
+    ] {
+        assert_eq!(stream_url(&raw).is_ok(), cfg!(feature = "services"));
+        assert!(public_url(&raw).is_err());
+    }
+    for raw in [
+        format!("https://cdnt-preview.dzcdn.net/api/1/1/ac/d1/{hash}.mp3?token=x"),
+        format!("https://101.ru:8143/?hash={hash}&date=201906%2F26&start=62"),
+        format!("https://pub0101.101.ru/stream/pro/aac/64/160?token={hash}&extra=1"),
+        format!("https://pub0101.101.ru/stream/pro/aac/64/160?token={hash}&token={hash}"),
+        format!("https://pub0101.101.ru:8443/stream/pro/aac/64/160?token={hash}"),
+        format!("https://pub0101.101.ru/stream/pro/aac/64/0?token={hash}"),
+        format!("https://pub0101.101.ru/stream/pro/aac/64/non-numeric?token={hash}"),
+        format!("https://pub0101.101.ru.invalid/stream/pro/aac/64/160?token={hash}"),
+        format!("https://pub0102.101.ru:8443/other/path?token={hash}"),
+        format!("https://t4.bcbits.com.invalid/stream/{hash}/mp3-128/207?token=x"),
+        format!("https://cdnt-preview.dzcdn.net/api/a/{hash}.exe?token=x"),
+        format!("https://101.ru:8144/?hash={hash}&date=201906&start=62"),
+        format!("https://101.ru:8143/?hash={hash}&date=201906&start=62&start=0"),
+        format!("https://101.ru:8143/?hash={hash}&date=201906&start=62&extra=1"),
+        format!("https://101.ru:8143/?hash={hash}&date=2019🍋&start=62"),
+        format!("https://101.ru:8143/other?hash={hash}&date=201906&start=62"),
+        "https://prod-1.storage.jamendo.com/?trackid=5&format=exe&from=web".into(),
+    ] {
+        assert!(stream_url(&raw).is_err());
+    }
+}
+
+#[test]
 fn soundcloud_accepts_signed_mp3_only_for_playback() {
     let url = "https://cf-media.sndcdn.com/Xhd5KcWT9AkX.128.mp3?sig=test";
     assert_eq!(stream_url(url).is_ok(), cfg!(feature = "soundcloud"));

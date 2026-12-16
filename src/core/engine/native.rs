@@ -181,9 +181,8 @@ impl NativePlaybackEngine {
             PlaybackSource::Local(_) => true,
             PlaybackSource::Fragments(_) | PlaybackSource::Pcm(_) => false,
             PlaybackSource::Segments(stream) => self.segments.cached(stream),
-            PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
-                self.remote.cached(provider, url)
-            }
+            PlaybackSource::Preview(..) => false,
+            PlaybackSource::Direct(provider, url) => self.remote.cached(provider, url),
         }
     }
 
@@ -211,7 +210,8 @@ impl NativePlaybackEngine {
                 PlaybackSource::Fragments(source) => {
                     super::fragments::prefetch(&remote, &source).await
                 }
-                PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
+                PlaybackSource::Preview(..) => Err(crate::core::FULL_TRACK_REQUIRED.into()),
+                PlaybackSource::Direct(provider, url) => {
                     if let Some(session) = repeat {
                         remote.validate(provider, &url)?;
                         return session.finished().await;
@@ -253,6 +253,7 @@ impl NativePlaybackEngine {
         duration_hint: u64,
     ) -> Result<(), String> {
         let source = match source {
+            PlaybackSource::Preview(..) => return Err(crate::core::FULL_TRACK_REQUIRED.into()),
             PlaybackSource::Segments(stream) => {
                 PlaybackSource::Segments(self.segments.activate(stream))
             }

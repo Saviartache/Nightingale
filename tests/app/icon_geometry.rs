@@ -81,6 +81,7 @@ async fn provider_icons_fit_their_slots_in_badges_and_navigation() {
         .map(|p| p.icon().expect("built-in provider icon"))
         .collect();
     let navigation = |symbol| icons::mark(symbol, uikit::font::ICON_SIZE).width(gap::XL);
+    let mut misaligned = Vec::new();
     for (side, target, mark) in [
         (19.0, 11, provider_badge::mark as fn(_) -> _),
         (uikit::font::ICON_SIZE, 15, navigation),
@@ -94,14 +95,13 @@ async fn provider_icons_fit_their_slots_in_badges_and_navigation() {
             let frame = render::snapshot(&mut renderer, panel, size, &Theme::Light, scale);
             for (index, &symbol) in symbols.iter().enumerate() {
                 let (extent, offset) = ink(&frame, index as u32);
-                assert!(
-                    extent.abs_diff(target * scale) <= 2,
-                    "{symbol:?}: {extent}px at {scale}x"
-                );
-                assert!(offset.abs() <= 1.5 * scale as f32, "{symbol:?}: {offset}px");
+                if extent.abs_diff(target * scale) > 2 || offset.abs() > 1.5 * scale as f32 {
+                    misaligned.push((symbol, target * scale, extent, offset));
+                }
             }
         }
     }
+    assert!(misaligned.is_empty(), "{misaligned:?}");
 }
 
 #[tokio::test]

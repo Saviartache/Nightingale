@@ -76,6 +76,7 @@ struct Catalog {
     playlists: Vec<(i64, String)>,
     smart: BTreeMap<i64, Option<i64>>,
     quick_access: Vec<usize>,
+    services_expanded: bool,
     remote_page: Option<RemotePage>,
     search: catalog::Search,
     tabs: catalog::Tabs,

@@ -153,7 +153,7 @@ impl Model {
             return Task::none();
         };
         if enabled {
-            if self.login.pending(id) {
+            if provider.unavailable_reason().is_some() || self.login.pending(id) {
                 return Task::none();
             }
             if provider.account().is_some_and(|a| !a.signed_in()) {

@@ -17,6 +17,9 @@ impl Registration {
 
     fn enabled(&self) -> Option<&dyn MusicProvider> {
         let provider = self.configured()?;
+        if provider.unavailable_reason().is_some() {
+            return None;
+        }
         provider
             .account()
             .is_none_or(|a| a.signed_in())
@@ -67,6 +70,9 @@ impl ProviderRegistry {
             .ok_or_else(|| format!("Нет провайдера {id}"))?;
         if let Some(provider) = entry.enabled() {
             return Ok(provider);
+        }
+        if let Some(reason) = entry.provider.unavailable_reason() {
+            return Err(format!("{} · {reason}", entry.provider.name()));
         }
         let action = if entry.configured().is_some() {
             "Войдите в"
@@ -123,7 +129,7 @@ impl ProviderRegistry {
     pub fn services(&self) -> impl Iterator<Item = &dyn MusicProvider> {
         self.remote().filter(|p| {
             let caps = p.capabilities();
-            caps.recommendations || caps.external_link
+            caps.recommendations || caps.external_link || (caps.playback && !caps.file_links)
         })
     }
 
@@ -144,12 +150,12 @@ impl ProviderRegistry {
                 .is_some_and(|p| p.capabilities().playback && p.collection_link(track).is_none())
     }
 
-    #[cfg(feature = "desktop")]
-    pub(crate) fn external_only(&self, track: &Track) -> bool {
+    pub fn external_only(&self, track: &Track) -> bool {
         track.local_path.is_none()
             && self.0.get(track.provider.as_str()).is_some_and(|entry| {
                 let caps = entry.provider.capabilities();
-                (caps.external_link && !caps.playback)
+                entry.provider.unavailable_reason().is_some()
+                    || (caps.external_link && !caps.playback)
                     || entry.provider.collection_link(track).is_some()
             })
     }
@@ -219,7 +225,8 @@ impl ProviderRegistry {
         }
         let source = provider.play(track).await?;
         let owner = match &source {
-            PlaybackSource::Direct(id, _) | PlaybackSource::Preview(id, _) => *id,
+            PlaybackSource::Preview(..) => return Err(crate::core::FULL_TRACK_REQUIRED.into()),
+            PlaybackSource::Direct(id, _) => *id,
             PlaybackSource::Segments(stream) => stream.0.provider(),
             PlaybackSource::Fragments(stream) => stream.0.provider(),
             PlaybackSource::Pcm(stream) => stream.0.provider(),

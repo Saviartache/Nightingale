@@ -2,6 +2,8 @@ mod equalizer;
 mod fragments;
 mod http;
 mod native;
+#[cfg(feature = "services")]
+mod opus;
 mod output;
 mod preview;
 mod segments;

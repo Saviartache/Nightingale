@@ -27,6 +27,8 @@ mod mini_controls;
 mod provider_layout;
 #[path = "render.rs"]
 mod render;
+#[path = "scroll.rs"]
+mod scroll;
 #[path = "sidebar.rs"]
 mod sidebar;
 
@@ -82,7 +84,12 @@ fn interact(
     if target.1.is_none() {
         widget.operate(&mut tree, layout, renderer, &mut target);
     }
-    let point = target.1.unwrap_or_else(|| panic!("missing {:?}", target.0));
+    let mut point = target.1.unwrap_or_else(|| panic!("missing {:?}", target.0));
+    if point.y > layout.bounds().height {
+        let mut reveal = scroll::Reveal(point);
+        widget.operate(&mut tree, layout, renderer, &mut reveal);
+        point = reveal.0;
+    }
     assert!(layout.bounds().contains(point));
     let (captured, messages) = click_at(renderer, &mut view, &mut tree, layout, point, button);
     (point, captured, messages)
@@ -181,10 +188,20 @@ async fn sidebar_labels_navigate_in_vertical_order() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
     model.player.queue.push(remote_track());
+    let count = model.providers.services().count();
+    let area = Size::new(AREA.width, AREA.height + 34.0 * count as f32);
+    if count > 6 {
+        let sidebar = super::sidebar::view(&model).unwrap();
+        let (_, actions) = click(&renderer, sidebar, "Все сервисы", Button::Left);
+        let [action] = actions.try_into().expect("single expand action");
+        let _ = model.update(action);
+    }
     let mut previous_y = 0.0;
     let mut check = |label: &str, page: Page| {
         let sidebar = super::sidebar::view(&model).unwrap();
-        let (point, messages) = click(&renderer, sidebar, label, Button::Left);
+        let (point, captured, messages) =
+            interact(&renderer, sidebar, Target(label, None), Button::Left, area);
+        assert!(captured, "uncaptured click on {label}");
         assert!(point.y > previous_y, "expected a separate row for {label}");
         assert!(matches!(messages.as_slice(), [Msg::Navigate(target)] if *target == page));
         previous_y = point.y;

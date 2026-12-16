@@ -3,6 +3,50 @@ use crate::app::Player;
 use crate::app::service_order::tests::EXTERNAL;
 
 #[tokio::test]
+async fn search_in_bookmarks_is_local_and_limited_to_the_selected_service() {
+    let (_temp, mut model) = opened_catalog().await;
+    model.providers.register(EXTERNAL).unwrap();
+    let mut expected = Service(EXTERNAL.0).track("red");
+    expected.artist = "Маяк".into();
+    for track in [
+        expected.clone(),
+        Service(EXTERNAL.0).track("blue"),
+        Service("other").track("Маяк"),
+    ] {
+        model.db.upsert(track).await.unwrap();
+    }
+    model.catalog.query = "мая".into();
+    let _ = model.find(Some(Page::Service(EXTERNAL.0)));
+    let page = model.catalog.target().clone();
+    let Page::Search(query) = &page else {
+        panic!("expected local service search");
+    };
+    assert!(query.services(&model.providers).is_empty());
+    let results = fetch(model.db.clone(), model.providers.clone(), page, 0)
+        .await
+        .unwrap();
+    assert_eq!(results.tracks, [expected]);
+    assert!(!results.more);
+}
+
+#[cfg(feature = "services")]
+#[tokio::test]
+async fn unavailable_services_do_not_enter_the_queue_but_local_copies_can_play() {
+    let (_temp, mut model) = opened_catalog().await;
+    let unavailable = Service("deezer").track("track/12");
+    let song = Service("bandcamp").track("band/track/song");
+    let mut local = Service("deezer").track("track/23");
+    local.local_path = Some("music/own-copy.mp3".into());
+    model.catalog.page = Page::Playlist(3, "Mixed".into());
+    model.catalog.tracks = vec![song.clone(), unavailable, local.clone()];
+    let _ = model.update(Message::Player(Player::Play(0)));
+    let context = model.player.queue.context.as_ref().unwrap();
+    assert_eq!(context.list.tracks, [song.clone(), local]);
+    let _ = model.update(Message::Player(Player::Play(1)));
+    assert_eq!(model.player.queue.current(), Some(&song));
+}
+
+#[tokio::test]
 async fn external_links_stay_out_of_playback_until_a_local_copy_is_attached() {
     let (_temp, mut model) = opened_catalog().await;
     model.providers.register(EXTERNAL).unwrap();

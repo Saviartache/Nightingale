@@ -22,6 +22,22 @@ mod tests;
 pub(super) trait Input: Read + Seek + Send + Sync {}
 impl<T: Read + Seek + Send + Sync> Input for T {}
 
+pub(super) fn probe_recording(reader: &mut dyn Input) -> std::io::Result<bool> {
+    let mut header = [0; 36];
+    reader.read_exact(&mut header)?;
+    // Symphonia seeks outside the tag when an ID3v2 header has no payload.
+    let start = if matches!(
+        &header[..10],
+        b"ID3\x04\0\0\0\0\0\0" | b"ID3\x03\0\0\0\0\0\0"
+    ) {
+        10
+    } else {
+        0
+    };
+    reader.seek_relative(start - header.len() as i64)?;
+    Ok(header.starts_with(b"OggS") && header[26] == 1 && &header[28..] == b"OpusHead")
+}
+
 pub(super) struct Worker {
     pub runtime: Handle,
     pub media: Box<dyn LocalMedia>,
@@ -29,6 +45,12 @@ pub(super) struct Worker {
     pub requests: watch::Receiver<Request>,
     pub events: mpsc::Sender<(u64, PlaybackEvent)>,
     pub sample_rate: Arc<AtomicU32>,
+}
+
+enum Decoded {
+    Standard(Decoder<Box<dyn Input>>, bool),
+    #[cfg(feature = "services")]
+    Opus(Box<super::opus::Audio>),
 }
 
 #[derive(Clone)]
@@ -179,9 +201,15 @@ impl Worker {
             )?;
             self.render(source, request, interrupt, previous, audio, true)?
         } else {
-            let (decoder, seekable) =
-                self.decode(source, request, interrupt.clone(), failed.clone())?;
-            self.render(source, request, interrupt, previous, decoder, seekable)?
+            match self.decode(source, request, interrupt.clone(), failed.clone())? {
+                Decoded::Standard(decoder, seekable) => {
+                    self.render(source, request, interrupt, previous, decoder, seekable)?
+                }
+                #[cfg(feature = "services")]
+                Decoded::Opus(decoder) => {
+                    self.render(source, request, interrupt, previous, *decoder, true)?
+                }
+            }
         };
         if failed.load(Ordering::Relaxed) {
             return Err("Соединение с источником прервано".into());
@@ -243,8 +271,8 @@ impl Worker {
         request: &Request,
         interrupt: Interrupt,
         failed: Arc<AtomicBool>,
-    ) -> Result<(Decoder<Box<dyn Input>>, bool), String> {
-        let (reader, len): (Box<dyn Input>, Option<u64>) = match source {
+    ) -> Result<Decoded, String> {
+        let (mut reader, len): (Box<dyn Input>, Option<u64>) = match source {
             PlaybackSource::Pcm(_) => return Err("Поток уже декодирован".into()),
             PlaybackSource::Fragments(stream) => {
                 return super::fragments::decode(
@@ -254,7 +282,7 @@ impl Worker {
                     request.position,
                     failed,
                 )
-                .map(|decoder| (decoder, true));
+                .map(|decoder| Decoded::Standard(decoder, true));
             }
             PlaybackSource::Local(path) => {
                 let file = self.media.open_audio(path)?;
@@ -262,15 +290,33 @@ impl Worker {
                 (Box::new(BufReader::new(file)), Some(length))
             }
             PlaybackSource::Segments(source) => {
-                let mut reader = segments::Reader::open(&self.remote, interrupt, source, failed)?;
+                let mut reader =
+                    segments::Reader::open(&self.remote, interrupt, source, failed.clone())?;
                 reader.prime()?;
                 let length = reader.byte_len();
                 (Box::new(reader), Some(length))
             }
-            PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => self
-                .remote
-                .open(interrupt, provider, url, &request.http, failed)?,
+            PlaybackSource::Preview(..) => return Err(crate::core::FULL_TRACK_REQUIRED.into()),
+            PlaybackSource::Direct(provider, url) => {
+                let (reader, len) =
+                    self.remote
+                        .open(interrupt, provider, url, &request.http, failed.clone())?;
+                if len.is_some() && !request.http.attached() {
+                    // Keep the probe bytes on non-cacheable responses without a second HTTP range.
+                    (Box::new(BufReader::new(reader)), len)
+                } else {
+                    (reader, len)
+                }
+            }
         };
+        if !matches!(source, PlaybackSource::Segments(_))
+            && len.is_some_and(|n| n >= 36)
+            && probe_recording(reader.as_mut())
+                .map_err(|_| "Не удалось прочитать заголовок аудио")?
+        {
+            #[cfg(feature = "services")]
+            return super::opus::Audio::open(reader, failed).map(Decoded::Opus);
+        }
         let mut builder = Decoder::builder().with_data(reader);
         if let Some(bytes) = len {
             builder = builder.with_byte_len(bytes);
@@ -281,7 +327,7 @@ impl Worker {
         }
         builder
             .build()
-            .map(|decoder| (decoder, len.is_some()))
+            .map(|decoder| Decoded::Standard(decoder, len.is_some()))
             .map_err(|error| format!("Не удалось декодировать аудио · {error}"))
     }
 }

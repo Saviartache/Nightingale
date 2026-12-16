@@ -8,6 +8,8 @@ mod direct;
 mod hitmo;
 mod local;
 mod registry;
+#[cfg(feature = "services")]
+mod services;
 #[cfg(feature = "soundcloud")]
 mod soundcloud;
 #[cfg(feature = "spotify")]
@@ -15,6 +17,7 @@ mod spotify;
 #[cfg(any(
     feature = "archive",
     feature = "audius",
+    feature = "services",
     feature = "soundcloud",
     feature = "spotify",
     feature = "yandex",
@@ -62,6 +65,8 @@ pub fn builtins(db: Database, client: reqwest::Client) -> Result<ProviderRegistr
     let mut providers = ProviderRegistry::default();
     providers.register(LocalLibraryProvider::new(db))?;
     providers.register(DirectProvider)?;
+    #[cfg(feature = "services")]
+    services::register(&mut providers, &client)?;
     #[cfg(feature = "hitmo")]
     providers.register(HitmoProvider::new(client.clone()))?;
     #[cfg(feature = "yandex")]

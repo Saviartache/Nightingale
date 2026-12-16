@@ -19,6 +19,9 @@ use tokio::time::timeout;
 ))]
 mod services;
 
+#[cfg(feature = "services")]
+mod extended;
+
 #[cfg(feature = "zaycev")]
 #[path = "zaycev/live.rs"]
 mod zaycev;
@@ -63,6 +66,10 @@ async fn run() -> Result<(), Box<dyn Error>> {
         registry: ProviderRegistry::default(),
     };
     let mode = std::env::args().nth(1);
+    #[cfg(feature = "services")]
+    if mode.as_deref() == Some("--extended") {
+        return timeout(Duration::from_secs(540), extended::check(probe)).await?;
+    }
     if mode.as_deref() == Some("--services") {
         #[cfg(all(
             feature = "archive",
@@ -247,8 +254,10 @@ impl Probe {
 
     async fn play(&self, track: Track, full: bool) -> Result<(), Box<dyn Error>> {
         let duration = track.duration_ms;
-        let seek = matches!(track.provider.as_str(), "soundcloud" | "spotify")
-            && duration > 12_000
+        let seek = matches!(
+            track.provider.as_str(),
+            "soundcloud" | "spotify" | "realmusic" | "promodj"
+        ) && duration > 12_000
             && !full;
         let local = track.local_path.clone();
         let source = self.registry.resolve(track, false).await?;
@@ -285,8 +294,14 @@ impl Probe {
                 }
                 Some(PlaybackEvent::Started(_)) => {}
                 Some(PlaybackEvent::Ended) if full && duration.abs_diff(position) <= 1500 => break,
-                Some(PlaybackEvent::Failed(error)) => return Err(error.into()),
-                _ => return Err("Unexpected end of audio".into()),
+                Some(PlaybackEvent::Failed(error)) => {
+                    return Err(format!("{error} ({position} ms)").into());
+                }
+                _ => {
+                    return Err(
+                        format!("Unexpected end of audio ({position}/{duration} ms)").into(),
+                    );
+                }
             }
         }
         player.control(Control::Stop)?;

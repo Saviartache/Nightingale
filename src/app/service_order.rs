@@ -1,6 +1,8 @@
 use super::Model;
 use crate::plugins::providers::MusicProvider;
 
+pub(super) const SHORTCUTS: usize = 6;
+
 #[cfg(test)]
 #[path = "../../tests/app/service_order.rs"]
 pub(super) mod tests;
@@ -20,11 +22,30 @@ impl Model {
         services
     }
 
+    pub(super) fn prioritize_shortcuts(&self, services: &mut [&dyn MusicProvider]) {
+        if self.catalog.services_expanded || services.len() <= SHORTCUTS {
+            return;
+        }
+        if self.config.service_order.is_empty() {
+            services.sort_by_key(|provider| {
+                let caps = provider.capabilities();
+                (!caps.playback, !caps.search)
+            });
+        }
+        if let Some(active) = self.catalog.page.service_id()
+            && let Some(index) = services.iter().position(|p| p.id() == active)
+            && index >= SHORTCUTS
+        {
+            services[SHORTCUTS - 1..=index].rotate_right(1);
+        }
+    }
+
     pub(super) fn move_service(&mut self, from: &str, to: &str) {
         if from == to {
             return;
         }
         let mut services = self.sidebar_services();
+        self.prioritize_shortcuts(&mut services);
         let position = |id: &str| services.iter().position(|service| service.id() == id);
         let (Some(source), Some(target)) = (position(from), position(to)) else {
             return;

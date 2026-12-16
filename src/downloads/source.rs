@@ -25,6 +25,9 @@ impl Download {
             }
         })?;
         sources.retain_mut(|source| {
+            if matches!(source.playback, PlaybackSource::Preview(..)) {
+                return false;
+            }
             let Some(url) = source.download.as_deref() else {
                 return false;
             };

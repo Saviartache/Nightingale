@@ -199,6 +199,7 @@ pub enum Message {
     Provider(&'static str, bool),
     Sidebar(&'static str, bool),
     ResetSidebar,
+    ToggleServices,
     MoveService(&'static str, &'static str),
     ResetServiceOrder,
     RefreshRules,

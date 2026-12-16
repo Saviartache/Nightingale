@@ -63,13 +63,24 @@ pub(super) async fn fetch(
         Page::Search(query) if query.scope == Scope::default() => {
             local_page(&db, &providers, Some(query.text), offset).await?
         }
+        Page::Search(query) if query.scope.kind.is_none() => {
+            let id = query.scope.provider.ok_or("Не выбран сервис")?;
+            let caps = providers.get(id)?.capabilities();
+            if caps.external_link && !caps.search && !search::is_link(&query.text) {
+                db.service_tracks(id, query.text, offset, PAGE_SIZE + 1)
+                    .await?
+            } else {
+                Vec::new()
+            }
+        }
         Page::Downloaded => db.downloaded().await?,
         Page::History => db.history(offset, PAGE_SIZE + 1).await?,
         Page::Favorites => db.collection().await?,
         Page::Playlist(id, _) => providers.local()?.playlist(id.to_string()).await?,
         Page::Service(id) if !providers.get(id)?.capabilities().recommendations => {
             paginated = true;
-            db.service_tracks(id, offset, PAGE_SIZE + 1).await?
+            db.service_tracks(id, String::new(), offset, PAGE_SIZE + 1)
+                .await?
         }
         Page::Smart(id, _) => {
             let (source, json) = db.smart_rule(id).await?;

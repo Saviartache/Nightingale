@@ -135,11 +135,20 @@ async fn provider_tiles_separate_rows_and_keep_switches_beside_titles() {
                 Button::Left,
                 area,
             );
-            assert!(matches!(
-                messages.as_slice(),
-                [Msg::Provider(id, enable)]
-                    if *id == service.id() && *enable == model.providers.is_disabled(id)
-            ));
+            if service.unavailable_reason().is_some() {
+                assert!(messages.is_empty(), "{}", service.name());
+                assert!(model.providers.is_disabled(service.id()));
+            } else {
+                assert!(
+                    matches!(
+                        messages.as_slice(),
+                        [Msg::Provider(id, enable)]
+                            if *id == service.id() && *enable == model.providers.is_disabled(id)
+                    ),
+                    "{}",
+                    service.name()
+                );
+            }
         }
     }
 }

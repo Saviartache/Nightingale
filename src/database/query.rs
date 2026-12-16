@@ -29,6 +29,23 @@ pub(super) fn select(db: &Connection, sql: &str, values: impl Params) -> DbResul
         .collect::<Result<_, _>>()?)
 }
 
+fn search_terms(query: &str) -> String {
+    let mut terms = String::new();
+    for word in query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .take(32)
+    {
+        if !terms.is_empty() {
+            terms.push(' ');
+        }
+        terms.push('"');
+        terms.push_str(word);
+        terms.push_str("\"*");
+    }
+    terms
+}
+
 impl Database {
     pub async fn merge_saved(&self, mut tracks: Vec<Track>) -> Result<Vec<Track>, String> {
         if tracks.is_empty() {
@@ -105,12 +122,7 @@ impl Database {
                     params![limit, offset, excluded],
                 );
             }
-            let terms: Vec<_> = query
-                .split(|c: char| !c.is_alphanumeric())
-                .filter(|s| !s.is_empty())
-                .take(32)
-                .map(|s| format!("\"{s}\"*"))
-                .collect();
+            let terms = search_terms(&query);
             if terms.is_empty() {
                 return Ok(Vec::new());
             }
@@ -127,25 +139,43 @@ impl Database {
                      ORDER BY rowid DESC LIMIT ?2 OFFSET ?3
                  )
                  SELECT c.* FROM page p CROSS JOIN catalog c ON c.rid=p.rid ORDER BY p.rid DESC",
-                params![terms.join(" "), limit, offset, excluded],
+                params![terms, limit, offset, excluded],
             )
         })
         .await
     }
 
-    #[cfg(feature = "desktop")]
-    pub(crate) async fn service_tracks(
+    pub async fn service_tracks(
         &self,
         provider: &'static str,
+        query: String,
         offset: usize,
         limit: usize,
     ) -> Result<Vec<Track>, String> {
+        if query.len() > 4096 {
+            return Err("Слишком длинный поисковый запрос".into());
+        }
         self.run(move |db, _| {
+            let limit = i64::try_from(limit)?;
+            let offset = i64::try_from(offset)?;
+            if !query.trim().is_empty() {
+                let terms = search_terms(&query);
+                if terms.is_empty() {
+                    return Ok(Vec::new());
+                }
+                return select(
+                    db,
+                    "SELECT c.* FROM track_search JOIN catalog c ON c.rid=track_search.rowid
+                     WHERE track_search MATCH ?1 AND c.provider=?2
+                     ORDER BY track_search.rowid DESC LIMIT ?3 OFFSET ?4",
+                    params![terms, provider, limit, offset],
+                );
+            }
             select(
                 db,
                 "SELECT * FROM catalog WHERE provider=?1
                  ORDER BY title COLLATE NOCASE, id LIMIT ?2 OFFSET ?3",
-                params![provider, i64::try_from(limit)?, i64::try_from(offset)?],
+                params![provider, limit, offset],
             )
         })
         .await

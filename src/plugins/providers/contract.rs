@@ -120,6 +120,11 @@ pub trait ProviderAccount: Send + Sync {
 }
 
 pub trait MusicProvider: Send + Sync {
+    /// Services without a full native source are visible only in settings.
+    fn unavailable_reason(&self) -> Option<&'static str> {
+        None
+    }
+
     fn account(&self) -> Option<&dyn ProviderAccount> {
         None
     }

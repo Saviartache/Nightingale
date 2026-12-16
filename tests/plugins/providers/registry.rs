@@ -44,8 +44,14 @@ impl MusicProvider for TestService {
         self.playlist("hits".into())
     }
 
-    fn play(&self, _: Track) -> Call<'_, PlaybackSource> {
-        Box::pin(async {
+    fn play(&self, track: Track) -> Call<'_, PlaybackSource> {
+        Box::pin(async move {
+            if track.source_id == "sample" {
+                return Ok(PlaybackSource::Preview(
+                    self.id(),
+                    "https://files.example/clip.mp3".into(),
+                ));
+            }
             Ok(PlaybackSource::Direct(
                 "other-service",
                 "https://files.example/song.mp3".into(),
@@ -60,6 +66,19 @@ impl MusicProvider for TestService {
             Ok(vec![self.track_link(&url)?.unwrap()])
         })
     }
+}
+
+#[tokio::test]
+async fn samples_are_never_resolved_as_music_even_if_the_provider_returns_one() {
+    let mut registry = ProviderRegistry::default();
+    registry.register(TestService).unwrap();
+    let track = Track {
+        provider: TestService.id().into(),
+        source_id: "sample".into(),
+        id: "test-service:sample".into(),
+        ..Track::default()
+    };
+    assert!(registry.resolve(track, false).await.is_err());
 }
 
 #[test]

@@ -8,6 +8,8 @@ use crate::library;
 use crate::storage::Storage;
 
 mod registry;
+#[cfg(feature = "services")]
+mod services_registry;
 
 #[cfg(feature = "youtube")]
 const WEB: &str = "https://music.youtube.com/watch?v=AbC_9-Fxy78";

@@ -3,6 +3,27 @@ use super::*;
 use crate::app::service_order::tests::Service;
 use iced::Vector;
 
+#[cfg(feature = "services")]
+#[tokio::test]
+async fn expanded_services_scroll_to_the_last_provider_and_collapse_to_the_active_one() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let last = *model.sidebar_services().last().unwrap();
+    let (label, id) = (last.name(), last.id());
+    for action in ["Все сервисы", label, "Свернуть"] {
+        let (_, actions) = click(&renderer, sidebar(&model).unwrap(), action, Button::Left);
+        let [message] = actions.try_into().expect("single navigation action");
+        let _ = model.update(message);
+        if action == label {
+            assert_eq!(model.catalog.target().service_id(), Some(id));
+            let _ = model.update(Msg::ShowLoading(model.catalog.generation));
+        }
+    }
+    let selected = row(&renderer, &model, label);
+    let (history, _) = click(&renderer, sidebar(&model).unwrap(), "История", Button::Left);
+    assert!(selected.y < history.y && history.y < AREA.height);
+}
+
 fn services() -> (tempfile::TempDir, Model, iced::Task<Msg>) {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();

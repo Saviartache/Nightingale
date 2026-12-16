@@ -1,4 +1,14 @@
-//! Provider scaffold for <https://www.anghami.com/>.
+use super::{Site, links};
 
-pub const ID: &str = "anghami";
-pub const NAME: &str = "Anghami";
+pub(super) const SITE: Site = Site {
+    aliases: &["www.anghami.com", "anghami.com"],
+    icon: '\u{f025}',
+    artwork: &["artwork.anghami.com"],
+    ..Site::new(
+        "anghami",
+        "Anghami",
+        "play.anghami.com",
+        |url| links::numeric(url, "song/"),
+        [150, 68, 238],
+    )
+};

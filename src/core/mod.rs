@@ -58,6 +58,8 @@ impl Track {
     }
 }
 
+pub(crate) const FULL_TRACK_REQUIRED: &str = "Полная версия записи недоступна";
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum PlaybackSource {
     Local(String),

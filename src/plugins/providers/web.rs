@@ -1,8 +1,9 @@
-use reqwest::{Response, Url};
+use reqwest::Response;
 
 #[cfg(any(
     feature = "archive",
     feature = "audius",
+    feature = "services",
     feature = "soundcloud",
     feature = "yandex",
     feature = "zaycev"
@@ -51,7 +52,15 @@ pub(super) async fn body(
     String::from_utf8(data).map_err(|_| format!("Ответ {service} имеет неверную кодировку"))
 }
 
-pub(super) async fn open(url: Url) -> Result<(), String> {
+#[cfg(any(
+    feature = "archive",
+    feature = "audius",
+    feature = "soundcloud",
+    feature = "spotify",
+    feature = "yandex",
+    feature = "zaycev"
+))]
+pub(super) async fn open(url: reqwest::Url) -> Result<(), String> {
     if super::registry::parse_url(url.as_str()).is_none() {
         return Err("Недопустимый адрес сервиса".into());
     }

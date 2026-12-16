@@ -2,6 +2,24 @@ use super::*;
 use std::io::Cursor;
 use std::time::Instant;
 
+#[test]
+fn skip_only_empty_id3_headers_on_buffered_audio() {
+    let mut bytes = b"ID3\x04\0\0\0\0\0\0".to_vec();
+    bytes.extend(crate::library::tests::wav());
+    let mut input = Cursor::new(bytes);
+    assert!(Decoder::new(input.clone()).is_err());
+    probe_recording(&mut input).unwrap();
+    assert_eq!(input.position(), 10);
+    assert_eq!(Decoder::new(input.clone()).unwrap().count(), 64);
+    for (i, v) in [(9, 20), (5, 0x10), (3, 5)] {
+        input.get_mut()[i] = v;
+        input.set_position(0);
+        probe_recording(&mut input).unwrap();
+        assert_eq!(input.position(), 0);
+        input.get_mut()[i] = b"ID3\x04\0\0\0\0\0\0"[i];
+    }
+}
+
 fn start(
     source: &PlaybackSource,
     seekable: bool,

@@ -84,14 +84,14 @@ impl Sources {
     pub fn remember(&mut self, track: &Track, source: &PlaybackSource) -> bool {
         self.forget(track);
         let (provider, url) = match source {
-            PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) => {
-                (*provider, url.as_str())
-            }
+            PlaybackSource::Direct(provider, url) => (*provider, url.as_str()),
             PlaybackSource::Segments(stream) => (stream.0.provider(), stream.0.url()),
             PlaybackSource::Fragments(stream) => (stream.0.provider(), stream.0.url()),
-            PlaybackSource::Local(_) | PlaybackSource::Pcm(_) => return false,
+            PlaybackSource::Preview(..) | PlaybackSource::Local(_) | PlaybackSource::Pcm(_) => {
+                return false;
+            }
         };
-        if provider != track.provider || url.len() > 8192 {
+        if provider != track.provider || url.len() > 8192 || provider == "radio101" {
             return false;
         }
         self.0.truncate(CAPACITY - 1);
@@ -176,7 +176,6 @@ impl Model {
 
     fn play(&mut self, source: PlaybackSource) -> Task<Message> {
         let streaming = !matches!(source, PlaybackSource::Local(_));
-        let preview = matches!(source, PlaybackSource::Preview(..));
         if let Err(error) = self.native.play_track(
             source,
             self.player.position,
@@ -187,7 +186,6 @@ impl Model {
         }
         self.player.active = true;
         self.player.streaming = streaming;
-        self.player.preview = preview;
         self.player.playing = true;
         Task::none()
     }

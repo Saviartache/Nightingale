@@ -63,8 +63,7 @@ impl Remote {
     }
 
     pub fn forget(&self, source: &PlaybackSource) {
-        if let PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) =
-            source
+        if let PlaybackSource::Direct(provider, url) = source
             && let Ok(url) = stream_url(url)
         {
             self.cache.slot(provider, url).forget();
@@ -73,8 +72,7 @@ impl Remote {
 
     pub fn session(&self, source: &PlaybackSource) -> Session {
         let session = Session::default();
-        if let PlaybackSource::Direct(provider, url) | PlaybackSource::Preview(provider, url) =
-            source
+        if let PlaybackSource::Direct(provider, url) = source
             && let Ok(url) = stream_url(url)
             && let Some(loading) = self.cache.slot(provider, url).loading()
         {

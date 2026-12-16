@@ -129,7 +129,7 @@ impl Model {
         if let Some(id) = provider {
             let searchable = self.providers.find(id).is_some_and(|service| {
                 let caps = service.capabilities();
-                caps.search || caps.artists || caps.albums
+                caps.search || caps.artists || caps.albums || caps.external_link
             });
             if !searchable {
                 return self.select_page(Page::Service(id));

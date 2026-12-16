@@ -2,6 +2,7 @@ mod menu;
 mod services;
 
 use super::*;
+use crate::app::service_order::SHORTCUTS;
 use crate::downloads::Status;
 use iced::widget::column;
 
@@ -61,7 +62,7 @@ impl Model {
 pub(super) fn view(model: &Model) -> Option<View<'_>> {
     let catalog = &model.catalog;
     let visible = |id| model.config.sidebar_visible(id);
-    let services = if visible("services") {
+    let mut services = if visible("services") {
         model.sidebar_services()
     } else {
         Vec::new()
@@ -81,9 +82,28 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
     };
     let mut list = Column::with_children(items(COLLECTION)).spacing(gap::XS);
     if !services.is_empty() {
-        list = list
-            .push(section("Сервисы"))
-            .push(services::view(model, services));
+        if services.len() > SHORTCUTS {
+            let expanded = catalog.services_expanded;
+            let (symbol, title) = if expanded {
+                (glyph::CHEVRON_UP, "Свернуть")
+            } else {
+                (glyph::CHEVRON_DOWN, "Все сервисы")
+            };
+            list = list.push(item(
+                symbol,
+                title,
+                Msg::ToggleServices,
+                false,
+                services.len(),
+            ));
+            if !expanded {
+                model.prioritize_shortcuts(&mut services);
+                services.truncate(SHORTCUTS);
+            }
+        } else {
+            list = list.push(section("Сервисы"));
+        }
+        list = list.push(services::view(model, services));
     }
     for (title, entries) in [("Плеер", PLAYBACK), ("На устройстве", FILES)] {
         let mut group = items(entries).peekable();

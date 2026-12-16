@@ -166,7 +166,7 @@ fn link(model: &Model) -> Modal<'_, Msg> {
         Some(page) if page.is_album() => "Открыть альбом",
         Some(Page::Browse(..)) => "Открыть исполнителя",
         Some(_) => "Открыть плейлист",
-        None => "Добавить в плейлист по ссылке",
+        None => "Добавить в плейлист",
     };
     let modal = form(model, input).title(title).on_enter(add);
     if download {
