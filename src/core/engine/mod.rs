@@ -48,6 +48,7 @@ pub enum PlaybackEvent {
     Started(u64),
     Position(u64),
     Buffering(bool),
+    OutputUnavailable,
     Interrupted,
     Ended,
     Failed(String),

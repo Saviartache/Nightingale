@@ -102,7 +102,7 @@ impl Playback {
 impl Model {
     pub(super) fn buffering(&self) -> bool {
         let player = &self.player;
-        player.active && player.streaming && player.playing && player.buffering
+        player.active && player.playing && player.buffering
     }
 
     pub(super) fn resume_playback(&mut self) -> Task<Message> {

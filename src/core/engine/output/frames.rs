@@ -8,6 +8,9 @@ mod tests;
 
 pub(super) type Events = futures::channel::mpsc::Sender<(u64, PlaybackEvent)>;
 
+// Each empty read inserts 5 ms of silence. Ignore short scheduling gaps.
+const THRESHOLD: u8 = 20;
+
 // Keep decoded blocks intact: the worker counts recycled samples in media time.
 pub(super) struct Frames {
     pub(super) events: Option<(u64, Events)>,
@@ -53,6 +56,18 @@ impl Frames {
         }
     }
 
+    pub(super) fn reattached(&mut self) {
+        self.reported_buffering = true;
+        self.gaps = THRESHOLD;
+    }
+
+    pub(super) fn resume_if_ready(&mut self) {
+        if self.reported_buffering && self.offset < self.block.len() {
+            self.gaps = 0;
+            self.report(false);
+        }
+    }
+
     pub(super) fn next(&mut self) -> Result<f32, TryRecvError> {
         while self.offset >= self.block.len() {
             if !self.block.is_empty() {
@@ -72,8 +87,6 @@ impl Frames {
     }
 
     fn receive(&mut self) -> Result<Vec<f32>, TryRecvError> {
-        // Each empty read inserts 5 ms of silence. Ignore short scheduling gaps.
-        const THRESHOLD: u8 = 20;
         let next = match self.lookahead.take() {
             Some(block) => Ok(block),
             None => self.input.try_recv(),
@@ -83,7 +96,11 @@ impl Frames {
             Err(TryRecvError::Empty) => self.gaps = self.gaps.saturating_add(1),
             Err(TryRecvError::Disconnected) => return next,
         }
-        let buffering = self.gaps >= THRESHOLD;
+        self.report(self.gaps >= THRESHOLD);
+        next
+    }
+
+    fn report(&mut self, buffering: bool) {
         // A full UI queue defers only the latest state until the next block or gap.
         if self.reported_buffering != buffering
             && let Some((revision, events)) = &mut self.events
@@ -93,7 +110,6 @@ impl Frames {
         {
             self.reported_buffering = buffering;
         }
-        next
     }
 
     fn resample(&mut self, mut sample: f32) -> f32 {

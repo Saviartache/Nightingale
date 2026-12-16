@@ -1,5 +1,4 @@
 translations! {
-        "Аудиовывод остановлен" => "Audio output stopped",
         "Аудиовывод прерван" => "Audio output interrupted",
         "Аудиопоток недоступен" => "Audio stream unavailable",
         "В источнике нет аудиоданных" => "The source contains no audio",
@@ -29,7 +28,6 @@ translations! {
         "Неподдерживаемый формат аудио" => "Unsupported audio format",
         "Неполная аудиозапись" => "Incomplete audio recording",
         "Нет аудиоданных" => "No audio data",
-        "Ошибка устройства аудиовывода" => "Audio output device error",
         "Перемотка недоступна для этого источника" => "This source doesn’t support seeking",
         "Перенаправление потока запрещено" => "Stream redirects are not allowed",
         "Плеер закрыт" => "Player closed",
@@ -43,7 +41,6 @@ translations! {
         "Сбой предзагрузки" => "Preloading failed",
         "Скорость воспроизведения должна быть от 0,5× до 2×" => "Playback speed must be between 0.5× and 2×",
         "Смена источника" => "Switching sources",
-        "Устройство аудиовывода недоступно" => "Audio output device unavailable",
         "Аудиофайл не соответствует выбранному формату" => "The audio file doesn’t match the selected format",
         "Временная ссылка не может храниться в очереди" => "Temporary links can’t be stored in the queue",
         "Временный файл был изменён" => "The temporary file has changed",

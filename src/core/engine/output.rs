@@ -1,14 +1,18 @@
+mod device;
 mod frames;
 
 use super::{
     equalizer::{Equalizer, MAX_CHANNELS},
     native::Request,
+    worker::{Failure, Interrupt},
 };
 use crate::core::equalizer::Curve;
+pub(super) use device::Device;
+use device::Retries;
 use frames::Frames;
-use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, SampleRate, Source};
+use rodio::{ChannelCount, SampleRate, Source};
 use std::{mem, time::Duration};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 
 const BLOCKS: usize = 4;
 
@@ -17,7 +21,9 @@ const BLOCKS: usize = 4;
 mod tests;
 
 pub(super) struct Output {
-    pub device: Device,
+    pub device: Option<Device>,
+    released: oneshot::Receiver<Box<Pcm>>,
+    retries: Retries,
     audio: mpsc::Sender<Vec<f32>>,
     recycled: mpsc::Receiver<Vec<f32>>,
     pending: usize,
@@ -25,33 +31,9 @@ pub(super) struct Output {
     exhausted: bool,
 }
 
-pub(super) struct Device {
-    sink: MixerDeviceSink,
-    errors: mpsc::Receiver<()>,
-}
-
-impl Device {
-    fn acquire(previous: Option<Self>) -> Result<Self, String> {
-        if let Some(mut device) = previous
-            && matches!(
-                device.errors.try_recv(),
-                Err(mpsc::error::TryRecvError::Empty)
-            )
-        {
-            return Ok(device);
-        }
-        let (fail, errors) = mpsc::channel(1);
-        let mut sink = DeviceSinkBuilder::from_default_device()
-            .and_then(|b| {
-                b.with_error_callback(move |_| {
-                    let _ = fail.try_send(());
-                })
-                .open_sink_or_fallback()
-            })
-            .map_err(|_| "Устройство аудиовывода недоступно")?;
-        sink.log_on_drop(false);
-        Ok(Self { sink, errors })
-    }
+enum Feedback {
+    Played(Vec<f32>),
+    Detached(Box<Pcm>),
 }
 
 impl Output {
@@ -60,8 +42,9 @@ impl Output {
         requests: watch::Receiver<Request>,
         revision: u64,
         previous: Option<Device>,
-        events: frames::Events,
-    ) -> Result<Self, String> {
+        events: &mut frames::Events,
+        interrupt: &mut Interrupt,
+    ) -> Result<Self, Failure> {
         let channels = decoder.channels();
         let rate = decoder.sample_rate();
         if usize::from(channels.get()) > MAX_CHANNELS || !(8_000..=384_000).contains(&rate.get()) {
@@ -75,11 +58,19 @@ impl Output {
         let (audio, input) = mpsc::channel(BLOCKS);
         let (recycle, recycled) = mpsc::channel(BLOCKS);
         let mut pcm = Pcm::new(channels, rate, requests, revision, input, recycle, first)?;
-        pcm.frames.events = Some((revision, events));
-        let device = Device::acquire(previous)?;
-        device.sink.mixer().add(pcm);
+        pcm.frames.events = Some((revision, events.clone()));
+        let mut retries = Retries::default();
+        let device = match Device::acquire(previous) {
+            Some(device) => device,
+            None => {
+                interrupt.wait(retries.reopen(events, revision, || Device::acquire(None)))??
+            }
+        };
+        let released = device.attach(Box::new(pcm));
         Ok(Self {
-            device,
+            device: Some(device),
+            released,
+            retries,
             audio,
             recycled,
             pending: 1,
@@ -103,13 +94,47 @@ impl Output {
         Ok(self.pending != 0)
     }
 
-    pub async fn consumed(&mut self) -> Result<Vec<f32>, String> {
-        tokio::select! {
-            _ = self.device.errors.recv() => Err("Ошибка устройства аудиовывода".into()),
+    async fn feedback(&mut self) -> Result<Feedback, Failure> {
+        let device = self.device.as_mut().ok_or(Failure::OutputUnavailable)?;
+        let released = tokio::select! {
+            _ = device.errors.recv() => None,
+            pcm = &mut self.released => Some(pcm),
             block = self.recycled.recv() => {
-                self.pending -= 1;
-                block.ok_or_else(|| "Аудиовывод остановлен".into())
+                return block.map(Feedback::Played).ok_or(Failure::OutputUnavailable);
             }
+        };
+        drop(self.device.take());
+        let pcm = match released {
+            Some(pcm) => pcm,
+            None => tokio::time::timeout(Duration::from_secs(2), &mut self.released)
+                .await
+                .map_err(|_| Failure::OutputUnavailable)?,
+        };
+        pcm.map(Feedback::Detached)
+            .map_err(|_| Failure::OutputUnavailable)
+    }
+
+    pub fn consumed(
+        &mut self,
+        interrupt: &mut Interrupt,
+        events: &mut frames::Events,
+        revision: u64,
+    ) -> Result<Vec<f32>, Failure> {
+        loop {
+            let mut pcm = match interrupt.wait(self.feedback())?? {
+                Feedback::Played(block) => {
+                    self.pending -= 1;
+                    return Ok(block);
+                }
+                Feedback::Detached(pcm) => pcm,
+            };
+            let device = interrupt.wait(
+                self.retries
+                    .reopen(events, revision, || Device::acquire(None)),
+            )??;
+            pcm.reattached();
+            self.released = device.attach(pcm);
+            self.device = Some(device);
         }
     }
 }
@@ -161,6 +186,11 @@ impl Pcm {
         })
     }
 
+    fn reattached(&mut self) {
+        self.frames.reattached();
+        self.until_update = 0;
+    }
+
     fn controls(
         requests: &mut watch::Receiver<Request>,
         revision: u64,
@@ -190,6 +220,9 @@ impl Iterator for Pcm {
             }
             #[cfg(feature = "desktop")]
             self.meter.refresh(self.paused);
+            if !self.paused {
+                self.frames.resume_if_ready();
+            }
             self.until_update = (self.rate.get() / 100) as usize * self.channels.get() as usize;
         }
         self.until_update -= 1;
@@ -218,23 +251,5 @@ impl Iterator for Pcm {
                 Some(0.0)
             }
         }
-    }
-}
-
-impl Source for Pcm {
-    fn current_span_len(&self) -> Option<usize> {
-        None
-    }
-
-    fn channels(&self) -> ChannelCount {
-        self.channels
-    }
-
-    fn sample_rate(&self) -> SampleRate {
-        self.rate
-    }
-
-    fn total_duration(&self) -> Option<Duration> {
-        None
     }
 }

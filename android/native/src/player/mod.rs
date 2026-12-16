@@ -187,6 +187,10 @@ impl Player {
                     Phase::Playing
                 };
             }
+            PlaybackEvent::OutputUnavailable => {
+                self.stop()?;
+                self.checkpoint().await?;
+            }
             PlaybackEvent::Interrupted => {
                 if self.reconnected
                     || !self

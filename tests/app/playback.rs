@@ -90,6 +90,39 @@ fn playing_with_events() -> (tempfile::TempDir, Model, Arc<AtomicUsize>, Task<Me
     (temp, model, calls, events)
 }
 
+#[tokio::test]
+async fn local_device_recovery_shows_loading_only_while_waiting_for_audio() {
+    let (_temp, mut model, _) = playing();
+    assert!(!model.player.streaming);
+    let revision = model.native.revision();
+    let _ = model.audio(revision, PlaybackEvent::Buffering(true));
+    assert!(model.buffering());
+    let _ = model.audio(revision, PlaybackEvent::Buffering(false));
+    assert!(model.player.playing && !model.buffering());
+    assert!(model.notice.is_none());
+}
+
+#[tokio::test]
+async fn exhausted_output_retries_keep_the_track_without_reopening_or_skipping() {
+    let (_temp, mut model, calls) = playing();
+    let current = track(0);
+    model.player.sources.remember(&current, &stream(&current));
+    model.player.retry_cached = true;
+    model.player.streaming = true;
+    model.player.auto_skips = 2;
+    model.player.position = 17_000;
+    let revision = model.native.revision();
+    let _ = model.audio(revision, PlaybackEvent::Buffering(true));
+    assert!(model.buffering());
+    let _ = model.audio(revision, PlaybackEvent::OutputUnavailable);
+    assert!(!model.player.active && !model.player.starting() && !model.buffering());
+    assert!(model.notice.is_none());
+    assert_eq!(model.player.position, 17_000);
+    assert_eq!(model.player.queue.current(), Some(&current));
+    assert!(model.player.sources.peek(&current).is_some());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
 #[cfg(feature = "youtube")]
 #[tokio::test]
 async fn mixed_queue_prefetches_youtube_once_and_hands_the_cached_source_to_native_audio() {

@@ -115,6 +115,7 @@ async fn check_playback(
             }
             PlaybackEvent::Position(ms) if started && ms >= 31_000 => return Ok(()),
             PlaybackEvent::Failed(error) => return Err(error),
+            PlaybackEvent::OutputUnavailable => return Err("Audio output unavailable".into()),
             PlaybackEvent::Interrupted => return Err("Audio stream interrupted".into()),
             PlaybackEvent::Ended => break,
             _ => {}

@@ -41,6 +41,20 @@ impl Audio {
 }
 
 #[test]
+fn device_recovery_during_a_network_gap_waits_for_real_samples() {
+    let mut audio = Audio::new(NORMAL_SPEED);
+    audio.gaps(20);
+    audio.expect(true);
+    audio.frames.reattached();
+    audio.frames.resume_if_ready();
+    audio.gaps(20);
+    assert!(audio.events.try_recv().is_err());
+    audio.blocks.try_send(vec![0.25]).unwrap();
+    assert_eq!(audio.frames.next(), Ok(0.25));
+    audio.expect(false);
+}
+
+#[test]
 fn short_gaps_and_eof_do_not_report_buffering() {
     let mut audio = Audio::new(NORMAL_SPEED);
     audio.gaps(19);

@@ -127,6 +127,45 @@ async fn failed_checkpoint_retries_the_same_position_without_writing_on_every_ti
 }
 
 #[tokio::test]
+async fn exhausted_output_retries_leave_the_same_track_paused_without_a_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let (events, mut receiver) = mpsc::channel(16);
+    let services = Services::new(dir.path().into(), events).unwrap();
+    let first = services
+        .providers
+        .track_link("https://music.youtube.com/watch?v=abcdefghijk")
+        .unwrap();
+    let next = DirectProvider::track("https://example.net/next.wav").unwrap();
+    services
+        .db
+        .save_playback(Queue::restore(vec![first.clone(), next], 0), 0)
+        .await
+        .unwrap();
+    let mut player = Player::open(services.clone()).await.unwrap();
+    player.focus(100).unwrap();
+    player.phase = Phase::Playing;
+    player.position = 7_500;
+    player.recorded = true;
+
+    for (event, loading) in [
+        (PlaybackEvent::Buffering(true), true),
+        (PlaybackEvent::OutputUnavailable, false),
+    ] {
+        player.audio(event).await.unwrap();
+        player.publish().await;
+        let state: serde_json::Value = serde_json::from_str(&receiver.try_recv().unwrap()).unwrap();
+        assert_eq!(state["type"], "playback");
+        assert_eq!(state["track"]["id"], first.id);
+        assert_eq!(state["loading"], loading);
+        assert_eq!(state["playing"], false);
+        assert_eq!(state["position"], 7_500);
+    }
+    assert!(player.lookup.is_empty() && player.recorded);
+    assert!(receiver.try_recv().is_err());
+    assert_eq!(services.db.playback(false).await.unwrap().1, 7_500);
+}
+
+#[tokio::test]
 async fn interruption_reopens_youtube_once_and_preserves_playback() {
     let dir = tempfile::tempdir().unwrap();
     let (events, _receiver) = mpsc::channel(16);

@@ -32,6 +32,10 @@ impl Model {
                 self.player.buffering = waiting;
                 Task::none()
             }
+            PlaybackEvent::OutputUnavailable => {
+                self.stop();
+                self.save(false)
+            }
             PlaybackEvent::Failed(error) => self.failed(error, false),
             PlaybackEvent::Interrupted => {
                 self.failed("Соединение с источником прервано".into(), true)

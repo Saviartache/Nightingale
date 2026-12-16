@@ -42,6 +42,23 @@ pub(super) struct Worker {
     pub sample_rate: Arc<AtomicU32>,
 }
 
+pub(super) enum Failure {
+    Audio(String),
+    OutputUnavailable,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Audio(message)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        Self::Audio(message.into())
+    }
+}
+
 // The time represented by the decoder's first sample, or None for forward-only input.
 type Decoded = (Decoder<Box<dyn Input>>, Option<Duration>);
 
@@ -162,16 +179,20 @@ impl Worker {
                 let failed = Arc::new(AtomicBool::new(false));
                 let result = self.play(source, &request, &mut interrupt, device.take(), &failed);
                 let event = match (result, interrupt.segment_error.get()) {
-                    (_, Some(SegmentError::Invalid(error))) => PlaybackEvent::Failed(error.clone()),
+                    (Err(Failure::OutputUnavailable), _) => PlaybackEvent::OutputUnavailable,
                     (_, Some(SegmentError::Interrupted(_))) => PlaybackEvent::Interrupted,
+                    (_, Some(error)) => PlaybackEvent::Failed(error.to_string()),
                     _ if failed.load(Ordering::Relaxed) => PlaybackEvent::Interrupted,
                     (Ok(finished), None) => {
                         device = Some(finished);
                         PlaybackEvent::Ended
                     }
-                    (Err(error), None) => PlaybackEvent::Failed(error),
+                    (Err(Failure::Audio(error)), None) => PlaybackEvent::Failed(error),
                 };
-                if device.is_none() && self.requests.borrow().revision == revision {
+                if device.is_none()
+                    && event != PlaybackEvent::OutputUnavailable
+                    && self.requests.borrow().revision == revision
+                {
                     self.remote.forget(source);
                 }
                 self.sample_rate.store(0, Ordering::Relaxed);
@@ -204,7 +225,7 @@ impl Worker {
         interrupt: &mut Interrupt,
         previous: Option<Device>,
         failed: &Arc<AtomicBool>,
-    ) -> Result<Device, String> {
+    ) -> Result<Device, Failure> {
         if let Some(deadline) = request.seek_after {
             interrupt.wait(async { tokio::time::sleep_until(deadline.into()).await })?;
         }
@@ -231,7 +252,7 @@ impl Worker {
         previous: Option<Device>,
         mut decoder: impl Source,
         origin: Option<Duration>,
-    ) -> Result<Device, String> {
+    ) -> Result<Device, Failure> {
         let duration = duration_ms(source, decoder.total_duration());
         let timeline = match duration {
             0 => request.duration_hint,
@@ -246,7 +267,8 @@ impl Worker {
             self.requests.clone(),
             revision,
             previous,
-            self.events.clone(),
+            &mut self.events,
+            interrupt,
         )?;
         self.sample_rate.store(sample_rate, Ordering::Relaxed);
         interrupt
@@ -267,7 +289,7 @@ impl Worker {
             {
                 return Err("Плеер закрыт".into());
             }
-            block = interrupt.wait(output.consumed())??;
+            block = output.consumed(interrupt, &mut self.events, revision)?;
             // These are the original interleaved samples, unaffected by speed, gain or EQ.
             request
                 .signal
@@ -283,7 +305,7 @@ impl Worker {
                 )?
                 .map_err(|_| "Плеер закрыт")?;
         }
-        Ok(output.device)
+        output.device.ok_or(Failure::OutputUnavailable)
     }
 
     fn decode(
