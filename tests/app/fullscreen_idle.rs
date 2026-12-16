@@ -244,8 +244,32 @@ async fn inactivity_hides_the_controls_until_movement_unless_the_queue_is_open()
         } else if renderer.name() == "wgpu" {
             assert_partial_controls(&out, &first, &idle);
             assert_partial_controls(&back, &first, &idle);
+            let active = line_center(&first);
+            for (frame, offset) in [(&out, 30.0), (&idle, 60.0), (&back, 30.0)] {
+                let shift = line_center(frame) - active;
+                assert!(
+                    (shift - offset).abs() < 8.0,
+                    "expected {offset}px, got {shift}px"
+                );
+            }
         }
     }
+}
+
+// Measure the three lines together, excluding the controls and dim stationary dots.
+fn line_center(frame: &image::RgbaImage) -> f64 {
+    let mut total = 0;
+    let mut moment = 0;
+    let third = frame.width() / 3;
+    for y in 90..frame.height() - 120 {
+        let light: u64 = (0..third)
+            .chain(frame.width() - third..frame.width())
+            .map(|x| u64::from(frame[(x, y)][2].saturating_sub(45)))
+            .sum();
+        total += light;
+        moment += light * u64::from(y);
+    }
+    moment as f64 / total as f64
 }
 
 fn assert_partial_controls(

@@ -68,7 +68,7 @@ fn curves(x: f32) -> vec3f {
 
 fn intensity(center: vec2f, cell: vec2f) -> vec2f {
     let p = center / grid.size - 0.5;
-    let y = p.y + min(0.08, 60.0 / grid.size.y);
+    let y = p.y + (1.0 - grid.fade) * min(0.08, 60.0 / grid.size.y);
     let signal = saturate(grid.audio.xyz + grid.audio.w * vec3f(0.42, 0.28, 0.18));
     let spread = vec3f(0.021, 0.016, 0.012) + signal * vec3f(0.018, 0.013, 0.011);
     let dist = (y - curves(p.x)) / spread;
