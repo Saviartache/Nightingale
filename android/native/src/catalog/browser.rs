@@ -4,6 +4,8 @@ use futures::{FutureExt, future::BoxFuture, stream::FuturesUnordered};
 use nightingale::core::Track;
 use serde_json::json;
 use std::collections::HashSet;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 const MAX_ROWS: usize = 2_000;
 
@@ -27,7 +29,7 @@ impl Browser {
         self.page = page;
         self.next.push(self.page.clone());
         if let Page::Search(text, None) = &self.page {
-            for provider in query::providers(s) {
+            for provider in query::providers(s).filter(|p| p.capabilities().search) {
                 self.next
                     .push(Page::Search(text.clone(), Some(provider.id())));
             }
@@ -43,8 +45,17 @@ impl Browser {
             return;
         }
         self.failure = None;
+        let permits = Arc::new(Semaphore::new(4));
         for page in self.next.drain(..) {
-            self.pending.push(page.load(s.clone(), self.number).boxed());
+            let permits = permits.clone();
+            let load = page.load(s.clone(), self.number);
+            self.pending.push(
+                async move {
+                    let _permit = permits.acquire().await.map_err(|_| "Поиск отменён")?;
+                    load.await
+                }
+                .boxed(),
+            );
         }
         self.number += 1;
         s.emit(json!({"type": "busy", "busy": true})).await;
@@ -61,7 +72,9 @@ impl Browser {
         }
         if self.pending.is_empty() {
             s.emit(json!({"type": "busy", "busy": false})).await;
-            if let Some(error) = self.failure.take() {
+            if let Some(error) = self.failure.take()
+                && (self.tracks.is_empty() || !matches!(self.page, Page::Search(_, None)))
+            {
                 s.error(error).await;
             }
         }
@@ -123,18 +136,32 @@ impl Browser {
         id: &str,
         append: bool,
     ) -> Result<Selection, String> {
-        if !append
-            && !matches!(self.page, Page::Search(..))
-            && let Some(index) = self.tracks.iter().position(|t| t.id == id)
-        {
-            return Ok(Selection::Play {
-                tracks: self.tracks.clone(),
-                index,
-                append,
-            });
+        let item = self.find(s, id).await?;
+        if item.local_path.is_none() && !s.providers.can_stream(&item) {
+            return Err("Полная версия записи недоступна".into());
+        }
+        if !append && !matches!(self.page, Page::Search(..)) {
+            let mut tracks = Vec::with_capacity(self.tracks.len());
+            let mut index = None;
+            for row in &self.tracks {
+                if row.local_path.is_none() && !s.providers.can_stream(row) {
+                    continue;
+                }
+                if row.id == id {
+                    index = Some(tracks.len());
+                }
+                tracks.push(row.clone());
+            }
+            if let Some(index) = index {
+                return Ok(Selection::Play {
+                    tracks,
+                    index,
+                    append,
+                });
+            }
         }
         Ok(Selection::Play {
-            tracks: vec![self.find(s, id).await?],
+            tracks: vec![item],
             index: 0,
             append,
         })

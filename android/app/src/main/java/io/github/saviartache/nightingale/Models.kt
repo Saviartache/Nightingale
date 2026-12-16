@@ -11,6 +11,13 @@ internal data class Track(
     val provider: String,
     val local: Boolean,
     val quality: String,
+    val service: TrackService? = null,
+)
+
+internal data class TrackService(
+    val name: String,
+    val icon: Int,
+    val rgb: Int,
 )
 
 internal data class Playlist(val id: Long, val name: String)

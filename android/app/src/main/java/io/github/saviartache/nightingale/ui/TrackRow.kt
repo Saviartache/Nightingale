@@ -62,7 +62,7 @@ internal fun TrackRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Label(track.title, tint = if (active) colors.primary else colors.onSurface)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    ProviderMark(track.provider)
+                    ProviderMark(track)
                     Label(track.artist.ifBlank { track.album }, Modifier.weight(1f), 12, muted)
                 }
             }
@@ -132,8 +132,13 @@ private val badges = mapOf(
 )
 
 @Composable
-internal fun ProviderMark(provider: String, full: Boolean = false) {
-    val badge = badges[provider] ?: return
+internal fun ProviderMark(track: Track, full: Boolean = false) {
+    val service = track.service
+    val badge = if (service != null) {
+        remember(service.name, service.icon, service.rgb) {
+            Badge(service.name, service.icon, Color(0xFF000000L or service.rgb.toLong()))
+        }
+    } else badges[track.provider] ?: return
     val ink = colors.onSurface.copy(alpha = .60f).compositeOver(badge.accent)
     Row(
         Modifier.background(badge.accent.copy(alpha = .10f), Control)

@@ -26,7 +26,10 @@ pub(super) struct Batch {
 }
 
 pub(super) fn providers(s: &Services) -> impl Iterator<Item = &dyn MusicProvider> {
-    s.providers.remote().filter(|p| p.capabilities().search)
+    s.providers.remote().filter(|p| {
+        let caps = p.capabilities();
+        caps.playback && !caps.file_links
+    })
 }
 
 impl Page {
@@ -106,6 +109,15 @@ impl Page {
             Self::Search(text, None) => db.search(text.clone(), offset, LOCAL_PAGE + 1).await?,
             Self::Search(text, Some(id)) => {
                 let provider = s.providers.get(id)?;
+                let caps = provider.capabilities();
+                if (text.is_empty() && !caps.recommendations) || (!text.is_empty() && !caps.search)
+                {
+                    let rows = db
+                        .service_tracks(id, text.clone(), offset, LOCAL_PAGE + 1)
+                        .await?;
+                    let more = (rows.len() > LOCAL_PAGE).then_some(LOCAL_PAGE);
+                    return Ok((rows, more));
+                }
                 let (tracks, limit) = if text.is_empty() {
                     (provider.recommendations().await?, None)
                 } else {

@@ -143,7 +143,7 @@ private fun Controls(player: Playback, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Titles(player, true)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ProviderMark(track.provider, full = true)
+            ProviderMark(track, full = true)
             Label(track.quality, size = 12, tint = muted)
         }
         Row(

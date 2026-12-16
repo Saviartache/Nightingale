@@ -1,4 +1,5 @@
 mod browsing;
+mod providers;
 mod transfer;
 
 use super::*;

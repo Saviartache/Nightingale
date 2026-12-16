@@ -73,9 +73,17 @@ impl Services {
 
 fn track(services: &Services, item: &Track) -> Value {
     let artwork = artwork::reference(services, item);
+    let badge = services.providers.badge(item);
+    let service = badge.accent.zip(badge.icon).map(|([r, g, b], icon)| {
+        json!({
+            "name": badge.label, "icon": u32::from(icon),
+            "rgb": u32::from_be_bytes([0, r, g, b]),
+        })
+    });
     json!({
         "id": item.id, "title": item.title, "artist": item.artist, "album": item.album,
         "duration": item.duration_ms, "artwork": artwork, "favorite": item.favorite,
         "provider": item.provider, "local": item.local_path.is_some(), "quality": item.quality,
+        "service": service,
     })
 }

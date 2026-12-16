@@ -6,6 +6,11 @@ private fun JSONObject.track() = Track(
     getString("id"), getString("title"), getString("artist"), getString("album"),
     getLong("duration"), if (isNull("artwork")) null else getString("artwork"),
     getBoolean("favorite"), getString("provider"), getBoolean("local"), getString("quality"),
+    optJSONObject("service")?.let {
+        TrackService(
+            it.getString("name"), it.getInt("icon"), it.getInt("rgb"),
+        )
+    },
 )
 
 internal fun JSONObject.playback() = Playback(
