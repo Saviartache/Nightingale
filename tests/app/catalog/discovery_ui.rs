@@ -124,14 +124,14 @@ async fn artist_switches_between_tracks_and_clickable_releases() {
     model.catalog.page = Page::Browse("hitmo", artist);
     model.catalog.items.push(("hitmo", album.clone()));
     model.catalog.tracks = songs();
-    let tracks = press(&renderer, &model, "Треки · 2");
+    let tracks = press(&renderer, &model, "Треки  2");
     assert!(matches!(tracks, Msg::ShowTracks(true)));
     let _ = model.update(tracks);
     assert!(matches!(
         press(&renderer, &model, "Вторая"),
         Msg::Player(Player::Play(1))
     ));
-    let releases = press(&renderer, &model, "Альбомы · 1");
+    let releases = press(&renderer, &model, "Альбомы  1");
     assert!(matches!(releases, Msg::ShowTracks(false)));
     let _ = model.update(releases);
     let navigate = press(&renderer, &model, &album.title);
