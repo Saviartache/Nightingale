@@ -20,6 +20,7 @@
 в `~/.local/share/icons/hicolor/512x512/apps/`.
 
 На Linux нужны системные библиотеки ALSA, D-Bus, GTK 3 и оконной системы.
+Для X11 установите `libxkbcommon-x11.so.0` (в Ubuntu и Debian пакет `libxkbcommon-x11-0`).
 Для трея нужны панель с поддержкой AppIndicator и библиотека
 `libayatana-appindicator3-1` или `libappindicator3-1`.
 
