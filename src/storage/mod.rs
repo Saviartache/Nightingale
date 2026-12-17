@@ -26,7 +26,10 @@ pub(crate) use media::{MAX_BYTES, file_hash, media_digest, stream_hash};
 pub const PROJECT_ID: &str = "k7m2x9a4";
 
 pub(crate) fn projects_dir() -> Result<PathBuf, String> {
-    let docs = dirs::document_dir().ok_or("Не удалось определить каталог документов")?;
+    let docs = dirs::document_dir();
+    #[cfg(target_os = "linux")]
+    let docs = docs.or_else(|| dirs::home_dir().map(|home| home.join("Documents")));
+    let docs = docs.ok_or("Не удалось определить каталог документов")?;
     Ok(docs.join("Saviartache's Projects"))
 }
 
