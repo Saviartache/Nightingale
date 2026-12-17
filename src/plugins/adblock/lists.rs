@@ -171,10 +171,11 @@ fn valid_list(bytes: Vec<u8>) -> Result<String, String> {
 }
 
 fn save(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut temp = NamedTempFile::new_in(
-        path.parent()
-            .ok_or_else(|| std::io::Error::other(INVALID))?,
-    )?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other(INVALID))?;
+    crate::storage::create_private_dir(dir)?;
+    let mut temp = NamedTempFile::new_in(dir)?;
     temp.write_all(bytes)?;
     temp.as_file().sync_all()?;
     temp.persist(path)?;

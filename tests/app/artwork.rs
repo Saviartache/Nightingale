@@ -206,6 +206,7 @@ async fn embedded_artwork_is_loaded_from_the_media_directory_only() {
     let client = reqwest::Client::new();
     let data = png(&RgbaImage::new(512, 512));
     let path = format!("artwork/{}.png", "e".repeat(64));
+    storage.ensure_dir("artwork").unwrap();
     std::fs::write(storage.resolve(&path).unwrap(), &data).unwrap();
     let image = Source::File(path)
         .read(storage.clone(), client.clone(), false)

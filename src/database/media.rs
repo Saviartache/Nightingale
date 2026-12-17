@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use tempfile::NamedTempFile;
 
 use super::DbResult;
-use crate::storage::{Storage, file_hash, media_digest, stream_hash};
+use crate::storage::{Storage, create_private_dir, file_hash, media_digest, stream_hash};
 
 const MEDIA_DIRS: [&str; 2] = ["music", "artwork"];
 
@@ -31,9 +31,6 @@ fn references(snapshot: &Connection) -> DbResult<HashSet<String>> {
 
 pub(super) fn archive(snapshot: &Connection, storage: &Storage) -> DbResult<HashSet<String>> {
     let files = references(snapshot)?;
-    for dir in MEDIA_DIRS {
-        fs::create_dir_all(storage.resolve(&format!("backups/{dir}"))?)?;
-    }
     for relative in &files {
         let source = storage.media_path(relative)?;
         let target = storage.resolve(&format!("backups/{relative}"))?;
@@ -52,12 +49,16 @@ fn publish(source: &Path, target: &Path, relative: &str) -> DbResult<()> {
     if !source.is_file() {
         return Err("Файл медиатеки отсутствует".into());
     }
+    let dir = target.parent().ok_or("Недопустимый каталог")?;
+    if !dir.is_dir() {
+        create_private_dir(dir)?;
+    }
     match fs::hard_link(source, target) {
         Ok(()) => return Ok(()),
         Err(e) if e.kind() == ErrorKind::AlreadyExists => return Err(e.into()),
         Err(_) => {}
     }
-    let mut temp = NamedTempFile::new_in(target.parent().ok_or("Недопустимый каталог")?)?;
+    let mut temp = NamedTempFile::new_in(dir)?;
     let digest = stream_hash(&mut File::open(source)?, &mut temp)?;
     if Some(digest.as_str()) != media_digest(relative) {
         return Err("Нарушена целостность медиафайла".into());
@@ -70,7 +71,11 @@ fn publish(source: &Path, target: &Path, relative: &str) -> DbResult<()> {
 pub(super) fn prune(storage: &Storage, keep: &HashSet<String>) -> DbResult<()> {
     for dir in MEDIA_DIRS {
         let backup = storage.resolve(&format!("backups/{dir}"))?;
-        for item in fs::read_dir(backup)? {
+        let entries = match fs::read_dir(backup) {
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            result => result?,
+        };
+        for item in entries {
             let item = item?;
             let relative = format!("{dir}/{}", item.file_name().to_string_lossy());
             if item.file_type()?.is_file()

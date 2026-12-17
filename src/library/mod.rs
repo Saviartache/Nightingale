@@ -98,7 +98,7 @@ fn copy_audio(storage: &Storage, path: &Path) -> ImportResult<Track> {
     if !info.is_file() || info.len() == 0 || info.len() > MAX_BYTES {
         return Err("Выберите непустой аудиофайл размером до 8 ГиБ".into());
     }
-    let mut temp = NamedTempFile::new_in(storage.resolve("temp")?)?;
+    let mut temp = NamedTempFile::new_in(&storage.root)?;
     let hash = stream_hash(&mut source, &mut temp)?;
     temp.rewind()?;
     let mut track = Track {
@@ -118,6 +118,7 @@ fn copy_audio(storage: &Storage, path: &Path) -> ImportResult<Track> {
     let relative = format!("music/{hash}.{}", track.format);
     let target = storage.media_path(&relative)?;
     temp.as_file().sync_all()?;
+    storage.ensure_dir("music")?;
     if let Err(e) = temp.persist_noclobber(&target) {
         if e.error.kind() != io::ErrorKind::AlreadyExists {
             return Err(e.error.into());

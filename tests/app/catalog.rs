@@ -277,6 +277,7 @@ async fn hidden_tracks_do_not_consume_home_or_search_pages() {
         .collect();
     let mut saved = Service("off").track("song b");
     let path = format!("music/{}.wav", "0".repeat(64));
+    storage.ensure_dir("music").unwrap();
     std::fs::write(storage.resolve(&path).unwrap(), b"audio").unwrap();
     saved.local_path = Some(path);
     tracks.push(saved.clone());

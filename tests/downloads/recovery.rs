@@ -52,6 +52,7 @@ async fn plugin_veto_stops_the_download_before_the_transfer() {
     let error = transfer::run(&mut ctx, &mut job, stop).await.unwrap_err();
     assert_eq!(error, "Источник заблокирован правилами фильтрации");
     assert!(!job.part(&ctx.storage).unwrap().exists());
+    assert!(!ctx.storage.root.join("downloads").exists());
 }
 
 async fn serve(listener: TcpListener, data: &[u8]) {
@@ -88,6 +89,7 @@ async fn resumes_with_if_range_and_registers_exactly_one_local_copy() {
         .unwrap();
     let mut job = Job::new(spec);
     let part = job.part(&ctx.storage).unwrap();
+    ctx.storage.ensure_dir("downloads").unwrap();
     fs::write(&part, &audio[..32]).unwrap();
     job.etag = Some("\"test\"".into());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -170,6 +172,7 @@ async fn recovered_paused_job_can_be_cancelled_without_network() {
     let (ctx, _events) = setup(Storage::at(temp.path().to_owned()).unwrap());
     let mut job = Job::new(Download::direct("https://example.org/song.wav").unwrap());
     let part = job.part(&ctx.storage).unwrap();
+    ctx.storage.ensure_dir("downloads").unwrap();
     fs::write(&part, &wav()[..32]).unwrap();
     job.paused = true;
     job.save(&ctx).await.unwrap();
@@ -216,16 +219,12 @@ async fn bad_checksum_does_not_publish_a_valid_audio_container() {
         .unwrap();
     let mut job = Job::new(spec);
     let part = job.part(&ctx.storage).unwrap();
+    ctx.storage.ensure_dir("downloads").unwrap();
     fs::write(&part, wav()).unwrap();
     assert!(files::publish(&ctx, &mut job).await.is_err());
     assert!(part.is_file());
     assert!(ctx.db.downloaded().await.unwrap().is_empty());
-    assert_eq!(
-        fs::read_dir(ctx.storage.root.join("music"))
-            .unwrap()
-            .count(),
-        0
-    );
+    assert!(!ctx.storage.root.join("music").exists());
 }
 
 #[tokio::test]
@@ -236,6 +235,7 @@ async fn crash_after_atomic_rename_finishes_registration_without_network() {
     let digest = hex(&Sha256::digest(&audio));
     let mut job = Job::new(Download::direct("https://example.org/song.wav").unwrap());
     let relative = format!("music/{digest}.wav");
+    ctx.storage.ensure_dir("music").unwrap();
     fs::write(ctx.storage.resolve(&relative).unwrap(), &audio).unwrap();
     job.ready = Some(digest);
     job.save(&ctx).await.unwrap();

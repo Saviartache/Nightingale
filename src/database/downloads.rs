@@ -66,7 +66,7 @@ impl Database {
                 tx.commit()?;
                 return Ok(());
             }
-            let staging = NamedTempFile::new_in(storage.resolve("temp")?)?.into_temp_path();
+            let staging = NamedTempFile::new_in(&storage.root)?.into_temp_path();
             fs::rename(&path, &staging)?;
             if let Err(error) = tx.commit() {
                 let recovery = staging.keep()?;

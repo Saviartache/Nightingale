@@ -52,6 +52,7 @@ async fn download(
     mut source: Source,
     stop: &mut Control,
 ) -> Result<bool, String> {
+    ctx.storage.ensure_dir("downloads")?;
     let file = OpenOptions::new()
         .create(true)
         .write(true)

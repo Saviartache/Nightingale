@@ -33,6 +33,8 @@ async fn import_uses_content_hash_and_preserves_catalog_edits() {
     db.edit(t.clone()).await.unwrap();
     assert_eq!(import(&store, &db, source.clone()).await.unwrap(), t);
     assert_eq!(fs::read_dir(store.root.join("music")).unwrap().count(), 1);
+    assert!(!store.root.join("artwork").exists());
+    assert!(!store.root.join("temp").exists());
     db.remove_local(t.id).await.unwrap();
     assert_eq!(fs::read(source).unwrap(), wav());
 }
@@ -102,8 +104,15 @@ async fn registration_rejects_external_paths_and_malformed_audio() {
     let db = Database::open(&store).unwrap();
     let source = temp.path().join("track.wav");
     fs::write(&source, b"broken file").unwrap();
+    let files = || {
+        fs::read_dir(&store.root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let initial = files();
     assert!(import(&store, &db, source.clone()).await.is_err());
-    assert_eq!(fs::read_dir(store.root.join("temp")).unwrap().count(), 0);
+    assert_eq!(files(), initial);
     let track = Track {
         id: "direct:abc".into(),
         provider: "direct".into(),
@@ -115,6 +124,7 @@ async fn registration_rejects_external_paths_and_malformed_audio() {
     assert!(register(&store, &db, track.clone(), source).await.is_err());
     let name = format!("music/{}.wav", hex(&Sha256::digest(wav())));
     let local = store.resolve(&name).unwrap();
+    store.ensure_dir("music").unwrap();
     fs::write(&local, wav()).unwrap();
     let registered = register(&store, &db, track.clone(), local.clone())
         .await

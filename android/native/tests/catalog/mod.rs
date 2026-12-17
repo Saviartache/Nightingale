@@ -199,7 +199,7 @@ async fn import_validates_paths_and_removes_only_the_assigned_temporary_file() {
     let root = app.temp.path().join("store");
     let token = "b2345678-89ab-4cde-8fed-0123456789ab";
     let dir = root.join("temp").join(token);
-    std::fs::create_dir(&dir).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
     let mut wav = b"RIFF\xA4\x00\x00\x00WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x80\0\0\0".to_vec();
     wav.resize(172, 0);
     std::fs::write(dir.join("Song.wav"), wav).unwrap();

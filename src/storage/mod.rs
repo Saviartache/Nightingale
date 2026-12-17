@@ -63,30 +63,51 @@ impl Storage {
     }
 
     pub fn at(root: PathBuf) -> Result<Self, String> {
+        create_private_dir(&root).map_err(|e| e.to_string())?;
         let storage = Self { root };
-        let mut builder = fs::DirBuilder::new();
-        builder.recursive(true);
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder
-            .create(&storage.root)
-            .and_then(|_| reject_link(&storage.root))
-            .map_err(|e| e.to_string())?;
-        #[cfg(feature = "catalog")]
-        for dir in ["music", "artwork", "downloads", "backups", "temp"] {
-            builder
-                .create(storage.resolve(dir)?)
-                .map_err(|e| e.to_string())?;
-        }
-        #[cfg(feature = "adblock")]
-        builder
-            .create(storage.resolve("filters")?)
-            .map_err(|e| e.to_string())?;
         let path = storage.resolve("config.json")?;
-        if !path.try_exists().map_err(|e| e.to_string())? {
+        if path.try_exists().map_err(|e| e.to_string())? {
+            if let Err(e) = storage.prune_empty_dirs() {
+                eprintln!(
+                    r#"{{"event":"storage_cleanup_failed","kind":"{:?}"}}"#,
+                    e.kind()
+                );
+            }
+        } else {
             storage.save_config(&Config::default())?;
         }
         Ok(storage)
+    }
+
+    fn prune_empty_dirs(&self) -> io::Result<()> {
+        for entry in fs::read_dir(&self.root)? {
+            let entry = entry?;
+            let children: &[&str] = match entry.file_name().to_str() {
+                Some("providers") => &["providers/youtube"],
+                Some("backups") => &["backups/music", "backups/artwork"],
+                Some("cache" | "logs" | "temp" | "downloads" | "music" | "artwork" | "filters") => {
+                    &[]
+                }
+                _ => continue,
+            };
+            if !entry.file_type()?.is_dir() {
+                continue;
+            }
+            for child in children {
+                if let Ok(path) = self.resolve(child) {
+                    remove_if_empty(&path)?;
+                }
+            }
+            remove_if_empty(&entry.path())?;
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "catalog")]
+    pub(crate) fn ensure_dir(&self, relative: &str) -> Result<PathBuf, String> {
+        let path = self.resolve(relative)?;
+        create_private_dir(&path).map_err(|e| e.to_string())?;
+        Ok(path)
     }
 
     pub fn resolve(&self, relative: &str) -> Result<PathBuf, String> {
@@ -111,6 +132,23 @@ impl Storage {
             Err(error) => Err(error.to_string()),
         }
     }
+}
+
+// Never recurse or remove a file, even if a writer races cleanup.
+fn remove_if_empty(path: &Path) -> io::Result<()> {
+    fs::remove_dir(path).or_else(|error| match error.kind() {
+        ErrorKind::NotFound | ErrorKind::DirectoryNotEmpty | ErrorKind::NotADirectory => Ok(()),
+        _ => Err(error),
+    })
+}
+
+pub(crate) fn create_private_dir(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)?;
+    reject_link(path)
 }
 
 fn reject_link(path: &Path) -> io::Result<()> {

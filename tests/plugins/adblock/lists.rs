@@ -9,6 +9,17 @@ async fn download(encoding: &str, body: &[u8]) -> Result<String, String> {
 }
 
 #[tokio::test]
+async fn reading_missing_lists_leaves_the_profile_clean_until_the_first_save() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = crate::storage::Storage::at(temp.path().join("store")).unwrap();
+    assert!(super::cached(&storage).await.unwrap().is_none());
+    assert!(!storage.root.join("filters").exists());
+    let path = storage.resolve("filters/easylist.txt").unwrap();
+    super::save(&path, b"rules").unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), b"rules");
+}
+
+#[tokio::test]
 async fn compressed_and_identity_responses_produce_the_same_rules() {
     let list = format!(
         "[Adblock Plus 2.0]\n! {}\n||ads.example^\n",

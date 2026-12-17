@@ -27,6 +27,7 @@ async fn expired_lists_are_enforced_while_their_replacements_are_unavailable() {
 
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().to_owned()).unwrap();
+    std::fs::create_dir(storage.root.join("filters")).unwrap();
     for (name, host) in [
         ("easylist", "ads.example"),
         ("easyprivacy", "tracker.example"),
@@ -85,6 +86,7 @@ async fn cached_rules_filter_offline_and_respect_per_provider_policy() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().to_owned()).unwrap();
     let header = format!("[Adblock Plus 2.0]\n! {}\n", "x".repeat(1024));
+    std::fs::create_dir(storage.root.join("filters")).unwrap();
     std::fs::write(
         storage.resolve("filters/easylist.txt").unwrap(),
         format!("{header}audio.example##.advert\n##.sponsored\n###promotion\n||ads.example^\n"),

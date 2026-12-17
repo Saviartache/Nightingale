@@ -74,6 +74,7 @@ pub(super) async fn publish(ctx: &Context, job: &mut Job) -> Result<(Track, u64)
         }
         remove_part(&part).await?;
     } else if size > 0 {
+        ctx.storage.ensure_dir("music")?;
         fs::rename(&part, &path).await.map_err(|e| e.to_string())?;
     } else {
         job.ready = None;

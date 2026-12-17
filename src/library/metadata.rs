@@ -93,7 +93,7 @@ fn cover(storage: &Storage, bytes: &[u8]) -> ImportResult<Option<String>> {
     let relative = format!("artwork/{digest}.{extension}");
     let target = storage.resolve(&relative)?;
     if !target.try_exists()? {
-        let mut temp = NamedTempFile::new_in(storage.resolve("temp")?)?;
+        let mut temp = NamedTempFile::new_in(storage.ensure_dir("artwork")?)?;
         temp.write_all(bytes)?;
         temp.as_file().sync_all()?;
         temp.persist(target)?;

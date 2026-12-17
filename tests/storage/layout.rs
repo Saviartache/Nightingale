@@ -264,21 +264,71 @@ fn navigation_preferences_default_to_visible_and_round_trip() {
 }
 
 #[test]
-fn fresh_storage_creates_only_directories_for_enabled_modules() {
+fn fresh_storage_creates_only_the_config_and_reads_without_creating_directories() {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();
-    for dir in ["music", "artwork", "downloads", "backups", "temp"] {
-        assert_eq!(storage.root.join(dir).is_dir(), cfg!(feature = "catalog"));
-    }
-    assert_eq!(
-        storage.root.join("filters").is_dir(),
-        cfg!(feature = "adblock")
-    );
-    for dir in ["providers", "logs", "cache"] {
-        assert!(!storage.root.join(dir).exists());
-    }
+    assert_eq!(storage.config().unwrap(), super::Config::default());
+    assert!(!storage.resolve("music/missing.wav").unwrap().exists());
     storage.clear_cache().unwrap();
-    assert!(!storage.root.join("cache").exists());
+    assert_eq!(std::fs::read_dir(&storage.root).unwrap().count(), 1);
+}
+
+#[test]
+fn reopening_prunes_only_empty_directories_owned_by_the_player() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let empty = [
+        "temp",
+        "downloads",
+        "backups/music",
+        "backups/artwork",
+        "cache",
+        "logs",
+        "providers/youtube",
+    ];
+    for dir in empty {
+        std::fs::create_dir_all(storage.root.join(dir)).unwrap();
+    }
+    std::fs::create_dir(storage.root.join("music")).unwrap();
+    std::fs::write(storage.root.join("music/song.wav"), b"keep").unwrap();
+    std::fs::create_dir(storage.root.join("personal")).unwrap();
+    let storage = Storage::at(storage.root).unwrap();
+    for dir in empty.into_iter().chain(["backups", "providers"]) {
+        assert!(!storage.root.join(dir).exists(), "{dir}");
+    }
+    assert!(storage.root.join("personal").is_dir());
+    assert_eq!(
+        std::fs::read(storage.root.join("music/song.wav")).unwrap(),
+        b"keep"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn reopening_does_not_follow_links_during_cleanup() {
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let other = temp.path().join("external");
+    std::fs::create_dir_all(other.join("youtube")).unwrap();
+    let link = storage.root.join("providers");
+    std::os::unix::fs::symlink(&other, &link).unwrap();
+    Storage::at(storage.root).unwrap();
+    assert!(link.is_symlink());
+    assert!(other.join("youtube").is_dir());
+}
+
+#[cfg(all(unix, feature = "catalog"))]
+#[test]
+fn media_directories_are_private_and_reject_symbolic_links() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let storage = Storage::at(temp.path().join("store")).unwrap();
+    let music = storage.ensure_dir("music").unwrap();
+    assert_eq!(music.metadata().unwrap().permissions().mode() & 0o077, 0);
+    std::os::unix::fs::symlink(temp.path(), storage.root.join("backups")).unwrap();
+    assert!(storage.ensure_dir("backups/music").is_err());
+    assert!(!temp.path().join("music").exists());
 }
 
 #[cfg(unix)]

@@ -94,6 +94,23 @@ impl MusicProvider for Recording {
 }
 
 #[tokio::test]
+async fn first_download_prepares_staging_and_media_directories_on_demand() {
+    let temp = tempfile::tempdir().unwrap();
+    let (mut ctx, _events) = setup(Storage::at(temp.path().to_owned()).unwrap());
+    ctx.providers.register(Recording::new()).unwrap();
+    let mut job = Job::new(Download::temporary(track()).unwrap());
+    let (_sender, stop) = watch::channel(None);
+    let (saved, _) = transfer::run(&mut ctx, &mut job, stop)
+        .await
+        .unwrap()
+        .unwrap();
+    let local = ctx.storage.media_path(&saved.local_path.unwrap()).unwrap();
+    assert_eq!(fs::read(local).unwrap(), wav());
+    assert!(!job.part(&ctx.storage).unwrap().exists());
+    assert!(!ctx.storage.root.join("artwork").exists());
+}
+
+#[tokio::test]
 async fn fresh_segments_replace_unverified_prefix_and_publish_one_complete_copy() {
     let temp = tempfile::tempdir().unwrap();
     let (mut ctx, _events) = setup(Storage::at(temp.path().to_owned()).unwrap());
@@ -101,6 +118,7 @@ async fn fresh_segments_replace_unverified_prefix_and_publish_one_complete_copy(
     ctx.providers.register(recording.clone()).unwrap();
     let mut job = Job::new(Download::temporary(track()).unwrap());
     let path = job.part(&ctx.storage).unwrap();
+    ctx.storage.ensure_dir("downloads").unwrap();
     fs::write(&path, [0xff; 32]).unwrap();
     job.etag = Some("\"previous\"".into());
     let (_sender, stop) = watch::channel(None);

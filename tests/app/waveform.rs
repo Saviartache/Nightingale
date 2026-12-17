@@ -9,6 +9,7 @@ fn waveform_decodes_local_audio_and_rejects_missing_or_invalid_files() {
     let token = Arc::new(());
     let active = Arc::downgrade(&token);
     assert!(analyze(&store, &path, None, &active).is_none());
+    store.ensure_dir("music").unwrap();
     std::fs::write(&file, b"broken").unwrap();
     assert!(analyze(&store, &path, None, &active).is_none());
 
@@ -32,6 +33,7 @@ fn legacy_mp3_uses_the_encoded_bitrate_and_decoder_sample_rate() {
     // Unpadded MPEG-1 Layer III frames with silent side information and payload.
     let mut frame = [0; 417];
     frame[..4].copy_from_slice(&[0xff, 0xfb, 0x90, 0x64]);
+    store.ensure_dir("music").unwrap();
     std::fs::write(store.media_path(&path).unwrap(), frame.repeat(12)).unwrap();
     let token = Arc::new(());
     let analysis = analyze(&store, &path, None, &Arc::downgrade(&token)).unwrap();

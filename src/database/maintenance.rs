@@ -10,7 +10,7 @@ impl Database {
     pub async fn backup(&self) -> Result<(), String> {
         self.run(|db, storage| {
             let path = storage.resolve(SNAPSHOT)?;
-            let temp = NamedTempFile::new_in(storage.resolve("backups")?)?.into_temp_path();
+            let temp = NamedTempFile::new_in(storage.ensure_dir("backups")?)?.into_temp_path();
             db.backup(MAIN_DB, &temp, NO_PROGRESS)?;
             let snapshot = Connection::open(&temp)?;
             snapshot.execute_batch("PRAGMA journal_mode=DELETE;")?;
@@ -40,7 +40,7 @@ impl Database {
                     expected.execute_batch(sql)?;
                 }
                 verify_schema(&read, &expected, version)?;
-                temp = NamedTempFile::new_in(storage.resolve("temp")?)?.into_temp_path();
+                temp = NamedTempFile::new_in(&storage.root)?.into_temp_path();
                 upgraded = Connection::open(&temp)?;
                 upgraded.execute_batch("PRAGMA trusted_schema=OFF;")?;
                 copy(&read, &mut upgraded)?;

@@ -33,7 +33,7 @@ async fn malformed_import_is_cleaned_up_without_exposing_a_catalog_record() {
     let services = Services::new(root.clone(), mpsc::channel(16).0).unwrap();
     let token = "b2345678-89ab-4cde-8fed-0123456789ab";
     let dir = root.join("temp").join(token);
-    std::fs::create_dir(&dir).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("bad.wav"), b"broken file").unwrap();
     let result = transfer::import(services.clone(), format!("{token}/bad.wav")).await;
     assert!(result.is_err());

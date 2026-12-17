@@ -16,6 +16,7 @@ mod smart;
 fn storage() -> (tempfile::TempDir, Storage) {
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();
+    storage.ensure_dir("music").unwrap();
     fs::write(storage.resolve(&audio_path()).unwrap(), b"audio").unwrap();
     (temp, storage)
 }
@@ -132,11 +133,32 @@ async fn persistent_queue_and_playlist_restore_preserve_order_and_duplicates() {
 }
 
 #[tokio::test]
+async fn backup_creates_directories_only_for_referenced_media() {
+    let (_temp, storage) = storage();
+    let db = Database::open(&storage).unwrap();
+    assert!(db.restore().await.is_err());
+    assert!(!storage.root.join("backups").exists());
+    db.backup().await.unwrap();
+    assert!(storage.root.join("backups/database.sqlite3").is_file());
+    assert!(!storage.root.join("backups/music").exists());
+    assert!(!storage.root.join("backups/artwork").exists());
+    db.upsert(track()).await.unwrap();
+    db.backup().await.unwrap();
+    assert!(storage.root.join("backups").join(audio_path()).is_file());
+    assert!(!storage.root.join("backups/artwork").exists());
+    db.remove_local(track().id).await.unwrap();
+    fs::remove_dir(storage.root.join("music")).unwrap();
+    db.restore().await.unwrap();
+    assert_eq!(fs::read(storage.root.join(audio_path())).unwrap(), b"audio");
+}
+
+#[tokio::test]
 async fn invalid_backup_and_untrusted_paths_cannot_replace_user_data() {
     let (_temp, storage) = storage();
     let db = Database::open(&storage).unwrap();
     db.upsert(track()).await.unwrap();
     assert!(db.restore().await.is_err());
+    storage.ensure_dir("backups").unwrap();
     fs::write(storage.root.join("backups/database.sqlite3"), b"bad").unwrap();
     assert!(db.restore().await.is_err());
     assert_eq!(db.get(track().id).await.unwrap(), Some(track()));
@@ -267,6 +289,7 @@ async fn merge_saved_restores_offline_identity_without_reordering_public_results
     batch[4] = saved.clone();
     assert_eq!(merged, batch);
     let art = format!("artwork/{}.jpg", hex(&Sha256::digest(b"cover")));
+    storage.ensure_dir("artwork").unwrap();
     fs::write(storage.resolve(&art).unwrap(), b"cover").unwrap();
     saved.artwork = Some(art);
     db.upsert(saved.clone()).await.unwrap();
