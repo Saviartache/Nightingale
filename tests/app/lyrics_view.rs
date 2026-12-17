@@ -63,7 +63,11 @@ async fn lyrics_and_queue_do_not_share_content_and_genius_opens_the_source() {
             model.config.language = lang;
             let labels = render::labels(&renderer, view(&model, &window), AREA);
             let has = |label: &str| labels.0.iter().any(|(s, _)| s == label);
-            assert!(!has(lang.lyrics()) && has("Stars") && has("Example"));
+            assert!(!has(lang.lyrics()) && has("Stars"));
+            let panel = super::super::lyrics::view(&model, uikit::widgets::media::Scale::Large);
+            let header = render::labels(&renderer, panel, AREA);
+            assert!(header.0.iter().any(|(s, _)| s == "Stars"));
+            assert!(!header.0.iter().any(|(s, _)| s == "Example" || s == "·"));
             assert!(!has("Stars (Genius alias)"));
             assert!(has("First line") && has("Second line"));
             assert!(!has("Verse") && !has("Chorus"));

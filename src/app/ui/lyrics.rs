@@ -20,7 +20,7 @@ pub(super) fn view(model: &Model, scale: Scale) -> View<'_> {
     let Some(track) = model.player.queue.current() else {
         return Panel::status(title, EmptyState::message(lang.no_track())).view(scale);
     };
-    let (name, artist) = credits(track);
+    let (name, _) = credits(track);
     let panel = match &model.lyrics.status {
         Status::Ready(song) => {
             let lyrics = &model.lyrics;
@@ -33,13 +33,11 @@ pub(super) fn view(model: &Model, scale: Scale) -> View<'_> {
         }
         Status::Idle | Status::Loading(_) => {
             let loading = EmptyState::message(lang.finding_lyrics()).icon(glyph::SPINNER);
-            return Panel::status(title, loading)
-                .track(name, artist)
-                .view(scale);
+            return Panel::status(title, loading).track(name, "").view(scale);
         }
         Status::InvalidMetadata => {
             return Panel::status(title, EmptyState::message(lang.lyrics_metadata()))
-                .track(name, artist)
+                .track(name, "")
                 .view(scale);
         }
         Status::Missing | Status::Failed => {
@@ -54,7 +52,7 @@ pub(super) fn view(model: &Model, scale: Scale) -> View<'_> {
         }
     };
     panel
-        .track(name, artist)
+        .track(name, "")
         .source("Genius", Msg::OpenLyrics)
         .view(scale)
 }
