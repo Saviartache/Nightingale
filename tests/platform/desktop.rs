@@ -58,7 +58,8 @@ fn desktop_windows_use_the_application_icon() {
 #[cfg(target_os = "linux")]
 #[test]
 fn window_identity_matches_the_desktop_entry() {
-    let id = window_settings().unwrap().platform_specific.application_id;
+    let settings = window_settings().unwrap();
+    let id = &settings.platform_specific.application_id;
     let entry = include_str!("../../scripts/packaging/nightingale.desktop");
     for key in ["Exec", "Icon", "StartupWMClass"] {
         let expected = format!("{key}={id}");
