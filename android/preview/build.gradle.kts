@@ -49,7 +49,7 @@ kotlin {
     }
     sourceSets.wasmJsMain {
         resources.srcDir("../../assets")
-        resources.exclude("tray.svg")
+        resources.exclude("tray.svg", "screenshots/**", "obs/**")
         // Keep the screen sources in one place. Android services and JNI stay out of the browser.
         kotlin.srcDir(appSources.resolve("ui"))
         kotlin.exclude("AndroidPlatform.kt", "Artwork.kt")
