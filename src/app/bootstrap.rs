@@ -129,6 +129,7 @@ impl Bootstrap {
             downloads: BTreeMap::new(),
             catalog: Catalog::default(),
             player: Playback::restore(queue, session.position_ms),
+            lyrics: lyrics::State::default(),
             mini: mini::State::default(),
             equalizer_focus: None,
             fullscreen: fullscreen::Screen::default(),

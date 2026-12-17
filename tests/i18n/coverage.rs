@@ -22,6 +22,21 @@ fn check(dir: &Path, missing: &mut Vec<String>) {
                     continue;
                 }
                 for literal in line.split('"').skip(1).step_by(2) {
+                    // Track metadata tags are matched in both languages in every locale.
+                    if path.ends_with("lyrics/matching.rs")
+                        && matches!(
+                            literal,
+                            "клип"
+                                | "текст песни"
+                                | "официальн"
+                                | "ремастер"
+                                | "перевод"
+                                | "ремикс"
+                                | "версия"
+                        )
+                    {
+                        continue;
+                    }
                     if !covered(literal) {
                         missing.push(format!("{}: {literal}", path.display()));
                     }

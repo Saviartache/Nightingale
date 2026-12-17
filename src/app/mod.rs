@@ -1,6 +1,5 @@
 mod account;
 mod appearance;
-mod artists;
 mod artwork;
 mod bootstrap;
 mod catalog;
@@ -11,6 +10,7 @@ pub mod desktop;
 mod equalizer;
 mod fullscreen;
 mod library;
+mod lyrics;
 mod message;
 mod mini;
 mod notice;
@@ -26,6 +26,7 @@ mod ui;
 mod update;
 mod updates;
 
+use crate::artists;
 use crate::core::Track;
 use crate::core::engine::NativePlaybackEngine;
 use crate::core::queue::Queue;
@@ -68,6 +69,7 @@ struct App {
 #[derive(Default)]
 struct Catalog {
     page: Page,
+    lyrics_open: bool,
     filters: catalog::PlaylistFilters,
     pending_page: Option<Page>,
     show_loading: bool,
@@ -109,6 +111,7 @@ pub(crate) struct Model {
     downloads: BTreeMap<String, Progress>,
     catalog: Catalog,
     player: Playback,
+    lyrics: lyrics::State,
     mini: mini::State,
     equalizer_focus: Option<usize>,
     fullscreen: fullscreen::Screen,

@@ -1,5 +1,5 @@
 #[cfg(test)]
-#[path = "../../tests/app/artists.rs"]
+#[path = "../tests/artists/mod.rs"]
 mod tests;
 
 use crate::config::{DIRECT_LINK, LOCAL_LIBRARY};
@@ -32,7 +32,7 @@ pub(super) fn performers(track: &Track) -> impl Iterator<Item = &str> {
     names(&track.artist).chain(extra.into_iter().flat_map(names))
 }
 
-fn clean(raw: &str) -> &str {
+pub(super) fn clean(raw: &str) -> &str {
     let name = raw.trim();
     name.strip_suffix(" - Topic").unwrap_or(name).trim_end()
 }

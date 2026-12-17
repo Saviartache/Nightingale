@@ -108,6 +108,55 @@ async fn transport_and_waveform_dispatch_media_commands_with_both_panels_open() 
 }
 
 #[tokio::test]
+async fn lyrics_button_next_to_queue_switches_the_same_panel_and_restores_search() {
+    let renderer = renderer().await;
+    for size in [MINI_SIZE, MINI_MIN_SIZE] {
+        let (_temp, mut model) = model();
+        model.player.queue.push(remote_track());
+        let (mut window, area) = opened(size);
+        let query = Msg::MiniAction(Action::Query("match".into()));
+        let _ = model.mini_update(&mut window, query);
+        let hit = |window: &chrome::Window, model: &Model, icon: char| {
+            let symbol = icon.to_string();
+            press(&renderer, model, window, area, Target(&symbol, None))
+        };
+        let (queue, _) = hit(&window, &model, icons::QUEUE);
+        let (lyrics, open) = hit(&window, &model, icons::LYRICS);
+        let (bands, _) = hit(&window, &model, glyph::SLIDERS);
+        let (expand, _) = hit(&window, &model, icons::ARROW_EXPAND);
+        let (shuffle, _) = hit(&window, &model, icons::SHUFFLE);
+        assert!(queue.x < lyrics.x && lyrics.x < bands.x);
+        assert!(bands.x < expand.x && expand.x < shuffle.x);
+        assert!(matches!(open, Msg::MiniAction(Action::Lyrics)));
+        let _ = model.mini_update(&mut window, open);
+        assert!(window.panels.lyrics_open() && !window.panels.queue_open());
+        assert!(!window.panels.animating() && window.panels.bands);
+        let labels = render::labels(&renderer, view(&model, &window), area);
+        let lang = model.config.language;
+        assert!(labels.0.iter().any(|(s, _)| s == lang.lyrics()));
+        assert!(labels.0.iter().all(|(s, _)| s != lang.queue()));
+        let (_, show_queue) = hit(&window, &model, icons::QUEUE);
+        let _ = model.mini_update(&mut window, show_queue);
+        assert!(window.panels.queue_open() && !window.panels.lyrics_open());
+        assert!(!window.panels.animating() && window.panels.bands);
+        assert_eq!(model.mini.search.as_deref(), Some("match"));
+    }
+}
+
+#[tokio::test]
+async fn escape_dismisses_only_the_visible_lyrics_panel_in_mini() {
+    let (_temp, mut model) = model();
+    model.catalog.lyrics_open = true;
+    let (mut window, _) = opened(MINI_SIZE);
+    let _ = model.mini_update(&mut window, Msg::Escape);
+    assert!(window.panels.queue_open() && model.catalog.lyrics_open);
+    let _ = model.mini_update(&mut window, Msg::MiniAction(Action::Lyrics));
+    let _ = model.mini_update(&mut window, Msg::Escape);
+    assert!(!window.panels.lyrics_open() && !window.panels.queue_open());
+    assert!(window.panels.animating() && model.catalog.lyrics_open);
+}
+
+#[tokio::test]
 async fn gain_edits_and_panel_toggles_keep_the_other_panel_independent() {
     let renderer = renderer().await;
     for size in [MINI_SIZE, MINI_MIN_SIZE] {
@@ -140,7 +189,7 @@ async fn gain_edits_and_panel_toggles_keep_the_other_panel_independent() {
             let name = symbol.to_string();
             let (_, toggle) = press(&renderer, &model, &window, area, Target(&name, None));
             let _ = model.mini_update(&mut window, toggle);
-            assert_eq!(window.panels.queue, queue);
+            assert_eq!(window.panels.queue_open(), queue);
             assert_eq!(window.panels.bands, bands);
             mini_fold::advance(&mut window, 200);
             assert!(!window.panels.animating());

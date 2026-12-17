@@ -12,14 +12,23 @@ const INITIAL_ROWS: usize = 32;
 #[derive(Clone)]
 pub(crate) enum Action {
     ToggleQueue,
+    ToggleLyrics,
     ToggleEffects,
     Scroll(usize, usize),
+}
+
+#[derive(Default, PartialEq)]
+enum Sidebar {
+    #[default]
+    Closed,
+    Queue,
+    Lyrics,
 }
 
 #[derive(Default)]
 pub(super) struct Screen {
     track: Option<String>,
-    pub(super) queue_open: bool,
+    sidebar: Sidebar,
     pub(super) effects_open: bool,
     queue_rank: usize,
     pub(super) first: usize,
@@ -31,8 +40,20 @@ impl Screen {
         self.track.is_some()
     }
 
+    pub(super) fn sidebar_open(&self) -> bool {
+        self.sidebar != Sidebar::Closed
+    }
+
+    pub(super) fn queue_open(&self) -> bool {
+        self.sidebar == Sidebar::Queue
+    }
+
+    pub(super) fn lyrics_open(&self) -> bool {
+        self.sidebar == Sidebar::Lyrics
+    }
+
     fn focus_track(&mut self, rank: usize) -> Task<Message> {
-        if !self.queue_open {
+        if !self.queue_open() {
             return Task::none();
         }
         self.queue_rank = rank;
@@ -60,7 +81,7 @@ impl Screen {
         &self,
         queue: &'a Queue,
     ) -> impl ExactSizeIterator<Item = &'a Track> + use<'a> {
-        let visible = if self.queue_open {
+        let visible = if self.queue_open() {
             self.range(queue.tracks.len())
         } else {
             0..0
@@ -89,23 +110,31 @@ impl Model {
             return Task::none();
         }
         match action {
-            Action::ToggleQueue => {
+            Action::ToggleQueue | Action::ToggleLyrics => {
                 screen.effects_open = false;
-                screen.queue_open = !screen.queue_open;
+                let was_queue = screen.queue_open();
+                screen.sidebar = match action {
+                    Action::ToggleQueue if !was_queue => Sidebar::Queue,
+                    Action::ToggleLyrics if !screen.lyrics_open() => Sidebar::Lyrics,
+                    _ => Sidebar::Closed,
+                };
+                if !was_queue && !screen.queue_open() {
+                    return Task::none();
+                }
                 let scroll = screen.focus_track(self.player.queue.rank());
                 Task::batch([scroll, self.load_art()])
             }
             Action::ToggleEffects => {
                 screen.effects_open = !screen.effects_open;
                 self.equalizer_focus = None;
-                if std::mem::take(&mut screen.queue_open) {
+                if std::mem::take(&mut screen.sidebar) == Sidebar::Queue {
                     return self.load_art();
                 }
                 Task::none()
             }
             Action::Scroll(first, visible) => {
                 let visible = visible.clamp(1, 96);
-                if !screen.queue_open || (screen.first, screen.visible) == (first, visible) {
+                if !screen.queue_open() || (screen.first, screen.visible) == (first, visible) {
                     return Task::none();
                 }
                 screen.first = first;
@@ -123,7 +152,7 @@ impl Model {
         let screen = &mut self.fullscreen;
         if screen.track.as_ref() != Some(&track.id) {
             screen.track = Some(track.id.clone());
-        } else if !screen.queue_open || screen.queue_rank == queue.rank() {
+        } else if !screen.queue_open() || screen.queue_rank == queue.rank() {
             return Task::none();
         }
         let scroll = screen.focus_track(queue.rank());

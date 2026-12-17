@@ -110,6 +110,8 @@ fn catalog_and_artwork_hosts_follow_provider_features() {
         ("prod-1.storage.jamendo.com", false),
         ("cdn.promodj.com", false),
         ("files.realrocks.ru", false),
+        ("genius.com", cfg!(feature = "desktop")),
+        ("subdomain.genius.com", false),
         ("api.spotify.com", cfg!(feature = "spotify")),
         ("accounts.spotify.com", cfg!(feature = "spotify")),
         ("open.spotify.com", false),

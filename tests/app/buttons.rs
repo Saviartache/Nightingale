@@ -25,6 +25,8 @@ mod keycaps;
 mod language;
 #[path = "list_spacing.rs"]
 mod list_spacing;
+#[path = "lyrics_view.rs"]
+mod lyrics_view;
 #[path = "mini_controls.rs"]
 mod mini_controls;
 #[path = "playback_indicator.rs"]

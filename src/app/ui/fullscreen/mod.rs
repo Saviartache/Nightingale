@@ -24,10 +24,10 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
         options: model.config.pixel_grid.into(),
         accent: model.artwork.accent(track),
         corner,
-        sidebar: model.fullscreen.queue_open,
+        sidebar: model.fullscreen.sidebar_open(),
     };
     let stage = playback(model, track, grid.slot.clone());
-    let pinned = model.fullscreen.queue_open
+    let pinned = model.fullscreen.sidebar_open()
         || model.fullscreen.effects_open
         || model.equalizer_focus.is_some()
         || model.notice.is_some();
@@ -66,13 +66,24 @@ fn playback<'a>(model: &'a Model, track: &'a Track, slot: Slot) -> View<'a> {
         },
         queue: Mode {
             symbol: icons::QUEUE,
-            active: model.fullscreen.queue_open,
+            active: model.fullscreen.queue_open(),
             action: Msg::Screen(Action::ToggleQueue),
         },
     }
-    .view(
+    .view_with_lyrics(
+        Mode {
+            symbol: icons::LYRICS,
+            active: model.fullscreen.lyrics_open(),
+            action: Msg::Screen(Action::ToggleLyrics),
+        },
         move |size| artist(model, track, size),
-        move || queue::view(model),
+        move || {
+            if model.fullscreen.lyrics_open() {
+                lyrics::view(model, Scale::Large)
+            } else {
+                queue::view(model)
+            }
+        },
         move |scale| Controls {
             transport: player::transport(model),
             volume: player::volume(model, scale),

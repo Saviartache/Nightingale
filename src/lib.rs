@@ -1,5 +1,7 @@
 #[cfg(feature = "desktop")]
 pub mod app;
+#[cfg(feature = "desktop")]
+mod artists;
 mod config;
 pub mod core;
 #[cfg(feature = "catalog")]
@@ -9,6 +11,8 @@ pub mod downloads;
 pub mod i18n;
 #[cfg(feature = "catalog")]
 pub mod library;
+#[cfg(feature = "desktop")]
+mod lyrics;
 pub mod network;
 #[cfg(feature = "desktop")]
 pub mod platform;

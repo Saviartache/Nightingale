@@ -12,6 +12,12 @@ labels! {
     empty: "Пусто", "Empty";
     nothing_found: "Ничего не найдено", "No results";
     search_queue: "Поиск в очереди", "Search queue";
+    lyrics: "Текст песни", "Lyrics";
+    finding_lyrics: "Ищем текст на Genius…", "Searching Genius for lyrics…";
+    lyrics_missing: "Текст не найден на Genius", "No lyrics found on Genius";
+    lyrics_metadata: "Проверьте название трека и исполнителя", "Check the track title and artist";
+    lyrics_failed: "Не удалось загрузить текст с Genius", "Couldn’t load lyrics from Genius";
+    retry_lyrics: "Повторить поиск", "Search again";
     importing: "Импортируем музыку…", "Importing music…";
     drop_files: "Перетащите файлы сюда", "Drop files here";
     equalizer: "Эквалайзер", "Equalizer";

@@ -165,7 +165,7 @@ fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> Vie
             .count(),
         _ => 0,
     };
-    Button::navigation(symbol, name, active, count)
+    Button::navigation(symbol, name, active && !model.catalog.lyrics_open, count)
         .height(ROW_HEIGHT)
         .on_press(Msg::Navigate(page))
         .into()

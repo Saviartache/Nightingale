@@ -51,6 +51,10 @@ impl App {
             return task;
         };
         model.sync_obs();
+        let task = match model.sync_lyrics(&self.window) {
+            Some(lyrics) => Task::batch([task, lyrics]),
+            None => task,
+        };
         if visible {
             return Task::batch([task, model.sync_mini(!was_visible)]);
         }
@@ -130,7 +134,10 @@ impl App {
                 }
                 self.window.toggle_mini()
             }
-            Message::Fullscreen | Message::Screen(_) | Message::Navigate(Page::Queue)
+            Message::Fullscreen
+            | Message::Screen(_)
+            | Message::ToggleLyrics
+            | Message::Navigate(Page::Queue)
                 if self.window.in_mini_mode() =>
             {
                 Task::none()
@@ -139,6 +146,7 @@ impl App {
                 if self.window.in_fullscreen()
                     && self.model.as_ref().is_none_or(|model| {
                         !model.fullscreen.open()
+                            && !model.catalog.lyrics_open
                             && model.equalizer_focus.is_none()
                             && model.dialog.is_none()
                             && model.notice.is_none()
@@ -218,6 +226,15 @@ impl Model {
             }
             M::Fullscreen => return self.toggle_fullscreen(),
             M::Escape | M::Mini if self.fullscreen.open() => return self.toggle_fullscreen(),
+            M::Escape
+                if self.catalog.lyrics_open && self.dialog.is_none() && self.notice.is_none() =>
+            {
+                return self.toggle_lyrics();
+            }
+            M::ToggleLyrics => return self.toggle_lyrics(),
+            M::RetryLyrics => self.lyrics.reset(),
+            M::OpenLyrics => return self.lyrics.open(),
+            M::LyricsLoaded(ticket, result) => self.lyrics.loaded(ticket, result),
             M::Navigate(tab @ (Page::Home | Page::Service(_))) => return self.find(Some(tab)),
             M::Navigate(page) => return self.select_page(page),
             M::Back => {

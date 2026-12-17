@@ -120,8 +120,8 @@ impl Artwork {
     fn visible<'a>(&mut self, model: &'a Model, current: Option<&str>) -> Vec<&'a Track> {
         let queue = &model.player.queue;
         let mut visible = HashMap::new();
-        let expanded = model.fullscreen.open();
-        let rows = if expanded || (!model.catalog.items.is_empty() && !model.catalog.show_tracks) {
+        let hidden = model.fullscreen.open() || model.catalog.lyrics_open;
+        let rows = if hidden || (!model.catalog.items.is_empty() && !model.catalog.show_tracks) {
             0..0
         } else {
             model.range()

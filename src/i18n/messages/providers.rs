@@ -31,6 +31,7 @@ translations! {
     "Сбой запуска браузера" => "Couldn’t start the browser",
     "Не удалось открыть системный браузер" => "Couldn’t open the default browser",
     "Недопустимый поисковый запрос" => "Invalid search query",
+    "Genius вернул неполные данные" => "Genius returned incomplete data",
     "Hitmo вернул другой трек" => "Hitmo returned a different track",
     "На Hitmo нет доступного аудио" => "No audio available on Hitmo",
     "Ошибка настроек Hitmo" => "Hitmo settings error",

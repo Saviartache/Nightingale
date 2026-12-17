@@ -34,7 +34,7 @@ fn compact_modes_keep_eight_pixels_to_the_visible_monitor_edges() {
     let _ = window.toggle_mini();
     let _ = window.update(Action::Measured(window.revision, Some(start), Some(area)));
     check(&mut window, MINI_SIZE);
-    let _ = window.toggle_panel(false);
+    let _ = window.toggle_panel(Panel::Bands);
     panels_test::finish(&mut window);
     let without_eq = Size::new(MINI_SIZE.width, MINI_SIZE.height - MINI_EQ);
     check(&mut window, without_eq);
@@ -44,7 +44,7 @@ fn compact_modes_keep_eight_pixels_to_the_visible_monitor_edges() {
     let _ = window.toggle_super_mini();
     panels_test::finish(&mut window);
     check(&mut window, without_eq);
-    let _ = window.toggle_panel(false);
+    let _ = window.toggle_panel(Panel::Bands);
     panels_test::finish(&mut window);
     check(&mut window, MINI_SIZE);
     let _ = window.toggle_mini();
@@ -71,7 +71,7 @@ fn dragging_a_mini_player_does_not_snap_it_back_on_focus_or_panel_changes() {
     let _ = window.update(Action::Moved(dragged));
     let _ = window.update(Action::Refresh);
     let _ = window.update(Action::Measured(window.revision, Some(dragged), Some(area)));
-    let _ = window.toggle_panel(true);
+    let _ = window.toggle_panel(Panel::Queue);
     panels_test::finish(&mut window);
     assert_eq!(window.position, Some(dragged));
     let _ = window.update(Action::Resized(window.chrome.min_size));
@@ -207,7 +207,7 @@ fn super_mini_restores_the_resized_window_and_hidden_panels_at_the_screen_edge()
         Some(area),
     ));
     let _ = window.update(Action::Resized(frame::outer(MINI_SIZE)));
-    let _ = window.toggle_panel(false);
+    let _ = window.toggle_panel(Panel::Bands);
     panels_test::finish(&mut window);
     let resized = frame::outer(Size::new(460.0, 390.0));
     let _ = window.update(Action::Resized(resized));
@@ -220,7 +220,7 @@ fn super_mini_restores_the_resized_window_and_hidden_panels_at_the_screen_edge()
     window.position = Some(corner(tiny));
     let _ = window.toggle_super_mini();
     panels_test::finish(&mut window);
-    assert!(!window.panels.bands && window.panels.queue);
+    assert!(!window.panels.bands && window.panels.queue_open());
     assert_eq!(window.position, Some(corner(resized)));
 }
 

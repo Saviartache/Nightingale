@@ -17,6 +17,7 @@ const ACTIONS: &[char] = &[
     icons::VOLUME_HIGH,
     icons::VOLUME_OFF,
     icons::QUEUE,
+    icons::LYRICS,
     icons::ARROW_COLLAPSE,
     icons::ARROW_EXPAND,
     glyph::FILE,
@@ -127,9 +128,13 @@ async fn player_queue_and_mini_buttons_share_the_volume_center_and_dispatch_sepa
     let (volume, _) = press(icons::VOLUME_HIGH);
     let (queue, messages) = press(icons::QUEUE);
     assert!(matches!(messages.as_slice(), [Msg::Navigate(Page::Queue)]));
+    let (lyrics, messages) = press(icons::LYRICS);
+    assert!(matches!(messages.as_slice(), [Msg::ToggleLyrics]));
     let (mini, messages) = press(icons::ARROW_COLLAPSE);
     assert!(matches!(messages.as_slice(), [Msg::Mini]));
     assert_eq!(queue.y, volume.y);
     assert_eq!(mini.y, queue.y);
-    assert_eq!(mini.x - queue.x, CONTROL_HEIGHT + gap::SM);
+    assert_eq!(lyrics.y, queue.y);
+    assert_eq!(lyrics.x - queue.x, CONTROL_HEIGHT + gap::SM);
+    assert_eq!(mini.x - lyrics.x, CONTROL_HEIGHT + gap::SM);
 }

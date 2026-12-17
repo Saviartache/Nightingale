@@ -61,17 +61,51 @@ fn super_mini_animates_both_dimensions_and_reverses_at_the_current_frame() {
 }
 
 #[test]
+fn lyrics_share_the_resized_queue_fold_and_suspend_in_super_mini() {
+    let size = Size::new(380.0, 600.0);
+    let mut window = mini(size);
+    let _ = window.toggle_panel(Panel::Lyrics);
+    assert!(window.panels.lyrics_open() && !window.panels.queue_open());
+    assert!(!window.panels.animating());
+    assert_eq!(
+        window.panels.heights().queue,
+        size.height - MINI_HEAD - MINI_EQ
+    );
+    let _ = window.toggle_panel(Panel::Lyrics);
+    assert!(!window.panels.lyrics_open() && !window.panels.queue_open());
+    advance(&mut window, Duration::from_millis(100));
+    let half = window.panels.heights();
+    assert_eq!(half.queue, (size.height - MINI_HEAD - MINI_EQ) / 2.0);
+    let _ = window.toggle_panel(Panel::Queue);
+    assert!(window.panels.queue_open() && !window.panels.lyrics_open());
+    assert_eq!(window.panels.heights(), half);
+    let _ = window.toggle_panel(Panel::Lyrics);
+    assert_eq!(window.panels.heights(), half);
+    finish(&mut window);
+    assert_eq!(window.panels.heights().queue, half.queue * 2.0);
+    let _ = window.toggle_super_mini();
+    assert!(!window.panels.lyrics_open());
+    finish(&mut window);
+    let _ = window.update(Action::Resized(frame::outer(SUPER_MINI_SIZE)));
+    let _ = window.toggle_panel(Panel::Queue);
+    let _ = window.toggle_super_mini();
+    assert!(window.panels.lyrics_open() && !window.panels.queue_open());
+    finish(&mut window);
+    assert_eq!(window.panels.heights().queue, half.queue * 2.0);
+}
+
+#[test]
 fn opening_grows_the_window_with_the_panel_even_when_resize_events_lag() {
-    for queue in [true, false] {
+    for panel in [Panel::Queue, Panel::Bands] {
         let mut window = mini(MINI_SIZE);
         let full = frame::outer(MINI_SIZE);
         let bottom = window.position.unwrap().y + full.height;
-        let _ = window.toggle_panel(queue);
+        let _ = window.toggle_panel(panel);
         finish(&mut window);
         let closed = bottom - window.position.unwrap().y;
         let _ = window.update(Action::Resized(Size::new(full.width, closed)));
 
-        let _ = window.toggle_panel(queue);
+        let _ = window.toggle_panel(panel);
         assert_eq!(window.position.unwrap().y, bottom - closed);
         assert!(window.chrome.min_size.height <= closed);
         let start = Instant::now();
@@ -102,10 +136,10 @@ fn opening_after_dragging_keeps_the_top_edge_fixed_through_a_reversal() {
     let mut window = mini(MINI_SIZE);
     let dragged = Point::new(240.0, 130.0);
     let _ = window.update(Action::Moved(dragged));
-    let _ = window.toggle_panel(true);
+    let _ = window.toggle_panel(Panel::Queue);
     finish(&mut window);
     let _ = window.update(Action::Resized(window.chrome.min_size));
-    let _ = window.toggle_panel(true);
+    let _ = window.toggle_panel(Panel::Queue);
     advance(&mut window, Duration::from_millis(100));
     let (height, anchored) = window.folding_frame().unwrap();
     assert!(!anchored);
@@ -114,7 +148,7 @@ fn opening_after_dragging_keeps_the_top_edge_fixed_through_a_reversal() {
         height,
     )));
     assert_eq!(window.position, Some(dragged));
-    let _ = window.toggle_panel(true);
+    let _ = window.toggle_panel(Panel::Queue);
     assert_eq!(window.folding_frame(), Some((height, false)));
     finish(&mut window);
     assert_eq!(window.position, Some(dragged));
@@ -122,10 +156,11 @@ fn opening_after_dragging_keeps_the_top_edge_fixed_through_a_reversal() {
 
 #[test]
 fn each_panel_opens_and_closes_symmetrically_without_resizing_the_other() {
-    for queue in [true, false] {
+    for panel in [Panel::Queue, Panel::Bands] {
+        let queue = panel == Panel::Queue;
         let mut window = mini(MINI_SIZE);
         let full = window.panels.heights();
-        let _ = window.toggle_panel(queue);
+        let _ = window.toggle_panel(panel);
         assert_eq!(window.panels.heights(), full);
         advance(&mut window, Duration::from_millis(100));
         let part = window.panels.heights();
@@ -143,7 +178,7 @@ fn each_panel_opens_and_closes_symmetrically_without_resizing_the_other() {
 
         let closed = Size::new(MINI_SIZE.width, MINI_HEAD + end.bands + end.queue);
         let _ = window.update(Action::Resized(frame::outer(closed)));
-        let _ = window.toggle_panel(queue);
+        let _ = window.toggle_panel(panel);
         assert_eq!(window.panels.heights(), end);
         advance(&mut window, Duration::from_millis(100));
         assert_eq!(window.panels.heights(), part);
@@ -157,12 +192,12 @@ fn each_panel_opens_and_closes_symmetrically_without_resizing_the_other() {
 fn interrupted_folds_preserve_custom_queue_height_and_ignore_late_frames() {
     let size = Size::new(380.0, 600.0);
     let mut window = mini(size);
-    let _ = window.toggle_panel(true);
+    let _ = window.toggle_panel(Panel::Queue);
     advance(&mut window, Duration::from_millis(80));
     let part = window.panels.heights();
-    let _ = window.toggle_panel(false);
+    let _ = window.toggle_panel(Panel::Bands);
     assert_eq!(window.panels.heights(), part);
-    let _ = window.toggle_panel(true);
+    let _ = window.toggle_panel(Panel::Queue);
     assert_eq!(window.panels.heights(), part);
     finish(&mut window);
     let end = window.panels.heights();
@@ -172,7 +207,7 @@ fn interrupted_folds_preserve_custom_queue_height_and_ignore_late_frames() {
         size.width,
         size.height - MINI_EQ,
     ))));
-    let _ = window.toggle_panel(true);
+    let _ = window.toggle_panel(Panel::Queue);
     let _ = window.toggle_mini();
     assert!(!window.panels.animating());
     let late = Action::PanelFrame(Instant::now() + Duration::from_secs(1));

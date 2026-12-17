@@ -3,7 +3,7 @@ mod bands;
 mod queue;
 
 use super::*;
-use crate::app::chrome::{self, Panels, Window};
+use crate::app::chrome::{self, Panel, Panels, Window};
 use crate::app::mini::Action;
 use crate::platform::MediaKey;
 use crate::platform::desktop::{MINI_EQ, MINI_HEAD, SUPER_MINI_SIZE};
@@ -39,17 +39,21 @@ pub(super) fn view<'a>(model: &'a Model, window: &Window) -> View<'a> {
     let player = header(model, window, heights.bands > 0.0 || heights.queue > 0.0);
     let (fold_bands, fold_queue) = panels.folding_panels();
     let fold_bands = fold_bands || compact.is_some() && panels.bands;
-    let fold_queue = fold_queue || compact.is_some() && panels.queue;
+    let fold_queue = fold_queue || compact.is_some() && panels.expanded;
     let eq = Fold::panel(fold_bands, heights.bands, MINI_EQ, heights.queue, || {
         column![divider(), bands::view(model)]
             .height(MINI_EQ)
             .width(Fill)
             .into()
     });
-    let queue = Fold::panel(fold_queue, heights.queue, panels.queue_height, 0.0, || {
-        queue::view(model)
+    let content = Fold::panel(fold_queue, heights.queue, panels.queue_height, 0.0, || {
+        if panels.show_lyrics {
+            lyrics::view(model, Scale::Compact)
+        } else {
+            queue::view(model)
+        }
     });
-    Column::from_vec(vec![player, eq, queue])
+    Column::from_vec(vec![player, eq, content])
         .height(Fill)
         .width(Fill)
         .into()
@@ -92,7 +96,16 @@ fn header<'a>(model: &'a Model, window: &Window, attached: bool) -> View<'a> {
 
 fn tools(panels: &Panels) -> View<'static> {
     row![
-        button(icons::QUEUE, Msg::MiniAction(Action::Queue), panels.queue),
+        button(
+            icons::QUEUE,
+            Msg::MiniAction(Action::Queue),
+            panels.active(Panel::Queue),
+        ),
+        button(
+            icons::LYRICS,
+            Msg::MiniAction(Action::Lyrics),
+            panels.active(Panel::Lyrics),
+        ),
         button(glyph::SLIDERS, Msg::MiniAction(Action::Bands), panels.bands),
         button(icons::ARROW_EXPAND, Msg::Mini, false),
     ]

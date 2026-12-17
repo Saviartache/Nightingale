@@ -322,7 +322,7 @@ impl Test {
             }
             9 => {
                 let screen = &self.app.model.as_ref().unwrap().fullscreen;
-                assert!(screen.open() && !screen.queue_open);
+                assert!(screen.open() && !screen.queue_open());
                 Message::Escape
             }
             10 => {
@@ -341,12 +341,12 @@ impl Test {
             }
             14 => {
                 let screen = &self.app.model.as_ref().unwrap().fullscreen;
-                assert!(!screen.queue_open);
+                assert!(!screen.queue_open());
                 Message::Screen(Action::Scroll(10, 4))
             }
             15 => {
                 let screen = &self.app.model.as_ref().unwrap().fullscreen;
-                assert!(!screen.queue_open);
+                assert!(!screen.queue_open());
                 assert_eq!(screen.first, 0);
                 Message::Escape
             }
@@ -513,7 +513,7 @@ impl Test {
         let panels = &self.app.window.panels;
         let original = self.before_player.unwrap();
         let header = MINI_HEAD + 2.0 * frame::INSET;
-        let (expected, action) = match (panels.bands, panels.queue) {
+        let (expected, action) = match (panels.bands, panels.queue_open()) {
             (true, true) => (original.height, initial.then_some(Bands)),
             (false, true) => (original.height - MINI_EQ, Some(Queue)),
             (false, false) => (header, Some(Bands)),
@@ -529,7 +529,7 @@ impl Test {
         }
         assert_eq!(size.width, original.width);
         if !initial && panels.bands {
-            let start = if panels.queue {
+            let start = if panels.queue_open() {
                 header + MINI_EQ
             } else {
                 header
@@ -544,7 +544,7 @@ impl Test {
             model.player.queue.index = 0;
             return corner.chain(self.advance(Message::Mini));
         };
-        if matches!(action, Queue) && !panels.queue {
+        if matches!(action, Queue) && !panels.queue_open() {
             self.app.model.as_mut().unwrap().player.queue.index = 48;
         }
         let toggle = self.app.update(Message::MiniAction(action)).map(Step::App);

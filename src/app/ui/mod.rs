@@ -5,6 +5,7 @@ mod equalizer;
 mod frame;
 mod fullscreen;
 mod line_effects;
+mod lyrics;
 mod mini;
 mod player;
 mod provider_badge;
@@ -75,6 +76,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         return dialog::show(model, dialog, frame::corner(window));
     }
     let content = match &model.catalog.page {
+        _ if model.catalog.lyrics_open => lyrics::view(model, Scale::Regular),
         Page::Settings => settings::view(model),
         Page::Downloads => downloads::view(model),
         _ => catalog::view(model),

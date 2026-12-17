@@ -11,12 +11,13 @@ mod soundcloud;
 #[cfg(feature = "spotify")]
 mod spotify;
 #[cfg(any(
+    feature = "desktop",
     feature = "soundcloud",
     feature = "spotify",
     feature = "yandex",
     feature = "zaycev"
 ))]
-mod web;
+pub(crate) mod web;
 #[cfg(feature = "yandex")]
 mod yandex;
 #[cfg(feature = "youtube")]

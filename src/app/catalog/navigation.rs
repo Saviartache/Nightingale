@@ -113,6 +113,7 @@ impl Model {
     }
 
     pub(in crate::app) fn find(&mut self, tab: Option<Page>) -> Task<Message> {
+        self.catalog.lyrics_open = false;
         let text = self.catalog.query.trim();
         if search::is_link(text) {
             // Only an explicit submission should open a pasted link.
@@ -151,6 +152,7 @@ impl Model {
     }
 
     pub(in crate::app) fn select_page(&mut self, page: Page) -> Task<Message> {
+        self.catalog.lyrics_open = false;
         let page = if let Page::Search(query) = &page
             && let Some(link) = Page::from_link(&self.providers, &query.text)
         {
@@ -193,6 +195,7 @@ impl Model {
     }
 
     pub(in crate::app) fn navigate(&mut self, page: Page) -> Task<Message> {
+        self.catalog.lyrics_open = false;
         self.catalog.prepare_tabs(&page);
         self.dialog = None;
         self.catalog.pending_page = None;

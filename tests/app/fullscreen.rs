@@ -31,6 +31,35 @@ fn player() -> (tempfile::TempDir, App) {
 }
 
 #[tokio::test]
+async fn lyrics_and_queue_share_a_single_sidebar_and_follow_the_current_track() {
+    let (_temp, mut app) = player();
+    let lyrics = Message::Screen(Action::ToggleLyrics);
+    let queue = Message::Screen(Action::ToggleQueue);
+    assert_eq!(app.update(lyrics.clone()).units(), 0);
+    let _ = app.update(Message::Fullscreen);
+    let _ = app.update(queue.clone());
+    assert!(app.update(lyrics.clone()).units() > 0);
+    let model = app.model.as_ref().unwrap();
+    assert!(model.fullscreen.lyrics_open() && !model.fullscreen.queue_open());
+    assert_eq!(
+        model.fullscreen.visible_tracks(&model.player.queue).len(),
+        0
+    );
+    assert_eq!(app.update(Message::Screen(Action::Scroll(5, 1))).units(), 0);
+    let _ = app.update(Message::Player(Player::SelectQueued(175)));
+    let _ = app.update(queue);
+    let screen = &app.model.as_ref().unwrap().fullscreen;
+    assert!(screen.queue_open() && !screen.lyrics_open() && screen.range(200).contains(&175));
+    let _ = app.update(lyrics.clone());
+    let _ = app.update(lyrics.clone());
+    assert!(!app.model.as_ref().unwrap().fullscreen.sidebar_open());
+    let _ = app.update(lyrics);
+    let _ = app.update(Message::Screen(Action::ToggleEffects));
+    let screen = &app.model.as_ref().unwrap().fullscreen;
+    assert!(screen.effects_open && !screen.sidebar_open());
+}
+
+#[tokio::test]
 async fn expanding_the_player_leaves_window_management_to_the_user() {
     let (_temp, mut app) = player();
     assert_eq!(app.update(Message::Fullscreen).units(), 0);
@@ -79,10 +108,10 @@ async fn effects_replace_the_queue_or_equalizer_and_escape_closes_them_first() {
     let _ = app.update(Message::Screen(Action::ToggleQueue));
     let _ = app.update(effects.clone());
     let screen = &app.model.as_ref().unwrap().fullscreen;
-    assert!(screen.effects_open && !screen.queue_open);
+    assert!(screen.effects_open && !screen.queue_open());
     let _ = app.update(Message::Screen(Action::ToggleQueue));
     let screen = &app.model.as_ref().unwrap().fullscreen;
-    assert!(screen.queue_open && !screen.effects_open);
+    assert!(screen.queue_open() && !screen.effects_open);
 
     let _ = app.update(effects.clone());
     let _ = app.update(Message::Equalizer(equalizer::Action::Toggle));
@@ -195,17 +224,17 @@ async fn hiding_the_queue_stops_loading_rows_and_reopening_follows_the_current_t
     let _ = app.update(Message::Player(Player::SelectQueued(175)));
     let model = app.model.as_ref().unwrap();
     assert!(model.fullscreen.open());
-    assert!(!model.fullscreen.queue_open);
+    assert!(!model.fullscreen.queue_open());
     assert_eq!(
         model.fullscreen.visible_tracks(&model.player.queue).len(),
         0
     );
     let _ = app.update(Message::Screen(Action::ToggleQueue));
     let screen = &app.model.as_ref().unwrap().fullscreen;
-    assert!(screen.queue_open && screen.range(200).contains(&175));
+    assert!(screen.queue_open() && screen.range(200).contains(&175));
     let _ = app.update(Message::Escape);
     let _ = app.update(Message::Fullscreen);
-    assert!(!app.model.as_ref().unwrap().fullscreen.queue_open);
+    assert!(!app.model.as_ref().unwrap().fullscreen.queue_open());
 }
 
 #[tokio::test]
@@ -216,7 +245,7 @@ async fn clearing_the_open_queue_returns_to_the_catalog() {
     let _ = app.update(Message::Player(Player::Clear));
     let model = app.model.as_ref().unwrap();
     assert!(model.player.queue.tracks.is_empty());
-    assert!(!model.fullscreen.open() && !model.fullscreen.queue_open);
+    assert!(!model.fullscreen.open() && !model.fullscreen.queue_open());
     assert_eq!(app.update(Message::Screen(Action::ToggleQueue)).units(), 0);
 }
 
@@ -228,7 +257,7 @@ async fn mini_player_rejects_fullscreen_and_its_queue_even_during_resize() {
         assert_eq!(app.update(Message::Fullscreen).units(), 0);
         assert_eq!(app.update(Message::Screen(Action::ToggleQueue)).units(), 0);
         let screen = &app.model.as_ref().unwrap().fullscreen;
-        assert!(!screen.open() && !screen.queue_open);
+        assert!(!screen.open() && !screen.queue_open());
     };
     let _ = app.update(Message::Mini);
     assert_eq!(app.update(Message::Navigate(Page::Queue)).units(), 0);
@@ -260,5 +289,5 @@ async fn mini_player_rejects_fullscreen_and_its_queue_even_during_resize() {
     assert!(!app.window.in_mini_mode());
     let _ = app.update(Message::Fullscreen);
     let _ = app.update(Message::Screen(Action::ToggleQueue));
-    assert!(app.model.as_ref().unwrap().fullscreen.queue_open);
+    assert!(app.model.as_ref().unwrap().fullscreen.queue_open());
 }

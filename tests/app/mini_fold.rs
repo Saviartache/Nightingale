@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::chrome::Panel;
 use crate::app::ui;
 use crate::platform::desktop::SUPER_MINI_SIZE;
 use uikit::time::{Duration, Instant};
@@ -72,7 +73,8 @@ async fn anchored_panels_reveal_the_same_bottom_half_when_opening_and_closing() 
     let (_temp, mut model) = model();
     model.player.queue.tracks = vec![remote_track(); 10];
     let list = MINI_SIZE.height - MINI_HEAD - MINI_EQ;
-    for (queue, height) in [(true, list), (false, MINI_EQ)] {
+    for (panel, height) in [(Panel::Queue, list), (Panel::Bands, MINI_EQ)] {
+        let queue = panel == Panel::Queue;
         let hidden = (height / 2.0) as u32;
         let (mut window, _) = opened(MINI_SIZE);
         let area = Rectangle::with_size(Size::new(1920.0, 1080.0));
@@ -82,7 +84,7 @@ async fn anchored_panels_reveal_the_same_bottom_half_when_opening_and_closing() 
         );
         let _ = window.update(chrome::Action::Measured(1, Some(pos), Some(area)));
         let before = capture(&mut renderer, &model, &window, MINI_SIZE);
-        let _ = window.toggle_panel(queue);
+        let _ = window.toggle_panel(panel);
         advance(&mut window, 100);
         let half = capture(&mut renderer, &model, &window, MINI_SIZE);
         let x = (frame::INSET + 50.0) as u32;
@@ -90,15 +92,15 @@ async fn anchored_panels_reveal_the_same_bottom_half_when_opening_and_closing() 
         assert_eq!(before[(x, y - 10)].0[3], 255);
         assert!(half[(x, y - 10)].0[3] < 128);
         assert_eq!(half[(x, y + 10)].0[3], 255);
-        let _ = window.toggle_panel(queue);
+        let _ = window.toggle_panel(panel);
         let reversed = capture(&mut renderer, &model, &window, MINI_SIZE);
         assert!(reversed[(x, y - 10)].0[3] < 128);
         assert_eq!(reversed[(x, y + 10)].0[3], 255);
-        let _ = window.toggle_panel(queue);
+        let _ = window.toggle_panel(panel);
         advance(&mut window, 300);
         let closed = Size::new(MINI_SIZE.width, MINI_SIZE.height - height);
         let _ = window.update(chrome::Action::Resized(frame::outer(closed)));
-        let _ = window.toggle_panel(queue);
+        let _ = window.toggle_panel(panel);
         advance(&mut window, 100);
         let middle = Size::new(MINI_SIZE.width, MINI_SIZE.height - height / 2.0);
         let _ = window.update(chrome::Action::Resized(frame::outer(middle)));
@@ -128,12 +130,12 @@ async fn opening_equalizer_keeps_queue_still_until_the_window_grows() {
     let (_temp, mut model) = model();
     model.player.queue.tracks = vec![remote_track(); 10];
     let (mut window, _) = opened(MINI_SIZE);
-    let _ = window.toggle_panel(false);
+    let _ = window.toggle_panel(Panel::Bands);
     advance(&mut window, 200);
     let closed = Size::new(MINI_SIZE.width, MINI_SIZE.height - MINI_EQ);
     let _ = window.update(chrome::Action::Resized(frame::outer(closed)));
     let before = capture(&mut renderer, &model, &window, closed);
-    let _ = window.toggle_panel(false);
+    let _ = window.toggle_panel(Panel::Bands);
     let top = (frame::INSET + MINI_HEAD) as u32;
     for ms in [50, 200] {
         advance(&mut window, ms);

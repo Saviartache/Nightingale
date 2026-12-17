@@ -152,6 +152,10 @@ pub enum Message {
     Fullscreen,
     Escape,
     Screen(super::fullscreen::Action),
+    ToggleLyrics,
+    RetryLyrics,
+    OpenLyrics,
+    LyricsLoaded(u64, super::lyrics::Response),
     Equalizer(super::equalizer::Action),
     Window(super::chrome::Action),
     #[cfg(windows)]

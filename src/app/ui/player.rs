@@ -155,9 +155,19 @@ pub(super) fn bar(model: &Model) -> View<'_> {
                 Msg::Player(Player::Switch(false)),
             ));
     }
+    let lyrics = model.catalog.lyrics_open;
     let actions = actions
         .push(volume(model, Scale::Regular))
-        .push(Button::tool(icons::QUEUE, Msg::Navigate(Page::Queue)))
+        .push(
+            Button::tool(icons::QUEUE, Msg::Navigate(Page::Queue))
+                .ghost(!lyrics && model.catalog.page == Page::Queue)
+                .tooltip(model.config.language.queue()),
+        )
+        .push(
+            Button::tool(icons::LYRICS, Msg::ToggleLyrics)
+                .ghost(lyrics)
+                .tooltip(model.config.language.lyrics()),
+        )
         .push(Button::tool(icons::ARROW_COLLAPSE, Msg::Mini));
     tracks::bar(now(model), transport(model), actions, timeline(model))
 }

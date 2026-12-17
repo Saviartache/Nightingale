@@ -244,7 +244,11 @@ async fn queue_toggles_after_the_volume_slider_in_the_transport_row() {
         let play = icon(icons::PLAY);
         let speaker = icon(icons::VOLUME_HIGH);
         let queue = icon(icons::QUEUE);
-        assert!(play.x < speaker.x && speaker.x < queue.x);
+        let lyrics = icon(icons::LYRICS);
+        assert!(play.x < speaker.x && speaker.x < queue.x && queue.x < lyrics.x);
+        assert!((lyrics.y - queue.y).abs() < 1.0 && lyrics.x < area.width);
+        let (_, captured, messages) = press(&model, Target("lyrics", Some(lyrics)));
+        assert!(captured && matches!(messages.as_slice(), [Msg::Screen(Action::ToggleLyrics)]));
         assert!((play.y - queue.y).abs() < 1.0 && (speaker.y - queue.y).abs() < 1.0);
         let slider = Point::new((speaker.x + queue.x) / 2.0, speaker.y);
         let (_, captured, messages) = press(&model, Target("slider", Some(slider)));
@@ -253,7 +257,7 @@ async fn queue_toggles_after_the_volume_slider_in_the_transport_row() {
             messages.as_slice(),
             [Msg::Player(Player::Key(MediaKey::Volume(_)))]
         ));
-        let header = Point::new(queue.x, icon(glyph::CHEVRON_DOWN).y);
+        let header = Point::new(lyrics.x, icon(glyph::CHEVRON_DOWN).y);
         let (_, captured, messages) = press(&model, Target("effects", Some(header)));
         assert!(captured && matches!(messages.as_slice(), [Msg::Screen(Action::ToggleEffects)]));
         let blank = Point::new(area.width / 2.0, header.y);
@@ -265,7 +269,7 @@ async fn queue_toggles_after_the_volume_slider_in_the_transport_row() {
             let [message]: [_; 1] = messages.try_into().expect("single queue action");
             assert!(matches!(message, Msg::Screen(Action::ToggleQueue)));
             let _ = model.update(message);
-            assert_eq!(model.fullscreen.queue_open, open);
+            assert_eq!(model.fullscreen.queue_open(), open);
             assert!(model.fullscreen.open() && model.catalog.page == Page::Home);
         }
     }

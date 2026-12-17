@@ -58,8 +58,16 @@ impl Fold {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum Panel {
+    Queue,
+    Lyrics,
+    Bands,
+}
+
 pub(in crate::app) struct Panels {
-    pub(in crate::app) queue: bool,
+    pub(in crate::app) expanded: bool,
+    pub(in crate::app) show_lyrics: bool,
     pub(in crate::app) bands: bool,
     pub(in crate::app) queue_height: f32,
     fold: Option<Fold>,
@@ -70,7 +78,8 @@ pub(in crate::app) struct Panels {
 impl Default for Panels {
     fn default() -> Self {
         Self {
-            queue: true,
+            expanded: true,
+            show_lyrics: false,
             bands: true,
             queue_height: MINI_SIZE.height - MINI_HEAD - MINI_EQ,
             fold: None,
@@ -81,10 +90,30 @@ impl Default for Panels {
 }
 
 impl Panels {
+    pub(in crate::app) fn active(&self, panel: Panel) -> bool {
+        match panel {
+            Panel::Queue => self.expanded && !self.show_lyrics,
+            Panel::Lyrics => self.expanded && self.show_lyrics,
+            Panel::Bands => self.bands,
+        }
+    }
+
+    pub(in crate::app) fn queue_open(&self) -> bool {
+        self.active(Panel::Queue) && !self.super_mini()
+    }
+
+    pub(in crate::app) fn lyrics_open(&self) -> bool {
+        self.active(Panel::Lyrics) && !self.super_mini()
+    }
+
     fn target(&self) -> Heights {
         Heights {
             bands: if self.bands { MINI_EQ } else { 0.0 },
-            queue: if self.queue { self.queue_height } else { 0.0 },
+            queue: if self.expanded {
+                self.queue_height
+            } else {
+                0.0
+            },
         }
     }
 
@@ -132,12 +161,12 @@ impl Panels {
             return SUPER_MINI_SIZE;
         }
         let header = MINI_HEAD + self.target().bands;
-        let height = header + if self.queue { MIN_QUEUE } else { 0.0 };
+        let height = header + if self.expanded { MIN_QUEUE } else { 0.0 };
         Size::new(MINI_MIN_SIZE.width, height)
     }
 
     fn remember_queue_height(&mut self, height: f32) {
-        if self.queue && !self.super_mini() && self.fold.is_none() && self.compact.is_none() {
+        if self.expanded && !self.super_mini() && self.fold.is_none() && self.compact.is_none() {
             let header = MINI_HEAD + self.target().bands + 2.0 * frame::INSET;
             if height > header {
                 self.queue_height = height - header;
@@ -145,26 +174,32 @@ impl Panels {
         }
     }
 
-    fn toggle(&mut self, queue: bool, height: f32, anchored: bool) {
+    fn toggle(&mut self, panel: Panel, height: f32, anchored: bool) -> bool {
         self.remember_queue_height(height);
         let from = self.heights();
-        let open = if queue {
-            &mut self.queue
+        let opening = !self.active(panel);
+        if panel == Panel::Bands {
+            self.bands = opening;
         } else {
-            &mut self.bands
-        };
-        *open = !*open;
+            self.show_lyrics = panel == Panel::Lyrics;
+            if self.expanded == opening {
+                // Switching tabs leaves the current fold and native size untouched.
+                return false;
+            }
+            self.expanded = opening;
+        }
         self.fold = (from != self.target()).then_some(Fold {
             start: None,
             from,
             visible: from,
             anchored,
         });
+        true
     }
 }
 
 impl Window {
-    pub(in crate::app) fn toggle_panel(&mut self, queue: bool) -> Task<Message> {
+    pub(in crate::app) fn toggle_panel(&mut self, panel: Panel) -> Task<Message> {
         if self.panels.super_mini() || self.panels.compact.is_some() {
             return Task::none();
         }
@@ -173,7 +208,9 @@ impl Window {
         };
         let current = self.chrome.sizes[&id];
         let anchored = self.area.is_some_and(|area| self.anchored(area, current));
-        self.panels.toggle(queue, current.height, anchored);
+        if !self.panels.toggle(panel, current.height, anchored) {
+            return Task::none();
+        }
         if self.panels.animating() {
             return pin_surface(id, anchored);
         }

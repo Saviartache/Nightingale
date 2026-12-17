@@ -48,6 +48,8 @@ pub(crate) fn zaycev_cdn(host: &str) -> bool {
 /// Exact public hosts eligible for the system tunnel's RFC 2544 address range.
 pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     "upload.wikimedia.org",
+    #[cfg(feature = "desktop")]
+    "genius.com",
     #[cfg(feature = "soundcloud")]
     "m.soundcloud.com",
     #[cfg(feature = "soundcloud")]

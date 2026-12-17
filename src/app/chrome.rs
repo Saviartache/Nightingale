@@ -6,7 +6,7 @@ use uikit::{Event, Point, Rectangle, Size, Subscription, Task, event, mouse, win
 mod mode;
 mod panels;
 mod placement;
-pub(super) use panels::Panels;
+pub(super) use panels::{Panel, Panels};
 
 #[cfg(test)]
 #[path = "../../tests/app/chrome.rs"]

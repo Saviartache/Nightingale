@@ -1,5 +1,6 @@
 mod waveform;
 
+use super::chrome::Panel;
 use super::{Dialog, Library, Message, Model, Page, Queue, Task, chrome, equalizer};
 use std::ops::Range;
 use uikit::widgets::operation::{AbsoluteOffset, focus, scroll_to};
@@ -13,6 +14,7 @@ pub(crate) enum Action {
     SuperMini,
     CycleBadge,
     Queue,
+    Lyrics,
     Bands,
     Search,
     Query(String),
@@ -143,8 +145,18 @@ impl Model {
                 self.mini_action(window, Action::SuperMini)
             }
             Message::Equalizer(_) if window.panels.super_mini() => Task::none(),
-            Message::Escape if window.panels.queue && self.mini.search.is_some() => {
+            Message::Escape if window.panels.queue_open() && self.mini.search.is_some() => {
                 self.mini_action(window, Action::Search)
+            }
+            Message::Escape
+                if self.equalizer_focus.is_none()
+                    && self.dialog.is_none()
+                    && self.notice.is_none() =>
+            {
+                if window.panels.lyrics_open() {
+                    return window.toggle_panel(Panel::Lyrics);
+                }
+                Task::none()
             }
             Message::Equalizer(action) => {
                 let toggle = matches!(action, equalizer::Action::Toggle);
@@ -153,7 +165,7 @@ impl Model {
                 }
                 let task = self.equalizer(action);
                 if toggle && self.equalizer_focus.is_some() && !window.panels.bands {
-                    return Task::batch([task, window.toggle_panel(false)]);
+                    return Task::batch([task, window.toggle_panel(Panel::Bands)]);
                 }
                 task
             }
@@ -167,7 +179,7 @@ impl Model {
             Action::SuperMini => {
                 self.equalizer_focus = None;
                 let task = window.toggle_super_mini();
-                if window.panels.queue && !window.panels.super_mini() && self.mini.first > 0 {
+                if window.panels.queue_open() && self.mini.first > 0 {
                     return Task::batch([task, self.mini.restore_scroll()]);
                 }
                 return task;
@@ -181,12 +193,17 @@ impl Model {
             }
             Action::Bands => {
                 self.equalizer_focus = None;
-                return window.toggle_panel(false);
+                return window.toggle_panel(Panel::Bands);
             }
+            Action::Lyrics => return window.toggle_panel(Panel::Lyrics),
             Action::Queue => {
-                let task = window.toggle_panel(true);
-                if !window.panels.queue {
+                let switching = window.panels.lyrics_open();
+                let task = window.toggle_panel(Panel::Queue);
+                if !window.panels.queue_open() {
                     return task;
+                }
+                if switching {
+                    return Task::batch([task, self.mini.restore_scroll()]);
                 }
                 self.mini.search = None;
                 return Task::batch([task, self.mini.filter(queue)]);
