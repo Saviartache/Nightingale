@@ -208,10 +208,10 @@ fn playlists(model: &Model) -> View<'_> {
     let rows = entries[range.clone()].iter().map(|(id, name)| {
         let page = model.catalog.playlist_page(*id, name);
         let entry = row![
-            icons::mark(icons::PLAYLIST_MUSIC, font::ICON_SIZE),
+            Icon::new(icons::PLAYLIST_MUSIC),
             label(name, size::TITLE, LabelTone::Normal),
             matches!(page, Page::Smart(..)).then(|| Badge::accent(model.config.language.smart())),
-            icons::mark(icons::PLAY, font::ICON_SIZE),
+            Icon::new(icons::PLAY),
         ]
         .spacing(gap::MD)
         .align_y(Center);
@@ -277,7 +277,7 @@ fn empty(model: &Model) -> View<'_> {
         _ => (lang.get_started(), lang.import_hint()),
     };
     let mut body = column![
-        icon(icons::MUSIC_NOTE).size(64),
+        Icon::new(icons::MUSIC_NOTE).size(32),
         heading(label),
         muted(detail).align_x(Center)
     ]

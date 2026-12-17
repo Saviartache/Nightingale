@@ -29,7 +29,7 @@ use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, 
 use crate::i18n::Language;
 pub(super) use frame::frame;
 use uikit::badge::Tone;
-use uikit::font::{self, glyph, icon};
+use uikit::font::{self, Icon, glyph};
 use uikit::layout::gap;
 use uikit::menu::Choice;
 use uikit::text::{heading, muted};
@@ -57,7 +57,7 @@ pub(super) fn startup(error: Option<&(Language, String)>) -> View<'_> {
                 .variant(ButtonVariant::Primary)
                 .on_press(Msg::Retry),
         ],
-        None => column![heading("Nightingale"), icon(glyph::SPINNER)].align_x(Center),
+        None => column![heading("Nightingale"), Icon::new(glyph::SPINNER)].align_x(Center),
     };
     container(panel.spacing(gap::MD).max_width(500))
         .center(Fill)

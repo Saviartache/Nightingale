@@ -24,7 +24,7 @@ pub(super) fn bar(model: &Model) -> View<'_> {
     let lang = model.config.language;
     let rule = &model.catalog.filters.rule;
     let artist = row![
-        icons::mark(icons::ACCOUNT_MUSIC, font::ICON_SIZE),
+        Icon::new(icons::ACCOUNT_MUSIC),
         label(
             rule.artist.as_deref().unwrap_or(lang.all_artists()),
             size::LEAD,

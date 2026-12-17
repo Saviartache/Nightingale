@@ -80,12 +80,12 @@ pub(super) fn items(model: &Model) -> View<'_> {
         let subtitle = (!item.subtitle.is_empty())
             .then(|| label(&item.subtitle, size::LEAD, LabelTone::Muted));
         let entry = row![
-            icons::mark(symbol, font::ICON_SIZE),
+            Icon::new(symbol),
             column![label(&item.title, size::TITLE, LabelTone::Normal), subtitle]
                 .spacing(gap::XS)
                 .width(Fill),
             service_badge(model, id),
-            icons::mark(glyph::CHEVRON_RIGHT, font::ICON_SIZE),
+            Icon::new(glyph::CHEVRON_RIGHT),
         ]
         .spacing(gap::MD)
         .align_y(Center);
