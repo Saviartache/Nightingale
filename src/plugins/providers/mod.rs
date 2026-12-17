@@ -6,6 +6,8 @@ mod local;
 #[cfg(any(feature = "spotify", all(feature = "desktop", feature = "yandex")))]
 mod pkce;
 mod registry;
+#[cfg(any(feature = "hitmo", feature = "spotify", feature = "yandex"))]
+mod release;
 #[cfg(feature = "soundcloud")]
 mod soundcloud;
 #[cfg(feature = "spotify")]
@@ -30,6 +32,7 @@ mod zaycev;
 mod tests;
 
 pub use crate::config::LOCAL_LIBRARY;
+use crate::core::Track;
 use crate::database::Database;
 pub use contract::{
     AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderAccount,
@@ -50,6 +53,21 @@ pub use yandex::YandexMusicProvider;
 pub use youtube::YouTubeMusicProvider;
 #[cfg(feature = "zaycev")]
 pub use zaycev::ZaycevProvider;
+
+pub(crate) fn valid_search_hit(track: &Track, provider: &str) -> bool {
+    track.provider == provider
+        && track.local_path.is_none()
+        && [&track.id, &track.source_id, &track.title]
+            .iter()
+            .all(|s| !s.trim().is_empty() && s.len() <= 8192 && !s.contains('\0'))
+        && track.artist.len() <= 4096
+        && track.album.len() <= 4096
+        && track.duration_ms <= i64::MAX as u64
+        && track
+            .artwork
+            .as_ref()
+            .is_none_or(|a| a.starts_with("https://"))
+}
 
 pub fn builtins(db: Database, client: reqwest::Client) -> Result<ProviderRegistry, String> {
     let mut providers = ProviderRegistry::default();

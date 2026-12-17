@@ -39,6 +39,7 @@ internal fun Sidebar(
         LazyColumn(Modifier.weight(1f)) {
             item {
                 MenuRow(Glyph.HOME, lang.home, page == "home") { navigate(Panel.Catalog, "home") }
+                MenuRow(Glyph.NOTE, lang.allTracks, page == "all") { navigate(Panel.Catalog, "all") }
                 MenuRow(Glyph.LIBRARY, lang.library, panel == Panel.Library) { navigate(Panel.Library, null) }
                 MenuRow(Glyph.STAR, lang.favorites, page == "favorites") { navigate(Panel.Catalog, "favorites") }
                 Section(lang.player)
@@ -51,7 +52,7 @@ internal fun Sidebar(
                     navigate(Panel.Catalog, "downloads")
                 }
                 MenuRow(Glyph.FOLDER, lang.importFiles) {
-                    navigate(Panel.Catalog, "home")
+                    navigate(Panel.Catalog, "all")
                     onImport()
                 }
                 if (catalog.playlists.isNotEmpty()) Section(lang.playlists)

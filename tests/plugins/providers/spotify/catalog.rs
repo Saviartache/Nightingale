@@ -23,6 +23,26 @@ fn song(id: &str) -> Value {
 }
 
 #[test]
+fn discovery_prefers_newer_releases_and_accepts_partial_dates() {
+    let mut newer = song(OTHER);
+    newer["album"]["release_date"] = "2021-10-13".into();
+    let rows = [song(TRACK), newer.clone()];
+    let tracks = release::newest_first(rows.iter().filter_map(dated_track).collect());
+    assert_eq!(tracks[0].source_id, format!("track:{OTHER}"));
+    assert_eq!(tracks[1].source_id, format!("track:{TRACK}"));
+    for (date, expected) in [
+        ("2023", Some((2023, 0, 0))),
+        ("2024-12", Some((2024, 12, 0))),
+        ("unknown", None),
+    ] {
+        newer["album"]["release_date"] = date.into();
+        assert_eq!(dated_track(&newer).unwrap().0, expected);
+    }
+    newer["is_playable"] = false.into();
+    assert!(dated_track(&newer).is_none());
+}
+
+#[test]
 fn metadata_preserves_existing_spotify_ids_and_multiple_artists() {
     let response = song(TRACK);
     let track = metadata_track(&response, TRACK).unwrap();

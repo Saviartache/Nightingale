@@ -97,7 +97,11 @@ impl Model {
             return self.finish();
         }
         let reload = match self.catalog.page {
-            Page::Home | Page::Favorites | Page::Smart(..) | Page::Album(..) | Page::Artist(_)
+            Page::AllTracks
+            | Page::Favorites
+            | Page::Smart(..)
+            | Page::Album(..)
+            | Page::Artist(_)
                 if self.catalog.pending_page.is_none() =>
             {
                 self.load(false)

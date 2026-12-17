@@ -99,8 +99,9 @@ internal fun Label(
     modifier: Modifier = Modifier,
     size: Int = 14,
     tint: Color = colors.onSurface,
+    maxLines: Int = 1,
 ) {
-    Text(text, modifier, tint, fontSize = size.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, modifier, tint, fontSize = size.sp, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 internal enum class Face { Tool, Content, Neutral, Primary, White, Selected }

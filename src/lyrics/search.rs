@@ -1,4 +1,4 @@
-use super::matching::{Target, clean_title};
+use super::matching::Target;
 use super::{INVALID, Song};
 use crate::artists;
 use reqwest::Url;
@@ -32,7 +32,7 @@ impl<'a> Query<'a> {
         if !metadata(title) || !metadata(artist) {
             return None;
         }
-        let title = clean_title(title);
+        let title = artists::clean_title(title);
         let artist = artists::clean(artist);
         title
             .contains(char::is_alphanumeric)

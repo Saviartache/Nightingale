@@ -55,11 +55,11 @@ pub(super) async fn fetch(
     page: Page,
     offset: usize,
 ) -> Result<Results, String> {
-    let mut paginated = matches!(page, Page::Home | Page::Search(_) | Page::History);
+    let mut paginated = matches!(page, Page::AllTracks | Page::Search(_) | Page::History);
     let mut rule = page.filterable().then(super::Rule::default);
     let mut detail = None;
     let mut tracks = match page {
-        Page::Home => local_page(&db, &providers, None, offset).await?,
+        Page::AllTracks => local_page(&db, &providers, None, offset).await?,
         Page::Search(query) if query.scope == Scope::default() => {
             local_page(&db, &providers, Some(query.text), offset).await?
         }

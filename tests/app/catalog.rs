@@ -2,6 +2,8 @@
 mod discovery;
 #[path = "catalog/filters.rs"]
 mod filters;
+#[path = "catalog/home.rs"]
+mod home;
 #[path = "catalog/pagination.rs"]
 mod pagination;
 #[path = "catalog/queue.rs"]
@@ -104,6 +106,8 @@ async fn opened_catalog() -> (tempfile::TempDir, Model) {
     let (mut model, _) = Arc::new(boot).start().unwrap();
     let home = fetch(model.db.clone(), model.providers.clone(), Page::Home, 0).await;
     let _ = model.loaded(model.catalog.generation, home);
+    let picks = crate::home::discover(&model.db, &model.providers).await;
+    let _ = model.home_loaded(model.catalog.generation, picks);
     (temp, model)
 }
 
@@ -260,7 +264,7 @@ async fn disabled_provider_is_filtered_from_saved_and_remote_search() {
 }
 
 #[tokio::test]
-async fn hidden_tracks_do_not_consume_home_or_search_pages() {
+async fn hidden_tracks_do_not_consume_all_tracks_or_search_pages() {
     use crate::plugins::providers::LocalLibraryProvider;
     let temp = tempfile::tempdir().unwrap();
     let storage = Storage::at(temp.path().join("store")).unwrap();
@@ -291,7 +295,7 @@ async fn hidden_tracks_do_not_consume_home_or_search_pages() {
     assert!(lists.tracks.is_empty());
     assert_eq!(lists.playlists.len(), 1);
     assert_eq!(lists.playlists[0].1, "songs");
-    for page in [Page::Home, Page::Search("song".into())] {
+    for page in [Page::AllTracks, Page::Search("song".into())] {
         let first = fetch(db.clone(), plugins.clone(), page.clone(), 0)
             .await
             .unwrap();

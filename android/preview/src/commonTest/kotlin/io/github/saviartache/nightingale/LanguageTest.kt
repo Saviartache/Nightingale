@@ -40,7 +40,7 @@ class LanguageTest {
 
     @Test
     fun emptyHintsAndAudioLabelsAreAvailableInBothLanguages() {
-        for (page in listOf("home", "queue", "playlist", "favorites", "downloads", "history", "search")) {
+        for (page in listOf("home", "all", "queue", "playlist", "favorites", "downloads", "history", "search")) {
             val (title, hint) = Language.En.emptyPage(page)
             assertTrue(title.isNotBlank() && hint.isNotBlank())
             assertFalse((title + hint).any { it in 'А'..'я' })

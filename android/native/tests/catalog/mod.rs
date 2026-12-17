@@ -52,6 +52,7 @@ impl MusicProvider for TestProvider {
                     provider: "test".into(),
                     source_id: n.to_string(),
                     title: format!("Song {n}"),
+                    artist: "songs".into(),
                     ..Track::default()
                 })
                 .collect())
@@ -207,7 +208,7 @@ async fn import_validates_paths_and_removes_only_the_assigned_temporary_file() {
     app.send("import", &format!("{token}/../../config.json"), 0)
         .await;
     app.send("import", &format!("{token}/Song.wav"), 0).await;
-    app.expect(|e| e["page"] == "home" && e["tracks"][0]["title"] == "Song")
+    app.expect(|e| e["page"] == "all" && e["tracks"][0]["title"] == "Song")
         .await;
     assert!(root.join("config.json").exists());
     assert!(!dir.exists());

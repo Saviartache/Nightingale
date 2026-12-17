@@ -4,6 +4,8 @@ mod catalog;
 mod context;
 mod downloads;
 mod history;
+mod listening;
+pub(crate) use listening::{ArtistHistory, ListeningProfile};
 mod maintenance;
 mod media;
 mod playlists;

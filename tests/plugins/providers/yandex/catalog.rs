@@ -15,6 +15,18 @@ fn song(id: u64) -> Value {
 }
 
 #[test]
+fn discovery_preserves_relevance_for_matching_and_missing_years() {
+    let mut rows = [song(1), song(2), song(3), song(4), song(5)];
+    rows[1]["albums"][0]["year"] = 2024.into();
+    rows[2]["albums"][0]["year"] = 2026.into();
+    rows[3]["albums"][0]["year"] = 99999.into();
+    rows[4]["albums"][0]["year"] = 2026.into();
+    let tracks = release::newest_first(rows.iter().filter_map(dated_track).collect());
+    let ids: Vec<_> = tracks.iter().map(|t| t.source_id.as_str()).collect();
+    assert_eq!(ids, ["3", "5", "2", "1", "4"]);
+}
+
+#[test]
 fn metadata_accepts_numeric_or_string_ids_and_keeps_stable_identity() {
     let mut entry = song(42);
     let track = metadata_track(&json!([entry]), "42").unwrap();

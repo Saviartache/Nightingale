@@ -104,6 +104,7 @@ mod app {
             "Резервная копия базы сохранена" => "Database backup saved",
             "Слишком длинный запрос" => "The query is too long",
             "Истекло время подбора музыки" => "Finding more music timed out",
+            "Не удалось обновить подборку. Проверьте подключение и повторите попытку" => "Couldn’t refresh your recommendations. Check your connection and try again",
             "Соединение с источником прервано" => "Lost connection to the source",
             "Трек уже выбран" => "This track is already selected",
             "Трек будет следующим" => "This track will play next",

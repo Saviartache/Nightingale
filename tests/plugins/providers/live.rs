@@ -54,6 +54,10 @@ async fn run() -> Result<(), Box<dyn Error>> {
         return timeout(Duration::from_secs(240), startup(storage)).await?;
     }
     let mut probe = Probe::new(storage)?;
+    #[cfg(feature = "hitmo")]
+    if mode.as_deref() == Some("--home") {
+        return timeout(Duration::from_secs(30), discovery::home(probe)).await?;
+    }
     if mode.as_deref() == Some("--services") {
         #[cfg(all(feature = "soundcloud", feature = "spotify"))]
         return timeout(Duration::from_secs(540), services::check(probe)).await?;

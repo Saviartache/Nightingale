@@ -1,6 +1,44 @@
 use super::{Database, Error, Probe, YouTubeMusicProvider};
 use nightingale::plugins::providers::{CatalogKind, HitmoProvider};
 
+pub(super) async fn home(mut probe: Probe) -> Result<(), Box<dyn Error>> {
+    probe
+        .registry
+        .register(HitmoProvider::new(probe.client.clone()))?;
+    probe
+        .registry
+        .register(YouTubeMusicProvider::new(probe.client.clone()))?;
+    let db = Database::open(&probe.storage)?;
+    let service = probe.registry.get("hitmo")?;
+    let seed = service
+        .search("Джизус".into(), 0, 10)
+        .await?
+        .into_iter()
+        .find(|t| t.artist.to_lowercase() == "джизус")
+        .ok_or("Missing artist in search")?;
+    db.record_playback(seed.clone()).await?;
+    if !nightingale::home::discover(&db, &probe.registry)
+        .await?
+        .is_empty()
+    {
+        return Err("A single play should not select an artist".into());
+    }
+    db.favorite(seed.id.clone(), true).await?;
+    let picks = nightingale::home::discover(&db, &probe.registry).await?;
+    if picks.is_empty()
+        || picks.iter().any(|t| {
+            t.id == seed.id
+                || t.title.to_lowercase() == seed.title.to_lowercase()
+                || !t.artist.to_lowercase().contains("джизус")
+                || !probe.registry.can_stream(t)
+        })
+    {
+        return Err("Missing or unrelated Home recommendations".into());
+    }
+    println!("Verified {} unheard songs by a saved artist", picks.len());
+    Ok(())
+}
+
 pub(super) async fn check(mut probe: Probe) -> Result<(), Box<dyn Error>> {
     probe
         .registry

@@ -107,7 +107,8 @@ async fn english_pages_dialogs_and_startup_errors_use_the_same_language() {
     model.config.language = En;
     let window = chrome::Window::default();
     for (page, heading) in [
-        (Page::Home, "All"),
+        (Page::Home, "New for you"),
+        (Page::AllTracks, "All tracks"),
         (Page::Library, "My playlists"),
         (Page::Favorites, "Favorites"),
         (Page::History, "Recently played"),

@@ -12,6 +12,7 @@ const REMOTE_LIMIT: usize = 200;
 pub(super) enum Page {
     #[default]
     Home,
+    All,
     History,
     Favorites,
     Downloads,
@@ -36,6 +37,7 @@ impl Page {
     pub fn browse(name: &str, id: i64) -> Result<Self, String> {
         match name {
             "home" => Ok(Self::Home),
+            "all" => Ok(Self::All),
             "favorites" => Ok(Self::Favorites),
             "history" => Ok(Self::History),
             "downloads" => Ok(Self::Downloads),
@@ -68,6 +70,7 @@ impl Page {
     pub fn identity(&self) -> (&'static str, i64) {
         match self {
             Self::Home => ("home", 0),
+            Self::All => ("all", 0),
             Self::Favorites => ("favorites", 0),
             Self::Downloads => ("downloads", 0),
             Self::History => ("history", 0),
@@ -100,7 +103,9 @@ impl Page {
         let db = &s.db;
         let offset = n * LOCAL_PAGE;
         let tracks = match self {
-            Self::Home => db.search(String::new(), offset, LOCAL_PAGE + 1).await?,
+            Self::Home if !s.search_artists => return Ok((Vec::new(), None)),
+            Self::Home => return Ok((nightingale::home::discover(db, &s.providers).await?, None)),
+            Self::All => db.search(String::new(), offset, LOCAL_PAGE + 1).await?,
             Self::History => db.history(offset, LOCAL_PAGE + 1).await?,
             Self::Favorites => return Ok((db.collection().await?, None)),
             Self::Downloads => return Ok((db.downloaded().await?, None)),

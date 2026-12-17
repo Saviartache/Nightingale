@@ -150,6 +150,7 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
 fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> View<'a> {
     let active = match page {
         Page::Service(id) => model.catalog.page.service_id() == Some(id),
+        Page::Home if model.catalog.page == Page::AllTracks => true,
         Page::Home if matches!(model.catalog.page, Page::Search(_)) => {
             model.catalog.page.service_id().is_none()
         }

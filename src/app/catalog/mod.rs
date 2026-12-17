@@ -119,6 +119,14 @@ impl Model {
             }
         };
         let scroll = self.commit_page();
+        self.catalog.smart = data.smart;
+        self.catalog
+            .set_playlists(data.playlists, &mut self.config.recent_playlists);
+        self.catalog.local_count = data.local_count;
+        self.catalog.more = data.more;
+        if self.catalog.page == Page::Home && self.config.search_artists {
+            return Task::batch([scroll, self.load_home(ticket)]);
+        }
         let previous = self.catalog.tracks.len();
         if data.append && matches!(self.catalog.page, Page::Search(_)) {
             self.merge_tracks(data.tracks);
@@ -151,11 +159,6 @@ impl Model {
                 self.check_downloads();
             }
         }
-        self.catalog.smart = data.smart;
-        self.catalog
-            .set_playlists(data.playlists, &mut self.config.recent_playlists);
-        self.catalog.local_count = data.local_count;
-        self.catalog.more = data.more;
         if !data.append && matches!(self.catalog.page, Page::Search(_)) {
             return Task::batch([scroll, self.start_search(), self.load_art()]);
         }
@@ -165,6 +168,39 @@ impl Model {
             Task::none()
         };
         Task::batch([scroll, queue, self.load_art()])
+    }
+
+    fn load_home(&mut self, ticket: u64) -> Task<Message> {
+        let db = self.db.clone();
+        let providers = self.providers.clone();
+        let (task, handle) = Task::perform(
+            async move { crate::home::discover(&db, &providers).await },
+            move |result| Message::HomeLoaded(ticket, result),
+        )
+        .abortable();
+        self.catalog.request = Some(handle.abort_on_drop());
+        self.catalog.show_loading = true;
+        task
+    }
+
+    pub(super) fn home_loaded(
+        &mut self,
+        ticket: u64,
+        result: Result<Vec<Track>, String>,
+    ) -> Task<Message> {
+        if ticket != self.catalog.generation || self.catalog.page != Page::Home {
+            return Task::none();
+        }
+        self.catalog.request = None;
+        self.catalog.show_loading = false;
+        let tracks = match result {
+            Ok(tracks) => tracks,
+            Err(error) => return self.error(error),
+        };
+        self.catalog.list_id = ticket;
+        self.catalog.first = 0;
+        self.catalog.tracks = tracks;
+        Task::batch([self.scroll_catalog(), self.load_art()])
     }
 
     fn merge_tracks(&mut self, mut found: Vec<Track>) {

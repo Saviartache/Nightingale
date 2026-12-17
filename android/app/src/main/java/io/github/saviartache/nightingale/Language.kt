@@ -31,6 +31,8 @@ internal enum class Language(val code: String, val label: String) {
     val speed get() = pick("Скорость", "Speed")
     val menu get() = pick("Меню", "Menu")
     val home get() = pick("Главная", "Home")
+    val newForYou get() = pick("Новое для вас", "New for you")
+    val allTracks get() = pick("Все треки", "All tracks")
     val library get() = pick("Медиатека", "Library")
     val favorites get() = pick("Избранное", "Favorites")
     val player get() = pick("Плеер", "Player")
@@ -71,7 +73,6 @@ internal enum class Language(val code: String, val label: String) {
     val resume get() = pick("Продолжить", "Resume")
     val pauseDownload get() = pick("Приостановить", "Pause download")
     val cancelDownload get() = pick("Отменить загрузку", "Cancel download")
-    val all get() = pick("Всё", "All")
     val allServices get() = pick("Все сервисы", "All services")
     val search get() = pick("Поиск", "Search")
     val searchHint get() = pick("Поиск или ссылка", "Search or paste a link")
@@ -101,6 +102,10 @@ internal enum class Language(val code: String, val label: String) {
     val noPlayback get() = pick("Служба воспроизведения недоступна", "Playback service unavailable")
 
     fun emptyPage(page: String) = when (page) {
+        "home" -> pick("Пока нет новых песен", "No new songs yet") to pick(
+            "Ищем песни исполнителей из ваших плейлистов, избранного и загрузок, а также тех, кого вы часто слушаете.",
+            "We look for songs by artists in your playlists, favorites and downloads, plus artists you play often.",
+        )
         "queue" -> pick("Очередь пуста", "Queue is empty") to
             pick("Выберите трек или добавьте его через меню.", "Select a track or add one from its menu.")
         "search" -> pick("Нет совпадений", "No matches") to

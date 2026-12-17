@@ -212,6 +212,10 @@ impl MusicProvider for HitmoProvider {
         Box::pin(async move { self.site().search_tracks(&query, offset, limit).await })
     }
 
+    fn discover(&self, artist: String, offset: usize, limit: usize) -> Call<'_, Vec<Track>> {
+        Box::pin(async move { self.site().discover(&artist, offset, limit).await })
+    }
+
     fn recommendations(&self) -> Call<'_, Vec<Track>> {
         Box::pin(async move { self.site().top().await })
     }

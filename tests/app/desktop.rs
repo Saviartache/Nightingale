@@ -136,7 +136,10 @@ impl Test {
                 {
                     self.panel_heights.push(size.height);
                 }
-                let ready = matches!(message, Message::Loaded(_, Ok(_)));
+                let ready = match self.stage {
+                    0 => matches!(message, Message::HomeLoaded(_, Ok(_))),
+                    _ => matches!(message, Message::Loaded(_, Ok(_))),
+                };
                 let task = self.app.update(message).map(Step::App);
                 if ready && self.stage == 0 {
                     self.stage = 1;

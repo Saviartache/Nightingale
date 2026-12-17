@@ -117,7 +117,7 @@ impl Model {
                 self.notify(Ok(format!("Скачано · {}", track.title)));
                 if matches!(
                     self.catalog.page,
-                    Page::Downloaded | Page::Library | Page::Home
+                    Page::Downloaded | Page::Library | Page::AllTracks
                 ) {
                     return Task::batch([self.changed(track), self.load(false)]);
                 }

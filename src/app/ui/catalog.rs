@@ -42,7 +42,8 @@ pub(super) fn view(model: &Model) -> View<'_> {
 fn title(model: &Model) -> &str {
     let lang = model.config.language;
     match &model.catalog.page {
-        Page::Home => lang.all(),
+        Page::Home => lang.new_for_you(),
+        Page::AllTracks => lang.all_tracks(),
         Page::Library => lang.my_playlists(),
         Page::Favorites => lang.favorites(),
         Page::History => lang.recently_played(),
@@ -94,6 +95,13 @@ fn header(model: &Model) -> View<'_> {
     let back =
         (!model.catalog.parents.is_empty()).then(|| Button::tool(glyph::ARROW_LEFT, Msg::Back));
     let mut header = action_row![back, page_heading(model)].height(CONTROL_HEIGHT);
+    if matches!(page, Page::Home | Page::Library) {
+        header = header.push(
+            Button::secondary(model.config.language.all_tracks())
+                .hug()
+                .on_press(Msg::Navigate(Page::AllTracks)),
+        );
+    }
     if page == &Page::Library {
         header = header.push(
             Button::icon(icons::PLAYLIST_PLUS)
@@ -114,7 +122,11 @@ fn header(model: &Model) -> View<'_> {
     }
     if matches!(
         page,
-        Page::Service(_) | Page::PublicPlaylist(..) | Page::Search(_) | Page::Browse(..)
+        Page::Home
+            | Page::Service(_)
+            | Page::PublicPlaylist(..)
+            | Page::Search(_)
+            | Page::Browse(..)
     ) {
         header = header.push(Button::tool(glyph::REFRESH, Msg::Refresh));
     }
@@ -226,6 +238,13 @@ fn empty(model: &Model) -> View<'_> {
     let saved_links = matches!(page, Page::Service(id) if model.providers.find(id)
         .is_some_and(|p| !p.capabilities().recommendations));
     let (label, detail) = match page {
+        Page::Home if !model.config.search_artists => {
+            (lang.no_picks(), lang.enable_artist_search())
+        }
+        Page::Home if crate::home::services(&model.providers).next().is_none() => {
+            (lang.no_picks(), lang.enable_music_service())
+        }
+        Page::Home => (lang.no_new_tracks(), lang.new_tracks_hint()),
         _ if page.filterable() && !model.rows().is_empty() => {
             (lang.no_matches(), lang.change_filters())
         }
@@ -273,7 +292,7 @@ fn empty(model: &Model) -> View<'_> {
     let mut body = EmptyState::new(label)
         .icon(icons::MUSIC_NOTE)
         .detail(detail);
-    if matches!(page, Page::Home) {
+    if matches!(page, Page::AllTracks) {
         let mut actions = action_row![file_picker()];
         if let Some(service) = model.providers.services().next() {
             let button = service.icon().map_or_else(

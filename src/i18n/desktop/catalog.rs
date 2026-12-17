@@ -1,5 +1,13 @@
 labels! {
-    all: "Всё", "All";
+    all_tracks: "Все треки", "All tracks";
+    new_for_you: "Новое для вас", "New for you";
+    no_new_tracks: "Новых треков пока нет", "No new tracks yet";
+    new_tracks_hint: "Добавьте треки в плейлист или избранное, скачайте их или чаще слушайте любимых исполнителей.",
+        "Add songs to a playlist or Favorites, download them, or listen to your favorite artists more often.";
+    enable_artist_search: "Включите «Искать по исполнителям у провайдеров» в настройках.",
+        "Turn on “Search providers by artist” in Settings.";
+    enable_music_service: "Включите музыкальный сервис с поиском в настройках.",
+        "Enable a music service that supports search in Settings.";
     my_playlists: "Мои плейлисты", "My playlists";
     recently_played: "Недавно слушали", "Recently played";
     service: "Сервис", "Service";

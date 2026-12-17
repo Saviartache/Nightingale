@@ -4,6 +4,23 @@ use crate::app::service_order::tests::EXTERNAL;
 use crate::app::ui::buttons::{click, model, renderer};
 use uikit::mouse::Button;
 
+#[tokio::test]
+async fn home_can_refresh_or_open_the_local_catalog() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.catalog.page = Page::Home;
+    model.catalog.show_loading = false;
+    let press = |label: &str| click(&renderer, view(&model), label, Button::Left).1;
+    assert!(matches!(
+        press("Все треки").as_slice(),
+        [Msg::Navigate(Page::AllTracks)]
+    ));
+    assert!(matches!(
+        press(&glyph::REFRESH.to_string()).as_slice(),
+        [Msg::Refresh]
+    ));
+}
+
 #[cfg(any(feature = "soundcloud", feature = "spotify"))]
 async fn assert_native_playback(model: &mut Model, service: &'static str, link: &str) {
     let renderer = renderer().await;

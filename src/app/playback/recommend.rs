@@ -104,18 +104,12 @@ struct Artist {
 fn artists_for<'a>(names: impl Iterator<Item = &'a str>) -> Vec<Artist> {
     let mut list = Vec::<Artist>::new();
     let credits = names.flat_map(|raw| {
-        let safe = search::safe(raw);
+        let safe = artists::safe_query(raw);
         artists::names(raw).map(move |name| (name, safe))
     });
     for (name, safe) in credits {
         let key = artists::key(name);
-        if matches!(
-            key.as_str(),
-            "unknown" | "unknown artist" | "various artists" | "неизвестный исполнитель"
-        ) || key.chars().any(char::is_control)
-            || !key.chars().any(char::is_alphanumeric)
-            || list.iter().any(|a| a.key == key)
-        {
+        if !artists::known(&key) || list.iter().any(|a| a.key == key) {
             continue;
         }
         list.push(Artist {

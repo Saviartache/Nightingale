@@ -10,6 +10,7 @@ use std::{path::PathBuf, sync::Arc};
 pub enum Page {
     #[default]
     Home,
+    AllTracks,
     Library,
     Favorites,
     Downloaded,
@@ -176,6 +177,7 @@ pub enum Message {
     ShowTracks(bool),
     Scroll(usize, usize),
     Loaded(u64, Result<Results, String>),
+    HomeLoaded(u64, Result<Vec<Track>, String>),
     Remote(
         u64,
         usize,

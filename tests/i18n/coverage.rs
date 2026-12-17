@@ -23,7 +23,7 @@ fn check(dir: &Path, missing: &mut Vec<String>) {
                 }
                 for literal in line.split('"').skip(1).step_by(2) {
                     // Track metadata tags are matched in both languages in every locale.
-                    if path.ends_with("lyrics/matching.rs")
+                    if (path.ends_with("lyrics/matching.rs") || path.ends_with("artists/title.rs"))
                         && matches!(
                             literal,
                             "клип"

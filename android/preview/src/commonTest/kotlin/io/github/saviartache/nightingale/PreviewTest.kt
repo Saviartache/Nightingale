@@ -8,12 +8,46 @@ import kotlin.test.assertTrue
 
 class PreviewTest {
     @Test
+    fun occasionalPlayDoesNotQualifyAnUnsavedArtist() {
+        val library = DemoLibrary(empty = false)
+        val heard = DemoMusic.tracks.first { it.artist == "Theo Vale Trio" }
+        fun picks() = library.snapshot(emptyList()).tracks
+        repeat(8) { library.remember(heard.id) }
+        assertFalse(picks().any { it.artist == heard.artist })
+        library.remember(heard.id)
+        assertEquals(heard.artist, picks().last().artist)
+        assertFalse(heard in picks())
+    }
+
+    @Test
+    fun homeShowsUnheardSongsBySavedArtists() {
+        val library = DemoLibrary(empty = false)
+        fun catalog() = library.snapshot(emptyList())
+        val home = catalog()
+        val saved = home.playlists.flatMap { playlist ->
+            library.command("browse", "playlist", playlist.id)
+            catalog().tracks
+        }
+        library.command("browse", "history", 0)
+        val history = catalog().tracks
+        assertTrue(home.tracks.isNotEmpty())
+        for (track in home.tracks) {
+            assertFalse(track.local || track.favorite || track in history || track in saved)
+            assertTrue(saved.any { it.artist == track.artist })
+        }
+        library.remember(home.tracks.first().id)
+        library.command("browse", "home", 0)
+        assertFalse(home.tracks.first() in catalog().tracks)
+    }
+
+    @Test
     fun importingIntoAnEmptyLibraryDoesNotStartPlayback() {
         val library = DemoLibrary(empty = true)
         val player = DemoPlayer(library)
         assertTrue(library.snapshot(player.queue).tracks.isEmpty())
         library.importTrack()
         val catalog = library.snapshot(player.queue)
+        assertEquals("all", catalog.page)
         assertTrue(catalog.tracks.single().local)
         assertTrue(catalog.queue.isEmpty())
         assertNull(player.snapshot().track)

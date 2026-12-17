@@ -274,6 +274,7 @@ impl Model {
                 }
             }
             M::Loaded(ticket, result) => return self.loaded(ticket, result),
+            M::HomeLoaded(ticket, result) => return self.home_loaded(ticket, result),
             M::Remote(ticket, offset, id, result) => {
                 return self.remote_loaded(ticket, offset, id, result);
             }
@@ -308,7 +309,7 @@ impl Model {
                 if self.saving.closing {
                     return self.finish();
                 }
-                return self.navigate(Page::Home);
+                return self.navigate(Page::AllTracks);
             }
             M::MiniImported(result) => return self.mini_imported(result),
             M::Updated(result) => {
@@ -321,7 +322,7 @@ impl Model {
                 self.notify(result);
                 if matches!(
                     self.catalog.page,
-                    Page::Favorites | Page::Smart(..) | Page::Home
+                    Page::Favorites | Page::Smart(..) | Page::AllTracks
                 ) || matches!(self.catalog.page, Page::Playlist(open, _) if open == id)
                 {
                     return self.load(false);

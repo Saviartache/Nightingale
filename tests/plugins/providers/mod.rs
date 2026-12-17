@@ -161,6 +161,7 @@ async fn local_provider_serves_its_catalog_and_publishes_changes_offline() {
     let item = library::import(&storage, &db, path).await.unwrap();
     assert_eq!(provider.metadata(item.id.clone()).await.unwrap(), item);
     let page = provider.search("мел".into(), 0, 5).await.unwrap();
+    assert_eq!(page, provider.discover("мел".into(), 0, 5).await.unwrap());
     assert_eq!(page, provider.library(0, 10).await.unwrap());
     assert_eq!(page, provider.recommendations().await.unwrap());
     assert_eq!(

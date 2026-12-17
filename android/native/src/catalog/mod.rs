@@ -135,6 +135,10 @@ impl Catalog {
         self.services
             .notice(format!("Добавлено · {}", track.title))
             .await;
+        if self.browser.page == Page::Home {
+            self.browser.open(&self.services, Page::All).await;
+            return self.send(Selection::Change(Box::new(track))).await;
+        }
         self.changed(track).await
     }
 

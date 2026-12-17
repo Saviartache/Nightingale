@@ -2,6 +2,7 @@ use super::media::Song;
 use super::pages::Pages;
 use super::transport::{INVALID, MISSING, field};
 use super::{CatalogItem, CatalogKind, CatalogPage, Site, Track, valid_text};
+use crate::plugins::providers::release;
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
@@ -95,18 +96,51 @@ impl Site {
             .collect()
     }
 
+    async fn search_songs(
+        &self,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<Song>, String> {
+        self.songs
+            .find(self, "tracks", query, offset, limit, |_, _| {})
+            .await
+    }
+
     pub(super) async fn search_tracks(
         &self,
         query: &str,
         offset: usize,
         limit: usize,
     ) -> Result<Vec<Track>, String> {
-        self.songs
-            .find(self, "tracks", query, offset, limit, |_, _| {})
+        self.search_songs(query, offset, limit)
             .await?
             .into_iter()
             .map(|song| self.track(song, None))
             .collect()
+    }
+
+    pub(super) async fn discover(
+        &self,
+        artist: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Vec<Track>, String> {
+        let songs = self.search_songs(artist, offset, limit).await?;
+        let mut rows = Vec::with_capacity(songs.len());
+        for song in songs {
+            rows.push(self.dated_track(song)?);
+        }
+        Ok(release::newest_first(rows))
+    }
+
+    pub(super) fn dated_track(&self, song: Song) -> Result<release::DatedTrack, String> {
+        let date = song
+            .albums_list
+            .first()
+            .and_then(|a| a.release.as_ref()?.date.as_deref())
+            .and_then(release::date);
+        Ok((date, self.track(song, None)?))
     }
 
     pub(super) async fn top(&self) -> Result<Vec<Track>, String> {

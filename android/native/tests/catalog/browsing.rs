@@ -1,4 +1,4 @@
-use super::{App, Selection};
+use super::{App, MusicProvider, Selection, TestProvider};
 use crate::Services;
 use crate::catalog::browser::Browser;
 use crate::catalog::query::Page;
@@ -20,6 +20,43 @@ async fn remote_provider_cannot_claim_a_local_copy() {
 }
 
 #[tokio::test]
+async fn home_discovers_unheard_songs_without_listing_casual_plays() {
+    let temp = tempfile::tempdir().unwrap();
+    let (events, _receiver) = mpsc::channel(16);
+    let mut services = Services::new(temp.path().join("store"), events).unwrap();
+    services.providers = Default::default();
+    services.providers.register(TestProvider).unwrap();
+    let mut songs = TestProvider.search("songs".into(), 0, 1).await.unwrap();
+    let played = songs.pop().unwrap();
+    services.db.record_playback(played.clone()).await.unwrap();
+    let home = Page::browse("home", 0).unwrap();
+    let casual = home.clone().load(services.clone(), 0).await.unwrap();
+    assert!(casual.tracks.is_empty());
+
+    services.db.favorite(played.id.clone(), true).await.unwrap();
+    services.search_artists = false;
+    let disabled = home.clone().load(services.clone(), 0).await.unwrap();
+    assert!(disabled.tracks.is_empty());
+    services.search_artists = true;
+    let mut browser = Browser::default();
+    browser.open(&services, home.clone()).await;
+    let picks = browser.pending.next().await.unwrap().unwrap();
+    assert!(picks.next.is_none());
+    assert!(!picks.tracks.is_empty());
+    for song in &picks.tracks {
+        assert_eq!(song.artist, played.artist);
+        assert_ne!(song.id, played.id);
+    }
+    browser.loaded(&services, Ok(picks)).await;
+    browser.open(&services, home).await;
+    browser.open(&services, Page::All).await;
+    let local = browser.pending.next().await.unwrap().unwrap();
+    assert!(browser.pending.is_empty());
+    assert_eq!(local.tracks.len(), 1);
+    assert_eq!(local.tracks[0].id, played.id);
+}
+
+#[tokio::test]
 async fn local_pages_preserve_selection_and_append_uses_a_single_track() {
     let temp = tempfile::tempdir().unwrap();
     let (events, _receiver) = mpsc::channel(16);
@@ -34,7 +71,9 @@ async fn local_pages_preserve_selection_and_append_uses_a_single_track() {
         .await
         .unwrap();
     let mut browser = Browser::default();
-    browser.open(&services, Page::Home).await;
+    browser
+        .open(&services, Page::browse("all", 0).unwrap())
+        .await;
     let first = browser.pending.next().await.unwrap().unwrap();
     assert_eq!(first.tracks.len(), 100);
     browser.loaded(&services, Ok(first)).await;

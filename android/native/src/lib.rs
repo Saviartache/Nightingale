@@ -22,6 +22,7 @@ struct Services {
     db: Database,
     client: reqwest::Client,
     providers: ProviderRegistry,
+    search_artists: bool,
     filters: Filters,
     events: mpsc::Sender<String>,
 }
@@ -49,12 +50,15 @@ impl Services {
         let client = network::client()?;
         let providers = plugins::providers::builtins(db.clone(), client.clone())?;
         let filters = plugins::filters(&storage, &client);
-        providers.configure_filters(&filters, storage.config()?.block_ads);
+        let config = storage.config()?;
+        providers.apply_disabled(&config.disabled_providers);
+        providers.configure_filters(&filters, config.block_ads);
         Ok(Self {
             storage,
             db,
             client,
             providers,
+            search_artists: config.search_artists,
             filters,
             events,
         })

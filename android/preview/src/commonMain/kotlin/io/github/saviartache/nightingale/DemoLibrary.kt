@@ -4,6 +4,7 @@ internal class DemoLibrary(empty: Boolean) {
     private var songs = linkedMapOf<String, Track>()
     private val playlists = linkedMapOf<Playlist, MutableSet<String>>()
     private val history = mutableListOf<String>()
+    private val artistPlays = mutableMapOf<String, Int>()
     private var nextId = 1L
     private var page = "home"
     private var playlist = 0L
@@ -17,10 +18,10 @@ internal class DemoLibrary(empty: Boolean) {
         if (!empty) {
             DemoMusic.tracks.associateByTo(songs) { it.id }
             fun ids(vararg indices: Int) = indices.map { DemoMusic.tracks[it].id }.toMutableSet()
-            playlists[Playlist(nextId++, "Вечерний город")] = ids(0, 5, 2, 1, 10)
-            playlists[Playlist(nextId++, "Для работы")] = ids(3, 7, 11, 13, 14)
+            playlists[Playlist(nextId++, "Вечерний город")] = ids(0, 5, 2, 1)
+            playlists[Playlist(nextId++, "Для работы")] = ids(3, 4)
             playlists[Playlist(nextId++, "В дороге")] = ids(6, 9, 8, 4)
-            history.addAll(ids(0, 7, 5, 4, 12))
+            ids(12, 4, 5, 7, 0).forEach(::remember)
             val saved = DemoMusic.tracks[8]
             transfers = listOf(Transfer(saved.id, saved.title, "paused", 3_203_072, 8_388_608))
         }
@@ -43,13 +44,28 @@ internal class DemoLibrary(empty: Boolean) {
     fun get(id: String) = songs[id]
 
     fun remember(id: String) {
+        val artist = songs[id]?.artist ?: return
+        artistPlays[artist] = artistPlays.getOrElse(artist) { 0 } + 1
         history.remove(id)
         history.add(0, id)
     }
 
     private fun members(id: Long) = playlists.entries.find { it.key.id == id }?.value
 
+    private fun home(): List<Track> {
+        val saved = playlists.values.flatten().toMutableSet()
+        for (song in songs.values) {
+            if (song.favorite || song.local && song.provider != "local") saved.add(song.id)
+        }
+        val artists = saved.mapNotNullTo(mutableSetOf()) { songs[it]?.artist }
+        return songs.values.filter {
+            it.provider in providers && it.id !in saved && it.id !in history &&
+                (it.artist in artists || artistPlays.getOrElse(it.artist) { 0 } >= 10)
+        }.sortedByDescending { it.artist in artists }
+    }
+
     private fun rows(): List<Track> = when (page) {
+        "home" -> home()
         "playlist" -> members(playlist).orEmpty().mapNotNull(songs::get)
         "history" -> history.mapNotNull(songs::get)
         "favorites" -> songs.values.filter { it.favorite }
@@ -70,7 +86,7 @@ internal class DemoLibrary(empty: Boolean) {
         val track = DemoMusic.imports.firstOrNull { it.id !in songs }
             ?: return LocalizedMessage("Все демонстрационные файлы уже в медиатеке", "All demo files are in your library")
         songs = linkedMapOf(track.id to track).also { it.putAll(songs) }
-        browse("home")
+        browse("all")
         return LocalizedMessage("Добавлено · ${track.title}", "Added · ${track.title}")
     }
 

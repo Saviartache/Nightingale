@@ -118,6 +118,10 @@ impl MusicProvider for YandexMusicProvider {
         Box::pin(async move { catalog::search(&self.api, &query, offset, limit).await })
     }
 
+    fn discover(&self, artist: String, offset: usize, limit: usize) -> Call<'_, Vec<Track>> {
+        Box::pin(async move { catalog::discover(&self.api, &artist, offset, limit).await })
+    }
+
     fn recommendations(&self) -> Call<'_, Vec<Track>> {
         Box::pin(catalog::recommendations(&self.api))
     }

@@ -79,13 +79,14 @@ private fun Header(
 ) {
     val lang = LocalLanguage.current
     val title = when (page) {
+        "home" -> lang.newForYou
         "favorites" -> lang.favorites
         "history" -> lang.recent
         "downloads" -> lang.downloads
         "playlist" -> catalog.playlists.find { it.id == catalog.playlist }?.name ?: lang.playlist
         "queue" -> lang.queue
         "search" -> lang.search
-        else -> lang.all
+        else -> lang.allTracks
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -93,7 +94,7 @@ private fun Header(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (back != null) Tool(Glyph.BACK, lang.back, onClick = back)
-        Label(title, Modifier.weight(1f).padding(start = 4.dp), size = 20)
+        Label(title, Modifier.weight(1f).padding(start = 4.dp), size = 20, maxLines = if (page == "home") 2 else 1)
         if ((page == "home" || page == "search") && catalog.providers.isNotEmpty()) {
             SourcePicker(catalog.providers, search, page == "search")
         }
@@ -124,7 +125,7 @@ private fun Empty(page: String, onImport: () -> Unit) {
         if (page == "home") Logo(Modifier.size(72.dp))
         Text(title, fontSize = 20.sp, color = colors.onSurface, textAlign = TextAlign.Center)
         Text(hint, fontSize = 13.sp, color = muted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp))
-        if (page == "home") Action(lang.openFiles, onClick = onImport)
+        if (page == "home" || page == "all") Action(lang.openFiles, onClick = onImport)
     }
 }
 

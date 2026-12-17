@@ -3,7 +3,7 @@ mod lists;
 
 use super::{api::Api, artwork, links};
 use crate::core::Track;
-use crate::plugins::providers::{CatalogItem, CatalogKind, CatalogPage};
+use crate::plugins::providers::{CatalogItem, CatalogKind, CatalogPage, release};
 pub(super) use lists::{browse, playlist};
 use reqwest::Url;
 use serde_json::Value;
@@ -23,6 +23,23 @@ pub(super) async fn search(
     limit: usize,
 ) -> Result<Vec<Track>, String> {
     search_by(api, query, offset, limit, "track", data::track).await
+}
+
+fn dated_track(row: &Value) -> Option<release::DatedTrack> {
+    let date = row["album"]["release_date"]
+        .as_str()
+        .and_then(release::date);
+    Some((date, data::track(row)?))
+}
+
+pub(super) async fn discover(
+    api: &Api,
+    artist: &str,
+    offset: usize,
+    limit: usize,
+) -> Result<Vec<Track>, String> {
+    let rows = search_by(api, artist, offset, limit, "track", dated_track).await?;
+    Ok(release::newest_first(rows))
 }
 
 pub(super) async fn search_catalog(

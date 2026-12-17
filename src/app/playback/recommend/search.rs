@@ -1,33 +1,11 @@
 use super::{Artist, BATCH, ProviderRegistry, Seen, Track, identity, relevance};
-use crate::plugins::providers::MusicProvider;
+use crate::plugins::providers::{MusicProvider, valid_search_hit};
 use futures::{StreamExt, stream};
 use std::collections::HashSet;
 use std::time::Duration;
 use tokio::time::{Instant, timeout_at};
 
 const LIMIT: usize = 15;
-
-pub(super) fn safe(raw: &str) -> bool {
-    raw.len() <= 160
-        && raw
-            .chars()
-            .all(|c| c.is_alphanumeric() || " '-_&.,;’()".contains(c))
-}
-
-fn valid(track: &Track, provider: &str) -> bool {
-    track.provider == provider
-        && track.local_path.is_none()
-        && [&track.id, &track.source_id, &track.title]
-            .iter()
-            .all(|s| !s.trim().is_empty() && s.len() <= 8192 && !s.contains('\0'))
-        && track.artist.len() <= 4096
-        && track.album.len() <= 4096
-        && track.duration_ms <= i64::MAX as u64
-        && track
-            .artwork
-            .as_ref()
-            .is_none_or(|a| a.starts_with("https://"))
-}
 
 async fn by_artist(
     provider: &dyn MusicProvider,
@@ -45,7 +23,7 @@ async fn by_artist(
         };
         let more = items.len() >= LIMIT;
         for mut track in items.into_iter().take(LIMIT) {
-            if !valid(&track, provider.id())
+            if !valid_search_hit(&track, provider.id())
                 || seen.ids.contains(&track.id)
                 || relevance(&track, std::slice::from_ref(artist)) == 0
             {

@@ -21,7 +21,7 @@ pub(super) struct Browser {
 
 impl Browser {
     pub async fn open(&mut self, s: &Services, page: Page) {
-        let changed = self.page != page;
+        let clear_rows = self.page != page || page == Page::Home && !self.tracks.is_empty();
         self.pending.clear();
         self.next.clear();
         self.tracks.clear();
@@ -35,7 +35,7 @@ impl Browser {
             }
         }
         self.more(s).await;
-        if changed {
+        if clear_rows {
             self.publish(s).await;
         }
     }
@@ -116,7 +116,7 @@ impl Browser {
         } else if let Some(row) = self.tracks.iter_mut().find(|t| t.id == track.id) {
             row.clone_from(track);
             self.publish(s).await;
-        } else if track.local_path.is_some() && matches!(self.page, Page::Home | Page::Downloads) {
+        } else if track.local_path.is_some() && matches!(self.page, Page::All | Page::Downloads) {
             self.open(s, self.page.clone()).await;
         }
     }

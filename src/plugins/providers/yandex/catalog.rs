@@ -2,6 +2,7 @@ mod track;
 
 use super::{api::Api, links};
 use crate::core::Track;
+use crate::plugins::providers::release;
 use serde_json::Value;
 use std::ops::Range;
 pub(super) use track::{artists, identifier, parse, text};
@@ -21,6 +22,24 @@ pub(super) async fn search(
     limit: usize,
 ) -> Result<Vec<Track>, String> {
     search_by(api, query, offset, limit, "track", parse).await
+}
+
+fn dated_track(row: &Value) -> Option<release::DatedTrack> {
+    let date = row["albums"][0]["year"]
+        .as_u64()
+        .filter(|n| (1..=9999).contains(n))
+        .map(|year| (year as u16, 0, 0));
+    Some((date, parse(row)?))
+}
+
+pub(super) async fn discover(
+    api: &Api,
+    artist: &str,
+    offset: usize,
+    limit: usize,
+) -> Result<Vec<Track>, String> {
+    let rows = search_by(api, artist, offset, limit, "track", dated_track).await?;
+    Ok(release::newest_first(rows))
 }
 
 pub(super) async fn search_by<T>(

@@ -21,6 +21,29 @@ fn single() -> CatalogItem {
 }
 
 #[test]
+fn discovery_ranks_album_dates_without_losing_undated_singles() {
+    use crate::plugins::providers::release;
+    let site = provider().site();
+    let songs: Vec<media::Song> = serde_json::from_str(
+        r#"[
+            {"fileId":1,"title":"Single","artist":"A","duration":180,"albumsList":[]},
+            {"fileId":2,"title":"Old","artist":"A","duration":180,
+                "albumsList":[{"id":11,"title":"First","release":{"date":"2024-10-30"}}]},
+            {"fileId":3,"title":"New","artist":"A","duration":180,
+                "albumsList":[{"id":12,"title":"Second","release":{"date":"2025-01-03"}}]}
+        ]"#,
+    )
+    .unwrap();
+    let rows = songs
+        .into_iter()
+        .map(|song| site.dated_track(song).unwrap())
+        .collect();
+    let tracks = release::newest_first(rows);
+    let titles: Vec<_> = tracks.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(titles, ["New", "Old", "Single"]);
+}
+
+#[test]
 fn mirror_changes_the_origin_but_not_identifiers() {
     let mut registry = ProviderRegistry::default();
     registry.register(provider()).unwrap();

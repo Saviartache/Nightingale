@@ -191,6 +191,10 @@ pub trait MusicProvider: Send + Sync {
     fn search(&self, _query: String, _offset: usize, _limit: usize) -> Call<'_, Vec<Track>> {
         unsupported()
     }
+    /// Artist search for Home, preferring recent releases when dates are available.
+    fn discover(&self, artist: String, offset: usize, limit: usize) -> Call<'_, Vec<Track>> {
+        self.search(artist, offset, limit)
+    }
     fn search_catalog(
         &self,
         _kind: CatalogKind,
