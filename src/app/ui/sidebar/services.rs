@@ -1,4 +1,4 @@
-use super::{Choice, Model, Msg, Page, ROW_HEIGHT, View, icons, navigation};
+use super::{MenuItem, Model, Msg, Page, ROW_HEIGHT, View, icons, navigation};
 use crate::plugins::providers::MusicProvider;
 use uikit::widgets::ReorderList;
 
@@ -24,18 +24,18 @@ pub(super) fn view<'a>(model: &Model, services: Vec<&'a dyn MusicProvider>) -> V
     .context_menu(200.0, move |keys, index, actions| {
         let id = keys[index];
         if index > 0 {
-            actions.push(Choice(
+            actions.push(MenuItem(
                 lang.move_up(),
                 Msg::MoveService(id, keys[index - 1]),
             ));
         }
         if let Some(&next) = keys.get(index + 1) {
-            actions.push(Choice(lang.move_down(), Msg::MoveService(id, next)));
+            actions.push(MenuItem(lang.move_down(), Msg::MoveService(id, next)));
         }
         if custom {
-            actions.push(Choice(lang.alphabetical(), Msg::ResetServiceOrder));
+            actions.push(MenuItem(lang.alphabetical(), Msg::ResetServiceOrder));
         }
-        actions.push(Choice(lang.disable_plugin(), Msg::Provider(id, false)));
+        actions.push(MenuItem(lang.disable_plugin(), Msg::Provider(id, false)));
     })
     .into()
 }

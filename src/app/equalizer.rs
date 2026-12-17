@@ -56,7 +56,7 @@ impl Model {
             }
             self.equalizer_focus = Some(0);
             // Release text inputs underneath the panel before handling EQ shortcuts.
-            return uikit::widget::operation::focus(uikit::widget::Id::unique());
+            return uikit::widgets::operation::focus(uikit::widgets::Id::unique());
         }
         let Some(focus) = &mut self.equalizer_focus else {
             return Task::none();

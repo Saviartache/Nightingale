@@ -5,8 +5,7 @@ use super::*;
 use crate::app::catalog::Filter;
 use std::sync::Arc;
 use uikit::keyboard::{Modifiers, key::Named};
-use uikit::widget::column;
-use uikit::widgets::Modal;
+use uikit::widgets::{Choice, Modal, column};
 
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../tests/app/dialog.rs"]
@@ -18,11 +17,8 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
     let mut modal = match dialog {
         Dialog::Update(version) => {
             let versions = format!("Nightingale v{} → v{version}", env!("CARGO_PKG_VERSION"));
-            let body = column![
-                text(versions).size(size::TITLE),
-                muted(lang.update_restart())
-            ]
-            .spacing(gap::SM);
+            let body = column![Label::title(versions), Label::muted(lang.update_restart())]
+                .spacing(gap::SM);
             form(model, body)
                 .title(lang.update_confirm())
                 .on_enter(Msg::Updates(crate::app::updates::Action::Install))
@@ -45,7 +41,7 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
         Dialog::DeletePlaylist(id) => {
             let playlist = match &model.catalog.page {
                 Page::Playlist(open, name) | Page::Smart(open, name) if open == id => {
-                    Some(label(name, size::TITLE, LabelTone::Normal))
+                    Some(Ellipsis::new(name, size::TITLE, LabelTone::Normal))
                 }
                 _ => None,
             };
@@ -58,13 +54,16 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
             .title(lang.clear_history())
             .tone(Tone::Danger)
             .on_enter(action(Library::ClearHistory)),
-        Dialog::Remove(track) => form(model, label(&track.title, size::TITLE, LabelTone::Normal))
-            .title(lang.remove_copy())
-            .tone(Tone::Danger)
-            .on_enter(action(Library::Remove(track.id.clone()))),
+        Dialog::Remove(track) => form(
+            model,
+            Ellipsis::new(&track.title, size::TITLE, LabelTone::Normal),
+        )
+        .title(lang.remove_copy())
+        .tone(Tone::Danger)
+        .on_enter(action(Library::Remove(track.id.clone()))),
         Dialog::Restore => form(
             model,
-            label(lang.restore_warning(), size::LEAD, LabelTone::Normal),
+            Ellipsis::new(lang.restore_warning(), size::LEAD, LabelTone::Normal),
         )
         .title(lang.restore_library())
         .tone(Tone::Caution)
@@ -92,14 +91,14 @@ fn playlist<'a>(model: &'a Model, title: &str, action: Library) -> Modal<'a, Msg
 
 fn playlists(model: &Model) -> View<'_> {
     if model.catalog.playlists.len() == model.catalog.smart.len() {
-        return muted(model.config.language.create_playlist_first()).into();
+        return Label::muted(model.config.language.create_playlist_first()).into();
     }
     let entries = model.catalog.playlists.iter().filter_map(|(id, name)| {
         if model.catalog.smart.contains_key(id) {
             return None;
         }
         Some(
-            Button::selectable(label(name, size::TITLE, LabelTone::Normal), false)
+            Choice::option(name, false)
                 .on_press(Msg::Library(Library::Add(*id)))
                 .into(),
         )
@@ -204,11 +203,7 @@ fn quality<'a>(
     choice: Option<usize>,
 ) -> Modal<'a, Msg> {
     let download = |label: String, index| {
-        let caption = text(label)
-            .size(size::TITLE)
-            .wrapping(text::Wrapping::None)
-            .width(Fill);
-        Button::selectable(caption, choice == index)
+        Choice::option(label, choice == index)
             .on_press(Msg::Dialog(Some(Dialog::Quality(options.clone(), index))))
     };
     let lang = model.config.language;

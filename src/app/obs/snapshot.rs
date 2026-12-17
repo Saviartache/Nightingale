@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 use tokio::sync::{OnceCell, Semaphore};
-use uikit::widget::image::Handle;
+use uikit::widgets::image::Handle;
 
 #[derive(Clone, Serialize)]
 pub(in crate::app) struct Snapshot {

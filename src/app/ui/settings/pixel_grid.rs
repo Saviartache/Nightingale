@@ -1,17 +1,16 @@
 use super::*;
 use crate::storage::PixelGrid;
-use uikit::widget::column;
-use uikit::widgets::Slider;
+use uikit::widgets::{Slider, column};
 
 pub(super) fn view(lang: Language, grid: PixelGrid) -> View<'static> {
     let defaults = PixelGrid {
         effects: grid.effects,
         ..PixelGrid::default()
     };
-    let reset = icons::button(glyph::UNDO)
+    let reset = Button::icon(glyph::UNDO)
         .variant(ButtonVariant::Neutral)
         .on_press_maybe((grid != defaults).then_some(change(defaults)));
-    let header = row![section(lang.pixel_grid()), reset].align_y(Center);
+    let header = row![Label::title(lang.pixel_grid()).width(Fill), reset].align_y(Center);
     column![header, sliders(lang, grid)].spacing(gap::SM).into()
 }
 

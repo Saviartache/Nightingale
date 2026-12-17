@@ -1,8 +1,8 @@
 use super::*;
 use crate::app::RemotePage;
 use crate::platform::MediaKey;
-use uikit::widget::{sensor, tooltip};
 use uikit::widgets::media::tracks::{Track as TrackRow, action};
+use uikit::widgets::{sensor, tooltip};
 
 const LOADING_ROWS: usize = 3;
 
@@ -25,7 +25,7 @@ pub(super) fn finish<'a>(model: &'a Model, mut list: Column<'a, Msg>) -> View<'a
         if let Some(page) = catalog.remote_page {
             list = list.push(remote_footer(model, page));
         } else if catalog.more {
-            let more = icons::button(glyph::CHEVRON_DOWN)
+            let more = Button::icon(glyph::CHEVRON_DOWN)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::More);
             list = list.push(container(more).center_x(Fill));
@@ -43,11 +43,11 @@ fn remote_footer(model: &Model, page: RemotePage) -> View<'static> {
             .on_show(move |_| Msg::MoreRemote(ticket, page))
             .into(),
         RemotePage::Retry(_) => {
-            let retry = icons::button(glyph::REFRESH).on_press(Msg::MoreRemote(ticket, page));
+            let retry = Button::icon(glyph::REFRESH).on_press(Msg::MoreRemote(ticket, page));
             let lang = model.config.language;
             let names = model.catalog.search.retry_names(&model.providers, lang);
             let action = retry.hint(
-                text(format!("{} · {names}", lang.retry_search())),
+                Label::new(format!("{} · {names}", lang.retry_search())),
                 tooltip::Position::Top,
             );
             container(action).center_x(Fill).into()
@@ -81,15 +81,15 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
     let actions = row![
         action(glyph::INFO_CIRCLE, lang.track_info(), Msg::Details(index)),
         bookmark,
-        icons::button(icons::STAR)
+        Button::icon(icons::STAR)
             .variant(ButtonVariant::selected(track.favorite))
             .on_press(Msg::Library(Library::Favorite(index))),
         model.can_download(track).then(|| {
-            icons::button(glyph::DOWNLOAD)
+            Button::icon(glyph::DOWNLOAD)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Transfer(Transfer::Queue(Some(index))))
         }),
-        icons::button(icons::PLAYLIST_PLUS).on_press(Msg::Library(Library::ChoosePlaylist(index))),
+        Button::icon(icons::PLAYLIST_PLUS).on_press(Msg::Library(Library::ChoosePlaylist(index))),
         (queue || !external).then(|| queue_tools(lang, queue, index)),
     ]
     .spacing(gap::SM);
@@ -100,7 +100,6 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         artwork: model.artwork.thumbnail(track),
         current,
         duration_ms: track.duration_ms,
-        boundaries: graphemes,
     }
     .view(source, play, actions)
 }
@@ -114,9 +113,9 @@ fn bookmark_action(model: &Model, track: &Track, index: usize) -> Option<Button<
         } else {
             icons::PLAYLIST_MUSIC
         };
-        icons::button(icon).on_press_maybe(page.map(Msg::Navigate))
+        Button::icon(icon).on_press_maybe(page.map(Msg::Navigate))
     } else {
-        icons::button(glyph::EXTERNAL_LINK).on_press(Msg::Library(Library::OriginalAt(index)))
+        Button::icon(glyph::EXTERNAL_LINK).on_press(Msg::Library(Library::OriginalAt(index)))
     };
     Some(button.variant(ButtonVariant::Neutral))
 }

@@ -16,7 +16,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
     let content = if queue.tracks.is_empty() {
         empty(lang, model.importing > 0, error.is_some())
     } else if len == 0 {
-        container(muted(lang.nothing_found())).center(Fill).into()
+        EmptyState::message(lang.nothing_found()).into()
     } else {
         tracks(model, len)
     };

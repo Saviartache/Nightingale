@@ -1,5 +1,3 @@
-mod presets;
-
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../../tests/app/equalizer_toolbar.rs"]
 mod tests;
@@ -7,11 +5,8 @@ mod tests;
 use super::*;
 use crate::app::equalizer::Action;
 use crate::core::equalizer::{Equalizer, FREQUENCIES, LIMIT, Preset};
-pub(super) use presets::selector;
-use uikit::widget::column;
-use uikit::widgets::Toggle;
-use uikit::widgets::icons::compact_tool;
-use uikit::widgets::media::Bands;
+use uikit::widgets::media::{Bands, EqualizerBar};
+use uikit::widgets::{Toggle, column};
 
 const WIDTH: f32 = 528.0;
 const HEIGHT: f32 = 212.0;
@@ -67,25 +62,27 @@ fn controls(model: &Model) -> View<'static> {
     .into()
 }
 
+pub(super) fn bar(
+    lang: Language,
+    eq: Equalizer,
+    label: &'static str,
+) -> EqualizerBar<'static, MenuItem<Preset>, Msg> {
+    let presets = Select::keyed(
+        Preset::ALL.map(|preset| (preset, preset.label(lang))),
+        Some(eq.preset),
+        |preset| Msg::Equalizer(Action::Select(preset)),
+    );
+    EqualizerBar::new(label, eq.enabled, Msg::Equalizer(Action::Bypass), presets)
+}
+
 fn toolbar(lang: Language, eq: Equalizer) -> View<'static> {
-    let power = Toggle::new(eq.enabled)
-        .label(lang.equalizer())
-        .on_toggle(|_| Msg::Equalizer(Action::Bypass));
     let auto = Toggle::new(eq.automatic())
         .label(lang.auto_level())
         .on_toggle(|auto| Msg::Equalizer(Action::Auto(auto)));
-    row![
-        power,
-        presets::picker(lang, eq.preset),
-        compact_tool(
-            glyph::UNDO,
-            CONTROL,
-            Msg::Equalizer(Action::Select(Preset::Flat))
-        ),
+    bar(lang, eq, lang.equalizer()).height(CONTROL).controls(
+        [false, true].map(|next| Msg::Equalizer(Action::Cycle(next))),
+        Msg::Equalizer(Action::Select(Preset::Flat)),
         auto,
-        compact_tool(glyph::CLOSE, CONTROL, Msg::Equalizer(Action::Toggle)),
-    ]
-    .align_y(Center)
-    .spacing(gap::SM)
-    .into()
+        Some(Msg::Equalizer(Action::Toggle)),
+    )
 }

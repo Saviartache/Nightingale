@@ -1,10 +1,10 @@
-use super::{Choice, Language, LineEffects};
+use super::{Language, LineEffects, MenuItem};
 
-pub(super) fn choices(lang: Language) -> [Choice<LineEffects>; 8] {
+pub(super) fn choices(lang: Language) -> [MenuItem<LineEffects>; 8] {
     let off = LineEffects::default();
     [
-        Choice(lang.reset_default(), off),
-        Choice(
+        MenuItem(lang.reset_default(), off),
+        MenuItem(
             lang.psychedelic(),
             LineEffects {
                 thickness: 0.72,
@@ -18,7 +18,7 @@ pub(super) fn choices(lang: Language) -> [Choice<LineEffects>; 8] {
                 ..off
             },
         ),
-        Choice(
+        MenuItem(
             lang.neon(),
             LineEffects {
                 outline: 0.88,
@@ -28,7 +28,7 @@ pub(super) fn choices(lang: Language) -> [Choice<LineEffects>; 8] {
                 ..off
             },
         ),
-        Choice(
+        MenuItem(
             lang.mist(),
             LineEffects {
                 thickness: 1.18,
@@ -40,7 +40,7 @@ pub(super) fn choices(lang: Language) -> [Choice<LineEffects>; 8] {
                 ..off
             },
         ),
-        Choice(
+        MenuItem(
             lang.kaleidoscope(),
             LineEffects {
                 thickness: 0.58,
@@ -52,7 +52,7 @@ pub(super) fn choices(lang: Language) -> [Choice<LineEffects>; 8] {
                 ..off
             },
         ),
-        Choice(
+        MenuItem(
             lang.aurora(),
             LineEffects {
                 spacing: 1.4,
@@ -64,7 +64,7 @@ pub(super) fn choices(lang: Language) -> [Choice<LineEffects>; 8] {
                 ..off
             },
         ),
-        Choice(
+        MenuItem(
             lang.stardust(),
             LineEffects {
                 thickness: 0.68,
@@ -75,7 +75,7 @@ pub(super) fn choices(lang: Language) -> [Choice<LineEffects>; 8] {
                 ..off
             },
         ),
-        Choice(
+        MenuItem(
             lang.vhs(),
             LineEffects {
                 glitch: 0.78,

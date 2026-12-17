@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::{Scope, SearchQuery, artists};
 use crate::plugins::providers::{CatalogItem, CatalogKind, MusicProvider};
-use uikit::widget::{column, tooltip};
+use uikit::widgets::tooltip;
 
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../../tests/app/catalog/discovery_ui.rs"]
@@ -37,7 +37,7 @@ pub(in crate::app::ui) fn related(
 
 pub(in crate::app::ui) fn search_kind(model: &Model) -> Option<View<'_>> {
     let lang = model.config.language;
-    let mut options = vec![Choice(lang.tracks(), None)];
+    let mut options = vec![(None, lang.tracks())];
     for (name, kind) in [
         (lang.artists(), CatalogKind::Artist),
         (lang.albums(), CatalogKind::Album),
@@ -47,17 +47,13 @@ pub(in crate::app::ui) fn search_kind(model: &Model) -> Option<View<'_>> {
             .remote()
             .any(|p| p.capabilities().supports(kind))
         {
-            options.push(Choice(name, Some(kind)));
+            options.push((Some(kind), name));
         }
     }
     if options.len() == 1 {
         return None;
     }
-    let active = options
-        .iter()
-        .find(|c| c.1 == model.catalog.search_kind)
-        .copied();
-    let control = Select::new(options, active, |Choice(_, kind)| Msg::SearchKind(kind)).bounded();
+    let control = Select::keyed(options, Some(model.catalog.search_kind), Msg::SearchKind);
     Some(container(control).width(117).into())
 }
 
@@ -77,25 +73,14 @@ pub(super) fn items(model: &Model) -> View<'_> {
             CatalogKind::Artist => icons::ACCOUNT_MUSIC,
             CatalogKind::Album => icons::ALBUM,
         };
-        let subtitle = (!item.subtitle.is_empty())
-            .then(|| label(&item.subtitle, size::LEAD, LabelTone::Muted));
-        let entry = row![
-            Icon::new(symbol),
-            column![label(&item.title, size::TITLE, LabelTone::Normal), subtitle]
-                .spacing(gap::XS)
-                .width(Fill),
+        media::tracks::collection(
+            symbol,
+            &item.title,
+            &item.subtitle,
             service_badge(model, id),
-            Icon::new(glyph::CHEVRON_RIGHT),
-        ]
-        .spacing(gap::MD)
-        .align_y(Center);
-        let open = Button::new(entry)
-            .variant(ButtonVariant::Neutral)
-            .width(Fill)
-            .height(TRACK_ROW - gap::SM)
-            .padding([0.0, gap::MD])
-            .on_press(Msg::Navigate(Page::Browse(id, item.clone())));
-        container(open).height(TRACK_ROW)
+            glyph::CHEVRON_RIGHT,
+            Msg::Navigate(Page::Browse(id, item.clone())),
+        )
     });
     let list = viewport::rows(model, &range, entries.len(), TRACK_ROW, rows);
     tracks::finish(model, list)
@@ -104,20 +89,15 @@ pub(super) fn items(model: &Model) -> View<'_> {
 pub(super) fn summary(model: &Model, id: &str, item: &CatalogItem) -> View<'static> {
     let catalog = &model.catalog;
     let lang = model.config.language;
-    let mut result = row![service_badge(model, id)]
-        .spacing(gap::SM)
-        .align_y(Center);
+    let mut result = action_row![service_badge(model, id)];
     if item.kind == CatalogKind::Artist && !catalog.items.is_empty() && !catalog.tracks.is_empty() {
-        for (tracks, name, count) in [
-            (false, lang.albums(), catalog.items.len()),
-            (true, lang.tracks(), catalog.tracks.len()),
-        ] {
-            let switch = Button::new(text(format!("{name} · {count}")).size(size::LEAD))
-                .variant(ButtonVariant::selected(tracks == catalog.show_tracks))
-                .hug()
-                .on_press(Msg::ShowTracks(tracks));
-            result = result.push(switch);
-        }
+        let labels = [
+            (lang.albums(), Some(catalog.items.len())),
+            (lang.tracks(), Some(catalog.tracks.len())),
+        ];
+        let tabs = uikit::widgets::Tabs::counted(labels, usize::from(catalog.show_tracks))
+            .on_select(|index| Msg::ShowTracks(index == 1));
+        result = result.push(tabs);
     } else {
         result = result.push(Badge::accent(
             (catalog.items.len() + catalog.tracks.len()).to_string(),
@@ -128,7 +108,7 @@ pub(super) fn summary(model: &Model, id: &str, item: &CatalogItem) -> View<'stat
 
 pub(super) fn album_actions(lang: Language) -> View<'static> {
     let action = |symbol, title: &'static str, message| {
-        icons::button(symbol)
+        Button::icon(symbol)
             .on_press(message)
             .hint(title, tooltip::Position::Bottom)
     };

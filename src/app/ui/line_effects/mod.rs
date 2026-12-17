@@ -6,7 +6,7 @@ use crate::app::preferences::Action;
 use crate::storage::{LineEffects, PixelGrid};
 use std::ops::RangeInclusive;
 use uikit::layout::{Grid, Sizable};
-use uikit::widget::column;
+use uikit::widgets::column;
 use uikit::widgets::{Slider, slider};
 
 pub(super) fn view(model: &Model, close: Option<Msg>) -> View<'static> {
@@ -21,13 +21,15 @@ pub(super) fn view(model: &Model, close: Option<Msg>) -> View<'static> {
     } else {
         (LineEffects::default(), general(lang, grid, columns))
     };
-    let reset = icons::button(glyph::UNDO)
+    let reset = Button::icon(glyph::UNDO)
         .variant(ButtonVariant::Neutral)
         .on_press_maybe((grid.effects != defaults).then(|| change(grid, defaults)));
-    let title = text(lang.line_effects()).size(size::TITLE).width(Fill);
-    let header = row![title, reset, close.map(|msg| tool(glyph::CLOSE, msg))]
-        .align_y(Center)
-        .spacing(gap::SM);
+    let title = Label::title(lang.line_effects()).width(Fill);
+    let header = action_row![
+        title,
+        reset,
+        close.map(|msg| Button::tool(glyph::CLOSE, msg))
+    ];
     let tabs = individual::tabs(lang, model.line_focus);
     let panel = column![header, tabs, sliders].spacing(gap::SM).width(Fill);
     if floating {
@@ -40,7 +42,7 @@ pub(super) fn view(model: &Model, close: Option<Msg>) -> View<'static> {
 fn general(lang: Language, grid: PixelGrid, columns: usize) -> View<'static> {
     let mut options = presets::choices(lang);
     // Only the default preset resets individual lines and their positions.
-    for Choice(_, preset) in &mut options[1..] {
+    for MenuItem(_, preset) in &mut options[1..] {
         preset.lines = grid.effects.lines;
         preset.vertical_gap = grid.effects.vertical_gap;
     }
@@ -48,17 +50,16 @@ fn general(lang: Language, grid: PixelGrid, columns: usize) -> View<'static> {
         .iter()
         .find(|item| item.1 == grid.effects)
         .copied()
-        .unwrap_or(Choice(lang.custom_mix(), grid.effects));
-    let picker = Select::new(options, Some(selected), move |Choice(_, effects)| {
+        .unwrap_or(MenuItem(lang.custom_mix(), grid.effects));
+    let picker = Select::new(options, Some(selected), move |MenuItem(_, effects)| {
         change(grid, effects)
-    })
-    .bounded();
+    });
     column![
         picker,
         shape(lang, grid, columns),
         vertical_gap(lang, grid),
         uikit::widgets::divider(),
-        muted(lang.mix_hint()),
+        Label::muted(lang.mix_hint()),
         mix(lang, grid, columns),
     ]
     .spacing(gap::SM)
@@ -97,7 +98,7 @@ fn shape(lang: Language, grid: PixelGrid, columns: usize) -> Grid<'static, Msg> 
         ))
         .push(delay.compact().h(22.0).labeled(
             lang.delay(),
-            muted(format!("{} {}", fx.delay_ms, lang.milliseconds())),
+            Label::muted(format!("{} {}", fx.delay_ms, lang.milliseconds())),
         ))
 }
 
@@ -116,7 +117,7 @@ fn vertical_gap(lang: Language, grid: PixelGrid) -> View<'static> {
     slider
         .compact()
         .h(22.0)
-        .labeled(lang.vertical_gap(), muted(value))
+        .labeled(lang.vertical_gap(), Label::muted(value))
 }
 
 fn mix(lang: Language, grid: PixelGrid, columns: usize) -> Grid<'static, Msg> {
@@ -158,7 +159,7 @@ fn percent(
 ) -> View<'static> {
     let to_percent = |v: f32| (v * 100.0).round() as u16;
     let amount = to_percent(value);
-    let caption = slider::caption(label, muted(format!("{amount}%")));
+    let caption = slider::caption(label, Label::muted(format!("{amount}%")));
     let title: View<'_> = if range == LineEffects::STRENGTH {
         Button::new(caption)
             .padding([0.0, gap::XS])

@@ -6,20 +6,17 @@ mod updates;
 use super::*;
 use crate::app::preferences::Action;
 use uikit::layout::Grid;
-use uikit::text::section;
-use uikit::widget::column;
-use uikit::widgets::Toggle;
 use uikit::widgets::controls::tiles;
+use uikit::widgets::{Toggle, column};
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let lang = model.config.language;
     let language = Select::new(Language::ALL, Some(lang), |lang| {
         Msg::Preference(Action::Language(lang))
-    })
-    .bounded();
+    });
     let header = row![
-        heading(lang.settings()).width(Fill),
-        muted(lang.language()),
+        Label::display(lang.settings()).width(Fill),
+        Label::muted(lang.language()),
         container(language).width(126),
     ]
     .spacing(gap::SM)
@@ -65,7 +62,7 @@ fn continuation(model: &Model) -> View<'_> {
     };
     column![
         row![container(smart_toggle(model)).width(Fill), search].align_y(Center),
-        muted(hint),
+        Label::muted(hint),
     ]
     .spacing(gap::SM)
     .into()
@@ -78,7 +75,7 @@ fn providers(model: &Model) -> View<'_> {
     let active = model.providers.remote().count();
     let total = model.providers.registered_remote().count();
     let header = row![
-        section(lang.providers()),
+        Label::title(lang.providers()).width(Fill),
         Badge::accent(format!(
             "{} · {active} {} {total}",
             lang.enabled(),
@@ -105,7 +102,7 @@ fn providers(model: &Model) -> View<'_> {
             lang.provider(service.description())
         };
         let title = row![
-            section(lang.provider(service.name())),
+            Label::title(lang.provider(service.name())).width(Fill),
             account.map(|account| {
                 if waiting {
                     return Button::secondary(lang.cancel())
@@ -146,8 +143,8 @@ fn providers(model: &Model) -> View<'_> {
 fn menu(model: &Model) -> View<'_> {
     let lang = model.config.language;
     let header = row![
-        section(lang.sidebar()),
-        icons::button(glyph::EYE)
+        Label::title(lang.sidebar()).width(Fill),
+        Button::icon(glyph::EYE)
             .variant(ButtonVariant::Neutral)
             .on_press_maybe((!model.config.hidden_sidebar.is_empty()).then_some(Msg::ResetSidebar)),
     ]
@@ -158,7 +155,7 @@ fn menu(model: &Model) -> View<'_> {
             .on_toggle(move |visible| Msg::Sidebar(id, visible))
     });
     let grid = Grid::new(3).gap(gap::SM).extend(choices);
-    column![header, grid, muted(lang.sidebar_hint())]
+    column![header, grid, Label::muted(lang.sidebar_hint())]
         .spacing(gap::MD)
         .into()
 }
@@ -167,21 +164,18 @@ fn storage(model: &Model) -> View<'_> {
     let lang = model.config.language;
     column![
         row![
-            section(lang.storage()),
-            icons::button(glyph::COPY)
+            Label::title(lang.storage()).width(Fill),
+            Button::icon(glyph::COPY)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Preference(Action::CopyPath)),
         ]
         .align_y(Center),
-        text(model.storage.root.display().to_string())
-            .font(font::MONO)
-            .wrapping(text::Wrapping::WordOrGlyph)
-            .size(size::LEAD),
+        Label::lead(model.storage.root.display().to_string()).mono(),
         row![
-            muted(lang.backup()).width(Fill),
-            icons::button(icons::DATABASE_EXPORT).on_press(Msg::Library(Library::Backup)),
-            icons::button(icons::DATABASE_IMPORT).on_press(Msg::Dialog(Some(Dialog::Restore))),
-            icons::button(icons::BROOM)
+            Label::muted(lang.backup()).width(Fill),
+            Button::icon(icons::DATABASE_EXPORT).on_press(Msg::Library(Library::Backup)),
+            Button::icon(icons::DATABASE_IMPORT).on_press(Msg::Dialog(Some(Dialog::Restore))),
+            Button::icon(icons::BROOM)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Library(Library::ClearCache)),
         ]

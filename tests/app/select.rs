@@ -39,7 +39,7 @@ fn open_menu(renderer: &Renderer, count: usize, y: f32, height: f32) -> Rectangl
     let viewport = Rectangle::with_size(Size::new(470.0, height));
     let mut view: View<'_> = Select::new(1..=count, Some(1), Msg::Limit)
         .height(28.0)
-        .bounded()
+        .menu_max_height(180.0)
         .into();
     let mut tree = Tree::new(view.as_widget());
     let widget = view.as_widget_mut();

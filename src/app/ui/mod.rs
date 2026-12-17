@@ -15,9 +15,6 @@ mod viewport;
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../tests/app/buttons.rs"]
 mod buttons;
-#[cfg(test)]
-#[path = "../../../tests/app/ellipsis.rs"]
-mod ellipsis;
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../tests/app/history.rs"]
 mod history;
@@ -28,40 +25,34 @@ mod select_tests;
 use super::{Dialog, Field, Library, Message as Msg, Model, Page, Player, Track, Transfer};
 use crate::i18n::Language;
 pub(super) use frame::frame;
-use uikit::badge::Tone;
-use uikit::font::{self, Icon, glyph};
+use uikit::font::glyph;
 use uikit::layout::gap;
-use uikit::menu::Choice;
-use uikit::text::{heading, muted};
 use uikit::tokens::type_scale as size;
-use uikit::widget::{Column, Row, Space, column, container, row, text};
+use uikit::widgets::badge::Tone;
 use uikit::widgets::ellipsis::Tone as LabelTone;
-use uikit::widgets::icons::tool;
 use uikit::widgets::media::{self, Scale, time};
 use uikit::widgets::{
-    Badge, Button, ButtonVariant, Card, Ellipsis, Notice, ScrollList, Select, TextInput, icons,
+    Badge, Button, ButtonVariant, Card, Column, Ellipsis, EmptyState, Icon, Label, MenuItem,
+    Notice, ScrollList, Select, Space, TextInput, action_row, column, container, icons, row,
 };
 use uikit::{Center, Element, Fill};
-use unicode_segmentation::UnicodeSegmentation;
 
 type View<'a> = Element<'a, Msg>;
 pub(super) const TRACK_ROW: f32 = media::tracks::HEIGHT;
 pub(super) const DOWNLOAD_ROW: f32 = uikit::widgets::progress::TRANSFER_HEIGHT;
 
 pub(super) fn startup(error: Option<&(Language, String)>) -> View<'_> {
-    let panel = match error {
-        Some((lang, reason)) => column![
-            heading(lang.open_failed()),
-            text(lang.message(reason)),
-            icons::button(glyph::REFRESH)
-                .variant(ButtonVariant::Primary)
-                .on_press(Msg::Retry),
-        ],
-        None => column![heading("Nightingale"), Icon::new(glyph::SPINNER)].align_x(Center),
-    };
-    container(panel.spacing(gap::MD).max_width(500))
-        .center(Fill)
-        .into()
+    match error {
+        Some((lang, reason)) => EmptyState::new(lang.open_failed())
+            .detail(lang.message(reason))
+            .actions(
+                Button::icon(glyph::REFRESH)
+                    .variant(ButtonVariant::Primary)
+                    .on_press(Msg::Retry),
+            )
+            .into(),
+        None => EmptyState::new("Nightingale").icon(glyph::SPINNER).into(),
+    }
 }
 
 pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View<'a> {
@@ -72,7 +63,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         } else {
             lang.saving_changes()
         };
-        return container(heading(message)).center(Fill).into();
+        return EmptyState::new(message).into();
     }
     if window.mini_layout {
         return mini::view(model, window);
@@ -88,24 +79,23 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
         Page::Downloads => downloads::view(model),
         _ => catalog::view(model),
     };
-    let search = row![
+    let search = action_row![
         catalog::search_kind(model),
         TextInput::new(model.config.language.search_or_link(), &model.catalog.query)
             .id("global-search")
             .on_input(|s| Msg::Input(Field::Search, s))
             .on_submit(Msg::Find)
             .width(Fill),
-        tool(glyph::SEARCH, Msg::Find),
+        Button::tool(glyph::SEARCH, Msg::Find),
         link_button(model, ButtonVariant::Secondary),
         if model.importing == 0 {
             file_picker()
         } else {
-            icons::button(glyph::SPINNER).variant(ButtonVariant::Primary)
+            Button::icon(glyph::SPINNER).variant(ButtonVariant::Primary)
         },
         (!model.config.sidebar_visible("settings"))
-            .then(|| tool(icons::COG, Msg::Navigate(Page::Settings))),
-    ]
-    .spacing(gap::SM);
+            .then(|| Button::tool(icons::COG, Msg::Navigate(Page::Settings))),
+    ];
     let browser = column![search, content]
         .width(Fill)
         .height(Fill)
@@ -114,7 +104,7 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
     if matches!(model.updates, super::updates::State::Downloading(_))
         && model.catalog.page != Page::Settings
     {
-        main = main.push(muted(model.config.language.update_downloading()));
+        main = main.push(Label::muted(model.config.language.update_downloading()));
     }
     if let Some(panel) = notice(model) {
         main = main.push(panel);
@@ -132,14 +122,14 @@ pub(super) fn view<'a>(model: &'a Model, window: &super::chrome::Window) -> View
 fn link_button(model: &Model, variant: ButtonVariant) -> Option<Button<'static, Msg>> {
     model.providers.remote().next()?;
     Some(
-        icons::button(glyph::LINK)
+        Button::icon(glyph::LINK)
             .variant(variant)
             .on_press(Msg::Dialog(Some(Dialog::Link))),
     )
 }
 
 fn file_picker() -> Button<'static, Msg> {
-    icons::button(glyph::FOLDER_OPEN)
+    Button::icon(glyph::FOLDER_OPEN)
         .variant(ButtonVariant::Primary)
         .on_press(Msg::Library(Library::Pick))
 }
@@ -150,7 +140,7 @@ fn notice(model: &Model) -> Option<View<'_>> {
         model.config.language,
         *failed,
         message,
-        Some(tool(glyph::CLOSE, Msg::Dismiss)),
+        Some(Button::tool(glyph::CLOSE, Msg::Dismiss).into()),
     ))
 }
 
@@ -172,14 +162,6 @@ fn notice_panel<'a>(
     }
 }
 
-fn graphemes(value: &str) -> Vec<usize> {
-    value.grapheme_indices(true).map(|(i, _)| i).collect()
-}
-
-fn label(value: &str, size: f32, tone: LabelTone) -> View<'_> {
-    Ellipsis::new(value, size, tone, graphemes).into()
-}
-
 fn artist<'a>(model: &Model, track: &'a Track, size: f32) -> View<'a> {
     let name = track.artist.trim();
     if name.is_empty() {
@@ -187,11 +169,11 @@ fn artist<'a>(model: &Model, track: &'a Track, size: f32) -> View<'a> {
             .providers
             .find(&track.provider)
             .map_or("—", |p| model.config.language.provider(p.name()));
-        return label(source, size, LabelTone::Muted);
+        return Ellipsis::new(source, size, LabelTone::Muted).into();
     }
     artist_link(name, size, LabelTone::Muted)
 }
 
 fn artist_link(name: &str, size: f32, tone: LabelTone) -> View<'_> {
-    Ellipsis::new(name, size, tone, graphemes).link(move || Msg::FindArtist(name.to_owned()))
+    Ellipsis::new(name, size, tone).link(move || Msg::FindArtist(name.to_owned()))
 }

@@ -1,4 +1,4 @@
-use super::super::player;
+use super::super::{Button as KitButton, player};
 use super::*;
 use crate::core::engine::PlaybackEvent;
 use crate::platform::MediaKey;
@@ -128,7 +128,7 @@ async fn buffering_track_can_be_paused_in_each_player() {
 fn check_motion(renderer: &mut Renderer, model: &Model, busy: bool) {
     let area = Size::new(CONTROL_HEIGHT, CONTROL_HEIGHT);
     let frames = [(0, Cursor::Unavailable), (240, Cursor::Unavailable)];
-    let panel = icons::button(player::play_icon(model)).on_press_maybe(player::toggle(model));
+    let panel = KitButton::icon(player::play_icon(model)).on_press_maybe(player::toggle(model));
     let [(a, first), (b, next)] = render::snapshots(
         renderer,
         panel.into(),

@@ -3093,7 +3093,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tray-icon",
- "unicode-segmentation",
  "windows 0.62.2",
  "windows-registry",
  "zeroize",
@@ -4600,12 +4599,14 @@ dependencies = [
 
 [[package]]
 name = "rust-ui-kit"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "gtk",
  "iced",
  "serde",
  "tray-icon",
+ "unicode-segmentation",
+ "unicode-width",
 ]
 
 [[package]]

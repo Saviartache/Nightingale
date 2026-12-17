@@ -38,10 +38,6 @@ pub(super) fn toggle(model: &Model) -> Option<Msg> {
     model.player.queue.current().map(|_| key(MediaKey::Toggle))
 }
 
-pub(super) fn controls(model: &Model, scale: Scale) -> View<'static> {
-    transport(model).view(scale)
-}
-
 pub(super) fn transport(model: &Model) -> Transport<Msg> {
     let queue = &model.player.queue;
     let repeat = match queue.repeat {
@@ -86,7 +82,7 @@ pub(super) fn queued(
         duration_ms: track.duration_ms,
         select,
     }
-    .view(style, graphemes, |size| artist(model, track, size))
+    .view(style, |size| artist(model, track, size))
 }
 
 pub(super) fn subtitle<'a>(
@@ -103,11 +99,11 @@ pub(super) fn subtitle<'a>(
             } else {
                 lang.connecting()
             };
-            label(status, size, LabelTone::Accent)
+            Ellipsis::new(status, size, LabelTone::Accent).into()
         }
-        _ if model.buffering() => label(lang.buffering(), size, LabelTone::Accent),
+        _ if model.buffering() => Ellipsis::new(lang.buffering(), size, LabelTone::Accent).into(),
         Some(track) => artist(model, track, size),
-        None => label(empty, size, LabelTone::Muted),
+        None => Ellipsis::new(empty, size, LabelTone::Muted).into(),
     }
 }
 
@@ -117,7 +113,7 @@ fn now(model: &Model) -> View<'_> {
     let title = current.map_or(lang.no_track(), |t| t.title.as_str());
     tracks::now_playing(
         current.and_then(|track| model.artwork.thumbnail(track)),
-        label(title, size::TITLE, LabelTone::Normal),
+        Ellipsis::new(title, size::TITLE, LabelTone::Normal),
         subtitle(model, current, size::LEAD, lang.add_to_queue()),
         current.map(|_| Msg::Fullscreen),
     )
@@ -145,7 +141,7 @@ pub(super) fn volume(model: &Model, scale: Scale) -> View<'static> {
 }
 
 pub(super) fn bar(model: &Model) -> View<'_> {
-    let mut actions = Row::new().align_y(Center).spacing(gap::SM);
+    let mut actions = action_row![];
     if model
         .player
         .queue
@@ -153,22 +149,15 @@ pub(super) fn bar(model: &Model) -> View<'_> {
         .is_some_and(|t| t.local_path.is_some() && model.providers.can_stream(t))
     {
         actions = actions
-            .push(tool(glyph::LINK, Msg::Player(Player::Switch(true))))
-            .push(tool(glyph::FILE, Msg::Player(Player::Switch(false))));
+            .push(Button::tool(glyph::LINK, Msg::Player(Player::Switch(true))))
+            .push(Button::tool(
+                glyph::FILE,
+                Msg::Player(Player::Switch(false)),
+            ));
     }
     let actions = actions
         .push(volume(model, Scale::Regular))
-        .push(tool(icons::QUEUE, Msg::Navigate(Page::Queue)))
-        .push(tool(icons::ARROW_COLLAPSE, Msg::Mini));
+        .push(Button::tool(icons::QUEUE, Msg::Navigate(Page::Queue)))
+        .push(Button::tool(icons::ARROW_COLLAPSE, Msg::Mini));
     tracks::bar(now(model), transport(model), actions, timeline(model))
-}
-
-pub(super) fn compact_controls(model: &Model) -> View<'_> {
-    row![
-        controls(model, Scale::Regular),
-        Space::new().width(Fill),
-        volume(model, Scale::Regular)
-    ]
-    .align_y(Center)
-    .into()
 }

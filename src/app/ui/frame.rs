@@ -33,7 +33,7 @@ pub(in crate::app) fn frame<'a>(window: &Window, body: View<'a>) -> WindowView<'
         let origin = Vector::new(inset, inset);
         bar = bar.on_move(move |point| Msg::Window(Action::Cursor(point + origin)));
     }
-    let body = uikit::widget::container(body).width(Fill).height(Fill);
+    let body = uikit::widgets::container(body).width(Fill).height(Fill);
     let overlay = (!window.maximized()).then(|| resize(window));
     WindowView::layered(bar, body, window.maximized(), overlay)
 }

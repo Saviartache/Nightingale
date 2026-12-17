@@ -1,6 +1,6 @@
 use super::{Id, Operation, Point, Rectangle};
 use uikit::testing::widget::operation::Scrollable;
-use uikit::widget::scrollable::AbsoluteOffset;
+use uikit::widgets::scrollable::AbsoluteOffset;
 
 pub(super) struct Reveal(pub(super) Point);
 

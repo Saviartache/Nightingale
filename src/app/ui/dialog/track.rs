@@ -1,6 +1,6 @@
 use super::*;
 use crate::plugins::providers::LOCAL_LIBRARY;
-use uikit::widget::column;
+use uikit::widgets::column;
 
 pub(super) fn details<'a>(model: &'a Model, track: &'a Track) -> Modal<'a, Msg> {
     let panel = column![header(model, track), editor(track)].spacing(gap::SM);
@@ -59,7 +59,6 @@ fn header<'a>(model: &'a Model, track: &'a Track) -> View<'a> {
         provider_badge::full(lang, model.providers.badge(track)),
         &track.title,
         info,
-        graphemes,
     )
 }
 

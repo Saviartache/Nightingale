@@ -13,7 +13,7 @@ use jobs::Pending;
 use source::Source;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
-use uikit::widget::image::Handle;
+use uikit::widgets::image::Handle;
 
 const REQUEST_LIMIT: usize = 3;
 const RETRY_AFTER: Duration = Duration::from_secs(60);

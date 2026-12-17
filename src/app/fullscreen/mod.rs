@@ -1,5 +1,5 @@
 use super::*;
-use uikit::widget::operation::{AbsoluteOffset, scroll_to};
+use uikit::widgets::operation::{AbsoluteOffset, scroll_to};
 
 #[cfg(test)]
 #[path = "../../../tests/app/fullscreen.rs"]

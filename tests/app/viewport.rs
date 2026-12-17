@@ -1,7 +1,6 @@
 use super::*;
 use uikit::testing::{Layout, Shell, clipboard, layout::Limits, renderer::Headless, widget::Tree};
-use uikit::widget::Space;
-use uikit::widgets::ScrollList;
+use uikit::widgets::{ScrollList, Space};
 use uikit::{Event, Pixels, Point, Rectangle, Renderer, Sizable, Size, mouse, scrollbar, window};
 
 async fn renderer() -> Renderer {

@@ -1,4 +1,4 @@
-use super::super::{Button as KitButton, ButtonVariant, container, tool};
+use super::super::{Button as KitButton, ButtonVariant, container};
 use super::*;
 use uikit::ThemeType;
 
@@ -67,7 +67,7 @@ async fn check_keys(mode: ThemeType) {
 #[tokio::test]
 async fn primary_is_solid_and_centers_its_label_in_every_theme() {
     let mut renderer = renderer().await;
-    for mode in ThemeType::all() {
+    for mode in ThemeType::ALL {
         let theme = mode.to_iced_theme();
         let frame = render::snapshot(
             &mut renderer,
@@ -90,7 +90,7 @@ async fn toolbar_icons_stay_backgroundless_in_both_modes() {
     let mut renderer = renderer().await;
     for mode in [ThemeType::LightPurple, ThemeType::Dark] {
         let theme = mode.to_iced_theme();
-        let panel = container(tool(glyph::SEARCH, Msg::Find))
+        let panel = container(KitButton::tool(glyph::SEARCH, Msg::Find))
             .width(40)
             .height(40);
         let over = Cursor::Available(Point::new(6.0, 6.0));
@@ -113,7 +113,7 @@ async fn selected_ghost_marks_the_icon_without_adding_a_face() {
     let mut renderer = renderer().await;
     let theme = ThemeType::LightPurple.to_iced_theme();
     let icon = |active, enabled: bool| {
-        icons::button(icons::STAR)
+        KitButton::icon(icons::STAR)
             .ghost(active)
             .on_press_maybe(enabled.then_some(Msg::Dismiss))
     };

@@ -2,7 +2,7 @@ use super::rule::Key;
 use super::{Dialog, Message, Model, Page, Rule, Sort, Task, Track};
 use crate::app::artists;
 use std::collections::BTreeMap;
-use uikit::widget::operation;
+use uikit::widgets::operation;
 
 #[derive(Clone)]
 pub enum Filter {

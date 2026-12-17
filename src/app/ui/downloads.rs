@@ -1,19 +1,19 @@
 use super::*;
 use crate::downloads::{Progress, Status};
-use uikit::widget::column;
+use uikit::widgets::column;
 use uikit::widgets::progress;
 
 pub(super) fn view(model: &Model) -> View<'_> {
     let lang = model.config.language;
     let header = row![
-        container(heading(lang.downloads())).width(Fill),
-        icons::button(icons::DOWNLOAD_CIRCLE).on_press(Msg::Navigate(Page::Downloaded)),
+        Label::display(lang.downloads()).width(Fill),
+        Button::icon(icons::DOWNLOAD_CIRCLE).on_press(Msg::Navigate(Page::Downloaded)),
         link_button(model, ButtonVariant::Primary),
     ]
     .align_y(Center)
     .spacing(gap::SM);
     let rows = if model.downloads.is_empty() {
-        muted(lang.no_downloads()).into()
+        EmptyState::message(lang.no_downloads()).into()
     } else {
         list(model)
     };
@@ -53,7 +53,7 @@ fn item(lang: Language, progress: &Progress, disabled: bool) -> View<'_> {
             .then(|| Msg::Transfer(Transfer::Cancel(id()))),
         action,
     }
-    .view(stats(lang, progress, disabled), graphemes)
+    .view(stats(lang, progress, disabled))
 }
 
 fn stats(lang: Language, progress: &Progress, disabled: bool) -> String {

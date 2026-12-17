@@ -1,24 +1,22 @@
 use super::*;
 use crate::storage::LineTuning;
-use uikit::widget::column;
+use uikit::widgets::column;
 
 pub(super) fn tabs(lang: Language, selected: Option<usize>) -> View<'static> {
-    let tab = |label: &'static str, target| {
-        Button::new(text(label).size(size::LEAD).width(Fill).align_x(Center))
-            .padding([0.0, gap::XS])
-            .width(Fill)
-            .on_press(Msg::Preference(Action::LineFocus(target)))
-            .tab(selected == target)
-    };
-    row![
-        tab(lang.line_general(), None),
-        tab(lang.line_upper(), Some(2)),
-        tab(lang.line_middle(), Some(1)),
-        tab(lang.line_lower(), Some(0)),
-    ]
-    .spacing(gap::XS)
-    .width(Fill)
-    .into()
+    let labels = [
+        lang.line_general(),
+        lang.line_upper(),
+        lang.line_middle(),
+        lang.line_lower(),
+    ];
+    let targets = [None, Some(2), Some(1), Some(0)];
+    let active = targets.iter().position(|&t| t == selected).unwrap_or(0);
+    uikit::widgets::Tabs::new(labels, active)
+        .text_size(size::LEAD)
+        .spacing(gap::XS)
+        .equal(true)
+        .on_select(move |i| Msg::Preference(Action::LineFocus(targets[i])))
+        .into()
 }
 
 pub(super) fn controls(
@@ -55,7 +53,7 @@ pub(super) fn controls(
             tuning!(sensitivity, SENSITIVITY),
             tuning!(speed, SPEED),
         ]);
-    column![muted(band), sliders, offset(lang, line, update)]
+    column![Label::muted(band), sliders, offset(lang, line, update)]
         .spacing(gap::SM)
         .width(Fill)
         .into()
@@ -84,5 +82,5 @@ fn offset(
     slider
         .compact()
         .h(22.0)
-        .labeled(lang.line_offset(), muted(value))
+        .labeled(lang.line_offset(), Label::muted(value))
 }

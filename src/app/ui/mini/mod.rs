@@ -7,7 +7,7 @@ use crate::app::chrome::{self, Panels, Window};
 use crate::app::mini::Action;
 use crate::platform::MediaKey;
 use crate::platform::desktop::{MINI_EQ, MINI_HEAD, SUPER_MINI_SIZE};
-use uikit::widget::column;
+use uikit::widgets::column;
 use uikit::widgets::media::mini::{Actions, Layout, Playback};
 use uikit::widgets::media::{COMPACT_SIDE as CONTROL, compact as button};
 use uikit::widgets::{Fold, divider};
@@ -81,7 +81,7 @@ fn header<'a>(model: &'a Model, window: &Window, attached: bool) -> View<'a> {
         |main, sub| {
             let title = track.map_or(lang.no_track(), |t| t.title.as_str());
             (
-                label(title, main, LabelTone::Normal),
+                Ellipsis::new(title, main, LabelTone::Normal).into(),
                 player::subtitle(model, track, sub, lang.add_music()),
             )
         },

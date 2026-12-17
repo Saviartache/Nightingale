@@ -1,7 +1,6 @@
 use super::*;
 use crate::app::catalog::{Filter, Rule, Sort};
-use uikit::Sizable;
-use uikit::widget::column;
+use uikit::widgets::{Choice, ChoiceList};
 
 pub(super) fn summary(model: &Model) -> View<'static> {
     let total = model.rows().len();
@@ -16,40 +15,36 @@ pub(super) fn summary(model: &Model) -> View<'static> {
             .hug()
             .on_press(Msg::Dialog(Some(Dialog::SmartPlaylist)))
     });
-    row![badge, save].align_y(Center).spacing(gap::SM).into()
+    action_row![badge, save].into()
 }
 
 pub(super) fn bar(model: &Model) -> View<'_> {
     let lang = model.config.language;
     let rule = &model.catalog.filters.rule;
-    let artist = row![
+    let artist = action_row![
         Icon::new(icons::ACCOUNT_MUSIC),
-        label(
+        Ellipsis::new(
             rule.artist.as_deref().unwrap_or(lang.all_artists()),
             size::LEAD,
             LabelTone::Inherit
         ),
-    ]
-    .align_y(Center)
-    .spacing(gap::SM);
-    let choices = [
-        Choice(lang.position(), Sort::Position),
-        Choice(lang.title(), Sort::Title),
-        Choice(lang.artist(), Sort::Artist),
-        Choice(lang.album(), Sort::Album),
-        Choice(lang.duration(), Sort::Duration),
     ];
-    let current = choices.iter().find(|c| c.1 == rule.sort).copied();
-    let sort = Select::new(choices, current, |Choice(_, sort)| {
+    let choices = [
+        (Sort::Position, lang.position()),
+        (Sort::Title, lang.title()),
+        (Sort::Artist, lang.artist()),
+        (Sort::Album, lang.album()),
+        (Sort::Duration, lang.duration()),
+    ];
+    let sort = Select::keyed(choices, Some(rule.sort), |sort| {
         Msg::Filter(Filter::Sort(sort))
-    })
-    .bounded();
+    });
     let arrow = if rule.descending {
         glyph::ARROW_DOWN
     } else {
         glyph::ARROW_UP
     };
-    row![
+    action_row![
         TextInput::new(lang.search_list(), &rule.query)
             .on_input(|s| Msg::Filter(Filter::Query(s)))
             .width(Fill),
@@ -58,17 +53,15 @@ pub(super) fn bar(model: &Model) -> View<'_> {
             .variant(ButtonVariant::selected(rule.artist.is_some()))
             .on_press(Msg::Filter(Filter::OpenArtists)),
         container(sort).width(134),
-        icons::button(arrow).on_press(Msg::Filter(Filter::Reverse)),
-        icons::button(icons::STAR)
+        Button::icon(arrow).on_press(Msg::Filter(Filter::Reverse)),
+        Button::icon(icons::STAR)
             .variant(ButtonVariant::selected(rule.favorites))
             .on_press(Msg::Filter(Filter::Favorites)),
-        tool(
+        Button::tool(
             glyph::CLOSE,
             (*rule != Rule::default()).then_some(Msg::Filter(Filter::Reset))
         ),
     ]
-    .align_y(Center)
-    .spacing(gap::SM)
     .into()
 }
 
@@ -82,41 +75,21 @@ pub(in crate::app::ui) fn artists(model: &Model) -> View<'_> {
             picker.names[first].1.clone(),
         ))));
     }
-    let height = (CONTROL_HEIGHT + gap::XS) * picker.names.len().clamp(1, 7) as f32;
-    column![input, container(artist_rows(model)).height(height)]
-        .spacing(gap::SM)
-        .into()
-}
-
-fn artist_rows(model: &Model) -> View<'_> {
-    const ROW: f32 = CONTROL_HEIGHT + gap::XS;
-    let state = &model.catalog.filters;
-    let picker = &state.picker;
-    let count = picker.matches.len();
-    if count == 0 {
-        return muted(model.config.language.no_artists()).into();
-    }
-    let range = uikit::widgets::scroll_list::visible_range(count, picker.first, picker.visible, 2);
-    let rows = picker.matches[range.clone()].iter().map(|&slot| {
-        let name = &picker.names[slot].1;
-        let entry = Button::selectable(
-            label(name, size::TITLE, LabelTone::Normal),
-            state.rule.artist.as_ref() == Some(name),
-        )
-        .on_press(Msg::Filter(Filter::Artist(Some(name.clone()))));
-        container(entry).height(ROW)
-    });
-    let list = viewport::virtual_rows(
-        &range,
-        count,
-        ROW,
+    ChoiceList::virtualized(
+        picker.matches.len(),
+        picker.names.len().clamp(1, 7),
         (picker.first, picker.visible),
-        viewport::MAX_VISIBLE,
         |first, visible| Msg::Filter(Filter::ScrollArtists(first, visible)),
-        rows,
-    );
-    ScrollList::new(list)
-        .id("artist-rows")
-        .h(ROW * count.min(7) as f32)
-        .into()
+        |rank| {
+            let name = &picker.names[picker.matches[rank]].1;
+            Choice::option(
+                name,
+                model.catalog.filters.rule.artist.as_ref() == Some(name),
+            )
+            .on_press_with(move || Msg::Filter(Filter::Artist(Some(name.clone()))))
+        },
+    )
+    .id("artist-rows")
+    .empty_message(model.config.language.no_artists())
+    .filtered(input)
 }

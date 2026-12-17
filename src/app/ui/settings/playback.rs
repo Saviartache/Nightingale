@@ -1,8 +1,7 @@
 use super::*;
 use crate::app::preferences::State;
 use crate::platform::MediaKey;
-use uikit::widget::column;
-use uikit::widgets::Slider;
+use uikit::widgets::{Slider, column};
 
 fn toggle(label: &'static str, enabled: bool, action: fn(bool) -> Action) -> Toggle<'static, Msg> {
     Toggle::new(enabled)
@@ -13,14 +12,12 @@ fn toggle(label: &'static str, enabled: bool, action: fn(bool) -> Action) -> Tog
 fn autostart(state: &State, lang: Language) -> View<'_> {
     let label = lang.autostart();
     match state {
-        State::Checking => muted(lang.checking_autostart()).into(),
+        State::Checking => Label::muted(lang.checking_autostart()).into(),
         State::Ready(enabled) => toggle(label, *enabled, Action::Autostart).into(),
         State::Updating(enabled) => Toggle::new(*enabled).label(label).into(),
         State::Unavailable(error) => row![
-            muted(lang.message(error))
-                .width(Fill)
-                .wrapping(text::Wrapping::WordOrGlyph),
-            icons::button(glyph::REFRESH)
+            Label::muted(lang.message(error)).width(Fill),
+            Button::icon(glyph::REFRESH)
                 .variant(ButtonVariant::Neutral)
                 .on_press(Msg::Preference(Action::Retry)),
         ]
@@ -34,7 +31,7 @@ pub(super) fn startup(model: &Model) -> View<'_> {
     let config = &model.config;
     let lang = config.language;
     column![
-        section(lang.startup()),
+        Label::title(lang.startup()),
         autostart(&model.preferences, lang),
         toggle(lang.start_mini(), config.start_mini, Action::StartMini),
         toggle(
@@ -61,7 +58,7 @@ pub(super) fn queue(model: &Model) -> View<'static> {
         preload = preload.on_toggle(|on| Msg::Preference(Action::PreloadNext(on)));
     }
     column![
-        section(lang.playback()),
+        Label::title(lang.playback()),
         toggle(
             lang.auto_advance(),
             config.auto_advance,
@@ -85,26 +82,16 @@ pub(super) fn network(model: &Model) -> View<'static> {
     let config = &model.config;
     let lang = config.language;
     let limit = config.download_limit as u8;
-    let limits = column![
-        row![
-            text(lang.download_limit()).size(size::LEAD).width(Fill),
-            Badge::accent(limit.to_string()),
-        ]
-        .align_y(Center),
-        Slider::new(1..=8u8, limit, |n| Msg::Limit(n.into())),
-    ]
-    .width(Fill)
-    .spacing(gap::XS);
+    let limits = Slider::new(1..=8u8, limit, |n| Msg::Limit(n.into()))
+        .labeled(lang.download_limit(), Badge::accent(limit.to_string()));
     let filters = (!model.filters.is_empty()).then(|| {
         let blocking = Toggle::new(config.block_ads)
             .label(lang.block_ads())
             .on_toggle(Msg::Block);
-        row![
+        action_row![
             container(blocking).width(Fill),
-            tool(glyph::REFRESH, Msg::RefreshRules),
+            Button::tool(glyph::REFRESH, Msg::RefreshRules),
         ]
-        .spacing(gap::SM)
-        .align_y(Center)
     });
     let downloads = column![
         Toggle::new(!config.ask_quality)
@@ -115,7 +102,7 @@ pub(super) fn network(model: &Model) -> View<'static> {
     .width(Fill)
     .spacing(gap::SM);
     column![
-        section(lang.network()),
+        Label::title(lang.network()),
         row![limits, downloads].spacing(gap::XL),
     ]
     .spacing(gap::SM)

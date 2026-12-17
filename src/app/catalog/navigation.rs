@@ -1,5 +1,5 @@
 use super::*;
-use uikit::widget::operation;
+use uikit::widgets::operation;
 
 pub(super) fn loading_delay(ticket: u64) -> Task<Message> {
     Task::future(async move {

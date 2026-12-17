@@ -88,7 +88,7 @@ async fn provider_tiles_separate_rows_and_keep_switches_beside_titles() {
 
         let total = model.providers.registered_remote().count();
         let active = model.providers.remote().count();
-        let counter = uikit::badge::label(&format!("Включено · {active} из {total}"));
+        let counter = uikit::widgets::badge::label(&format!("Включено · {active} из {total}"));
         assert!(labels.0.iter().any(|(label, _)| label == &counter));
         let mut labels = labels.0.iter();
         let mut row_top = 0.0;

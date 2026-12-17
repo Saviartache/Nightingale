@@ -1,23 +1,23 @@
 use super::*;
 use crate::app::updates::{Action, State};
-use uikit::widget::column;
+use uikit::widgets::column;
 
 pub(super) fn view(model: &Model) -> View<'static> {
     let lang = model.config.language;
-    let version = section(concat!("Nightingale v", env!("CARGO_PKG_VERSION")));
+    let version = Label::title(concat!("Nightingale v", env!("CARGO_PKG_VERSION"))).width(Fill);
     let toggle = Toggle::new(model.config.check_updates)
         .label(lang.check_updates())
         .on_toggle(|on| Msg::Updates(Action::Automatic(on)));
     let status = match &model.updates {
-        State::Idle => muted(lang.update_source()),
-        State::Checking(_) => muted(lang.checking()),
-        State::Current => muted(lang.update_current()),
+        State::Idle => Label::muted(lang.update_source()),
+        State::Checking(_) => Label::muted(lang.checking()),
+        State::Current => Label::muted(lang.update_current()),
         State::Available(release) => {
-            muted(format!("{} v{}", lang.update_available(), release.version))
+            Label::muted(format!("{} v{}", lang.update_available(), release.version))
         }
-        State::Downloading(_) => muted(lang.update_downloading()),
-        State::Restarting => muted(lang.update_restarting()),
-        State::Failed(error) => muted(error.message(lang)),
+        State::Downloading(_) => Label::muted(lang.update_downloading()),
+        State::Restarting => Label::muted(lang.update_restarting()),
+        State::Failed(error) => Label::muted(error.message(lang)),
     };
     let button = match &model.updates {
         State::Available(release) => Button::primary(lang.update_install())

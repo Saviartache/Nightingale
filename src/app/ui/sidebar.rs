@@ -3,7 +3,8 @@ mod services;
 use super::*;
 use crate::app::service_order::SHORTCUTS;
 use crate::downloads::Status;
-use uikit::widget::column;
+use uikit::widgets::Sidebar;
+use uikit::widgets::settings::heading;
 
 type Entry = (&'static str, char, fn(Language) -> &'static str, Page);
 
@@ -87,7 +88,7 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
             .filter(|(id, ..)| visible(id))
             .map(|(_, symbol, name, page)| navigation(model, *symbol, page.clone(), name(lang)))
     };
-    let mut list = Column::with_children(items(COLLECTION)).spacing(gap::XS);
+    let mut list = Column::with_children(items(COLLECTION));
     if !services.is_empty() {
         if services.len() > SHORTCUTS {
             let expanded = catalog.services_expanded;
@@ -96,30 +97,28 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
             } else {
                 (glyph::CHEVRON_DOWN, lang.all_services())
             };
-            list = list.push(item(
-                symbol,
-                title,
-                Msg::ToggleServices,
-                false,
-                services.len(),
-            ));
+            list = list.push(
+                Button::navigation(symbol, title, false, services.len())
+                    .height(ROW_HEIGHT)
+                    .on_press(Msg::ToggleServices),
+            );
             if !expanded {
                 model.prioritize_shortcuts(&mut services);
                 services.truncate(SHORTCUTS);
             }
         } else {
-            list = list.push(section(lang.services()));
+            list = list.push(heading(lang.services()));
         }
         list = list.push(services::view(model, services));
     }
     for (title, entries) in [(lang.player(), PLAYBACK), (lang.on_device(), FILES)] {
         let mut group = items(entries).peekable();
         if group.peek().is_some() {
-            list = list.push(section(title)).extend(group);
+            list = list.push(heading(title)).extend(group);
         }
     }
     if visible("playlists") {
-        list = list.push(section(lang.quick_access()));
+        list = list.push(heading(lang.quick_access()));
         for &index in &catalog.quick_access {
             let (id, name) = &catalog.playlists[index];
             let page = catalog.playlist_page(*id, name);
@@ -130,26 +129,22 @@ pub(super) fn view(model: &Model) -> Option<View<'_>> {
             };
             list = list.push(navigation(model, symbol, page, name));
         }
-        list = list.push(item(
-            icons::PLAYLIST_PLUS,
-            lang.new_playlist(),
-            Msg::Dialog(Some(Dialog::Playlist)),
-            false,
-            0,
+        list = list.push(
+            Button::navigation(icons::PLAYLIST_PLUS, lang.new_playlist(), false, 0)
+                .height(ROW_HEIGHT)
+                .on_press(Msg::Dialog(Some(Dialog::Playlist))),
+        );
+    }
+    let mut menu = Sidebar::new(200., list);
+    if visible("settings") {
+        menu = menu.footer(navigation(
+            model,
+            icons::COG,
+            Page::Settings,
+            lang.settings(),
         ));
     }
-    let footer =
-        visible("settings").then(|| navigation(model, icons::COG, Page::Settings, lang.settings()));
-    let menu = column![ScrollList::panel(list), footer]
-        .spacing(gap::SM)
-        .width(200);
     Some(menu.into())
-}
-
-fn section(title: &'static str) -> View<'static> {
-    container(muted(title).size(size::BODY))
-        .padding(uikit::Padding::new(gap::XS).top(gap::SM).left(gap::MD))
-        .into()
 }
 
 fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> View<'a> {
@@ -170,17 +165,8 @@ fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> Vie
             .count(),
         _ => 0,
     };
-    item(symbol, name, Msg::Navigate(page), active, count)
-}
-
-fn item(symbol: char, name: &str, action: Msg, active: bool, count: usize) -> View<'_> {
-    let tone = if active {
-        LabelTone::Accent
-    } else {
-        LabelTone::Normal
-    };
-    icons::navigation(symbol, label(name, size::TITLE, tone), active, count)
+    Button::navigation(symbol, name, active, count)
         .height(ROW_HEIGHT)
-        .on_press(action)
+        .on_press(Msg::Navigate(page))
         .into()
 }

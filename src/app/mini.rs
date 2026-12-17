@@ -2,7 +2,7 @@ mod waveform;
 
 use super::{Dialog, Library, Message, Model, Page, Queue, Task, chrome, equalizer};
 use std::ops::Range;
-use uikit::widget::operation::{AbsoluteOffset, focus, scroll_to};
+use uikit::widgets::operation::{AbsoluteOffset, focus, scroll_to};
 
 pub(super) const ROW: f32 = uikit::widgets::media::queue::COMPACT_HEIGHT;
 pub(super) const LIST: &str = "mini-queue";

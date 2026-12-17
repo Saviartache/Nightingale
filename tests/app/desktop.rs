@@ -408,8 +408,8 @@ impl Test {
             23 => {
                 self.before_player = Some(size);
                 self.stage += 1;
-                let bottom = uikit::widget::operation::RelativeOffset::END;
-                return uikit::widget::operation::snap_to("songs", bottom).chain(settle());
+                let bottom = uikit::widgets::operation::RelativeOffset::END;
+                return uikit::widgets::operation::snap_to("songs", bottom).chain(settle());
             }
             24..=26 => return self.resize_queue(size),
             27 => {
@@ -455,7 +455,7 @@ impl Test {
                 )
             }
             36 => {
-                use uikit::widget::operation::{AbsoluteOffset, scroll_to};
+                use uikit::widgets::operation::{AbsoluteOffset, scroll_to};
                 self.stage += 1;
                 let offset = AbsoluteOffset { x: 0.0, y: 360.0 };
                 return scroll_to("songs", offset);
