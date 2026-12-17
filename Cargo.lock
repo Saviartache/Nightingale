@@ -3081,7 +3081,7 @@ dependencies = [
  "rodio",
  "roxmltree",
  "rusqlite",
- "rust-ui-desktop",
+ "rust-ui-kit",
  "rustls",
  "security-framework",
  "serde",
@@ -4599,16 +4599,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "rust-ui-desktop"
-version = "1.0.0"
-dependencies = [
- "iced",
- "rust-ui-kit",
-]
-
-[[package]]
 name = "rust-ui-kit"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "gtk",
  "iced",

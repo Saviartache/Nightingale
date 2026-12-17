@@ -6,7 +6,7 @@ use crate::app::catalog::Filter;
 use std::sync::Arc;
 use uikit::keyboard::{Modifiers, key::Named};
 use uikit::widget::column;
-use uikit::widgets::{Modal, Selectable};
+use uikit::widgets::Modal;
 
 #[cfg(all(test, feature = "desktop-test"))]
 #[path = "../../../tests/app/dialog.rs"]
@@ -99,7 +99,7 @@ fn playlists(model: &Model) -> View<'_> {
             return None;
         }
         Some(
-            Selectable::new(label(name, size::TITLE, LabelTone::Normal))
+            Button::selectable(label(name, size::TITLE, LabelTone::Normal), false)
                 .on_press(Msg::Library(Library::Add(*id)))
                 .into(),
         )
@@ -208,8 +208,7 @@ fn quality<'a>(
             .size(size::TITLE)
             .wrapping(text::Wrapping::None)
             .width(Fill);
-        Selectable::new(caption)
-            .selected(choice == index)
+        Button::selectable(caption, choice == index)
             .on_press(Msg::Dialog(Some(Dialog::Quality(options.clone(), index))))
     };
     let lang = model.config.language;

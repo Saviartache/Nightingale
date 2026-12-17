@@ -2,7 +2,6 @@ use super::*;
 use crate::app::catalog::{Filter, Rule, Sort};
 use uikit::Sizable;
 use uikit::widget::column;
-use uikit::widgets::Selectable;
 
 pub(super) fn summary(model: &Model) -> View<'static> {
     let total = model.rows().len();
@@ -100,9 +99,11 @@ fn artist_rows(model: &Model) -> View<'_> {
     let range = uikit::widgets::scroll_list::visible_range(count, picker.first, picker.visible, 2);
     let rows = picker.matches[range.clone()].iter().map(|&slot| {
         let name = &picker.names[slot].1;
-        let entry = Selectable::new(label(name, size::TITLE, LabelTone::Normal))
-            .selected(state.rule.artist.as_ref() == Some(name))
-            .on_press(Msg::Filter(Filter::Artist(Some(name.clone()))));
+        let entry = Button::selectable(
+            label(name, size::TITLE, LabelTone::Normal),
+            state.rule.artist.as_ref() == Some(name),
+        )
+        .on_press(Msg::Filter(Filter::Artist(Some(name.clone()))));
         container(entry).height(ROW)
     });
     let list = viewport::virtual_rows(
