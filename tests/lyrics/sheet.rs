@@ -14,11 +14,11 @@ fn follows_real_timestamps_in_both_directions_and_ignores_section_headers() {
 }
 
 #[test]
-fn missing_or_incomplete_timing_never_advances_the_sheet() {
+fn missing_or_incomplete_timing_never_highlights_a_line() {
     let sheet = Sheet::from("Short\nA considerably longer line with many words\n\nEnd");
     for position in [0, 20_000, 59_000, 146_000, u64::MAX] {
         for times in [None, Some([500, 5_000].as_slice())] {
-            assert_eq!(sheet.line_at(position, times), Some(0));
+            assert_eq!(sheet.line_at(position, times), None);
         }
     }
     assert_eq!(Sheet::from("[Intro]").line_at(0, None), None);

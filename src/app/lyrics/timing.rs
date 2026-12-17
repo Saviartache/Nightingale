@@ -60,15 +60,17 @@ impl State {
 
 impl Model {
     pub(in crate::app) fn lyrics_line(&self, song: &Song) -> Option<usize> {
-        self.lyrics.reader.line().or_else(|| {
-            song.lyrics
-                .line_at(self.player.position, self.lyrics.timing.times.as_deref())
-        })
+        song.lyrics
+            .line_at(self.player.position, self.lyrics.timing.times.as_deref())
     }
 
     pub(in crate::app) fn read_lyrics(&mut self, action: Action) {
         if let Status::Ready(song) = &self.lyrics.status {
-            let current = self.lyrics_line(song);
+            let current = if self.lyrics.has_timing() {
+                self.lyrics_line(song)
+            } else {
+                Some(0)
+            };
             self.lyrics
                 .reader
                 .update(action, current, song.lyrics.lines.len());

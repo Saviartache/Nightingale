@@ -162,7 +162,7 @@ async fn manual_reading_survives_late_cues_and_seeks_until_resumed_or_the_song_c
     model.player.duration = 146_000;
     model.player.position = 120_000;
     let _timing = model.sync_lyrics(&mut window).unwrap();
-    assert_eq!(model.lyrics_line(&song()), Some(0));
+    assert_eq!(model.lyrics_line(&song()), None);
     let _ = model.update(Message::ReadLyrics(Action::Scroll(1)));
     assert_eq!(model.lyrics.reader.line(), Some(1));
     assert_eq!(model.player.position, 120_000);
@@ -172,6 +172,7 @@ async fn manual_reading_survives_late_cues_and_seeks_until_resumed_or_the_song_c
     model.player.position = 10_000;
     assert!(model.sync_lyrics(&mut window).is_none());
     assert_eq!(model.lyrics.reader.line(), Some(1));
+    assert_eq!(model.lyrics_line(&song()), Some(0));
     let _ = model.update(Message::ReadLyrics(Action::Follow));
     assert_eq!(model.lyrics.reader.line(), None);
     assert_eq!(model.lyrics_line(&song()), Some(0));

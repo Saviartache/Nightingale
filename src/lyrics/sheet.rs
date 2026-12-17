@@ -21,10 +21,8 @@ impl From<&str> for Sheet {
 
 impl Sheet {
     pub fn line_at(&self, position: u64, timestamps: Option<&[u64]>) -> Option<usize> {
-        let Some(times) = timestamps.filter(|times| times.len() == self.lines.len()) else {
-            return (!self.lines.is_empty()).then_some(0);
-        };
-        times
+        timestamps
+            .filter(|times| times.len() == self.lines.len())?
             .partition_point(|&start| start <= position)
             .checked_sub(1)
     }
