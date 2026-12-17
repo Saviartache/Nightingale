@@ -1,53 +1,63 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
   <title>Nightingale</title>
   <defs>
-    <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="239" y1="154" x2="165" y2="227">
+    <linearGradient id="band" gradientUnits="userSpaceOnUse" x1="128" y1="8" x2="128" y2="124">
       <stop stop-color="#b550ff"/>
       <stop offset=".5" stop-color="#641cff"/>
       <stop offset="1" stop-color="#2426ae"/>
     </linearGradient>
-    <linearGradient id="body" gradientUnits="userSpaceOnUse" x1="84" y1="39" x2="178" y2="222">
+    <linearGradient id="plumage" gradientUnits="userSpaceOnUse" x1="88" y1="73" x2="156" y2="236">
       <stop stop-color="#3a2cd9"/>
       <stop offset=".5" stop-color="#671df5"/>
       <stop offset="1" stop-color="#27118c"/>
     </linearGradient>
-    <linearGradient id="crown" gradientUnits="userSpaceOnUse" x1="104" y1="25" x2="171" y2="115">
+    <linearGradient id="crest" gradientUnits="userSpaceOnUse" x1="79" y1="55" x2="171" y2="112">
       <stop stop-color="#54eeff"/>
       <stop offset=".5" stop-color="#4f86ff"/>
       <stop offset="1" stop-color="#6631fa"/>
     </linearGradient>
-    <linearGradient id="breast" gradientUnits="userSpaceOnUse" x1="80" y1="74" x2="134" y2="206">
+    <linearGradient id="face" gradientUnits="userSpaceOnUse" x1="108" y1="112" x2="138" y2="226">
       <stop stop-color="#edfcff"/>
       <stop offset=".5" stop-color="#c5eaff"/>
       <stop offset="1" stop-color="#819aff"/>
     </linearGradient>
-    <linearGradient id="wing" gradientUnits="userSpaceOnUse" x1="141" y1="122" x2="216" y2="194">
+    <linearGradient id="cushion" gradientUnits="userSpaceOnUse" x1="25" y1="105" x2="25" y2="197">
       <stop stop-color="#007cff"/>
       <stop offset=".5" stop-color="#3543ff"/>
-      <stop offset="1" stop-color="#872bff"/>
+      <stop offset="1" stop-color="#691cff"/>
     </linearGradient>
-    <linearGradient id="feather" gradientUnits="userSpaceOnUse" x1="161" y1="108" x2="158" y2="172">
+    <linearGradient id="earcup" gradientUnits="userSpaceOnUse" x1="24" y1="108" x2="24" y2="190">
       <stop stop-color="#45ffcb"/>
       <stop offset=".5" stop-color="#10edf6"/>
       <stop offset="1" stop-color="#008dff"/>
     </linearGradient>
-    <linearGradient id="song" gradientUnits="userSpaceOnUse" x1="64" y1="9" x2="19" y2="62">
-      <stop stop-color="#c352ff"/>
-      <stop offset=".5" stop-color="#8a26ff"/>
-      <stop offset="1" stop-color="#2936ff"/>
-    </linearGradient>
   </defs>
-  <path fill="url(#song)" d="M37 40V15Q37 4 47 9L69 19Q76 22 72 30Q69 36 62 33L52 28V48C52 66 21 73 18 57C16 46 27 40 37 40Z"/>
-  <path fill="url(#tail)" d="M165 192C206 187 220 165 236 155C257 142 250 187 222 201C255 198 245 237 162 220Z"/>
-  <path fill="#5330e0" d="M101 211C44 241 83 263 112 238Q120 231 127 218Z"/>
-  <path fill="#3820bb" d="M148 216C95 242 129 261 161 239Q171 232 177 218Z"/>
-  <path fill="url(#body)" d="M50 104Q52 82 62 67Q84 31 126 31C172 31 202 63 202 119C202 183 213 232 126 232C65 232 37 188 42 150Z"/>
-  <path fill="url(#crown)" d="M62 67Q84 31 126 31C172 31 202 63 202 119C182 76 155 93 134 69C113 45 87 42 62 67Z"/>
-  <path fill="url(#breast)" d="M54 100C61 76 76 64 96 64C137 64 128 103 151 130C181 165 168 212 119 212C72 212 36 180 54 100Z"/>
-  <path fill="#1842d6" d="M55 92Q37 78 15 83Q5 86 14 93L52 114Q64 103 55 92Z"/>
-  <path fill="#269bff" d="M55 92Q37 78 15 83Q10 84 10 87L59 102Q59 97 55 92Z"/>
-  <path fill="#3820bb" d="M53 112L16 120Q7 122 17 130Q32 141 49 139Q58 126 53 112Z"/>
-  <path fill="url(#wing)" d="M135 130C160 107 203 134 215 160C228 189 145 205 134 158Q130 144 135 130Z"/>
-  <path fill="url(#feather)" d="M135 130C145 99 182 107 199 127C218 149 231 125 230 142C227 171 182 176 159 149Q147 135 135 130Z"/>
-  <path fill="#101275" d="M76 103C77 85 97 76 112 89C119 95 113 103 106 99Q92 91 86 106C83 113 75 110 76 103Z"/>
+  <path fill="url(#band)" d="M16 135V119C16 50 61 8 128 8C195 8 240 50 240 119V135H219V118
+    C219 64 183 28 128 28C73 28 37 64 37 118V135Z"/>
+  <path fill="url(#plumage)" d="M32 150C32 103 63 64 128 64C193 64 224 103 224 150
+    Q224 174 211 192C236 207 204 217 185 217
+    C159 253 97 253 71 217C52 217 20 207 45 192Q32 174 32 150Z"/>
+  <path fill="url(#crest)" d="M35 128C41 83 77 57 115 56
+    Q137 56 154 46C167 38 171 51 157 62Q193 54 178 74Q208 86 221 128
+    C177 62 152 108 105 84Q70 66 35 128Z"/>
+  <path fill="url(#face)" d="M128 121C93 77 53 110 53 147
+    Q53 179 78 193Q69 198 59 198C73 224 183 224 197 198Q187 198 178 193
+    Q203 179 203 147C203 110 163 77 128 121Z"/>
+  <g id="headphone">
+    <path fill="url(#cushion)" d="M34 104Q52 99 53 120L60 176
+      C63 201 29 202 20 180L12 123Q14 108 34 104Z"/>
+    <path fill="url(#earcup)" d="M28 108C-2 111 2 194 37 190
+      Q45 189 43 176L36 118Q35 107 28 108Z"/>
+  </g>
+  <use href="#headphone" transform="translate(256 0) scale(-1 1)"/>
+  <g fill="#101275">
+    <circle cx="89" cy="146" r="17"/>
+    <circle cx="167" cy="146" r="17"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="83" cy="140" r="5.5"/>
+    <circle cx="161" cy="140" r="5.5"/>
+  </g>
+  <path fill="#3820bb" d="M108 169Q128 154 148 169C155 175 132 191 128 191C124 191 101 175 108 169Z"/>
+  <path fill="#167dff" d="M108 169Q128 154 148 169Q128 181 108 169Z"/>
 </svg>
