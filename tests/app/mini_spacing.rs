@@ -188,7 +188,7 @@ async fn queue_highlight_and_clicks_reach_all_four_corners() {
                 assert_eq!(frame[(x, y)], fill);
                 assert!(matches!(
                     click(x, y, Button::Left).as_slice(),
-                    [Msg::Player(Player::Key(MediaKey::Toggle))]
+                    [Msg::Player(Player::SelectQueued(0))]
                 ));
                 assert!(matches!(
                     click(x, y, Button::Right).as_slice(),

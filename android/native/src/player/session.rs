@@ -85,7 +85,7 @@ impl Player {
             "loading": matches!(self.phase, Phase::WaitingForFocus | Phase::Loading),
             "position": self.position, "duration": self.length(), "speed": f32::from(self.speed) / 100.0,
             "next": next, "shuffle": self.queue.shuffle,
-            "repeat": match self.queue.repeat { Repeat::Off => 0, Repeat::All => 1, Repeat::One => 2 },
+            "repeat": match self.queue.repeat_mode() { Repeat::Off => 0, Repeat::All => 1, Repeat::One => 2 },
             "preset": if eq.enabled { eq.preset.to_string() } else { String::new() },
         })).await;
     }

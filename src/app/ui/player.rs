@@ -40,7 +40,7 @@ pub(super) fn toggle(model: &Model) -> Option<Msg> {
 
 pub(super) fn transport(model: &Model) -> Transport<Msg> {
     let queue = &model.player.queue;
-    let repeat = match queue.repeat {
+    let repeat = match queue.repeat_mode() {
         Repeat::One => icons::REPEAT_ONCE,
         Repeat::All | Repeat::Off => icons::REPEAT,
     };
@@ -55,7 +55,7 @@ pub(super) fn transport(model: &Model) -> Transport<Msg> {
         next: skip(model, true),
         repeat: Mode {
             symbol: repeat,
-            active: queue.repeat != Repeat::Off,
+            active: queue.repeat_mode() != Repeat::Off,
             action: Msg::Player(Player::Repeat),
         },
     }
@@ -70,17 +70,12 @@ pub(super) fn queued(
     let queue = &model.player.queue;
     let track = &queue.tracks[slot];
     let current = (slot == queue.index).then(|| play_icon(model));
-    let select = if current.is_some() {
-        key(MediaKey::Toggle)
-    } else {
-        Msg::Player(Player::SelectQueued(slot))
-    };
     queue::Entry {
         rank,
         current,
         title: &track.title,
         duration_ms: track.duration_ms,
-        select,
+        select: Msg::Player(Player::SelectQueued(slot)),
     }
     .view(style, |size| artist(model, track, size))
 }

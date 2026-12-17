@@ -26,6 +26,8 @@ pub struct Queue {
     pub repeat: Repeat,
     pub shuffle: bool,
     pub context: Option<Box<Context>>,
+    // A manual queue selection can loop without changing the saved repeat preference.
+    queued_repeat: Option<Repeat>,
     // An automatic selection is replaceable until audio actually starts.
     projected_played: bool,
     order: Vec<usize>,
@@ -65,6 +67,7 @@ impl Queue {
 
     pub fn clear(&mut self) {
         self.context = None;
+        self.queued_repeat = None;
         self.projected_played = false;
         self.tracks.clear();
         self.order.clear();
@@ -119,7 +122,9 @@ impl Queue {
         if index >= self.tracks.len() {
             return false;
         }
-        self.leave_search();
+        if self.search_end().is_some() {
+            self.leave_catalog();
+        }
         if self.shuffle && self.index != index {
             let Some(rank) = self.order.iter().position(|&slot| slot == index) else {
                 return false;
@@ -182,12 +187,24 @@ impl Queue {
         Some(track)
     }
 
+    pub fn repeat_mode(&self) -> Repeat {
+        self.queued_repeat.unwrap_or(self.repeat)
+    }
+
+    #[cfg(feature = "desktop")]
+    pub(crate) fn set_queue_loop(&mut self, enabled: bool) {
+        if let Some(mode) = &mut self.queued_repeat {
+            *mode = if enabled { Repeat::All } else { Repeat::Off };
+        }
+    }
+
     pub fn cycle_repeat(&mut self) {
-        self.repeat = match self.repeat {
+        self.repeat = match self.repeat_mode() {
             Repeat::Off => Repeat::All,
             Repeat::All => Repeat::One,
             Repeat::One => Repeat::Off,
         };
+        self.queued_repeat = None;
     }
 
     pub fn toggle_shuffle(&mut self) {

@@ -163,7 +163,7 @@ async fn manual_entries_and_catalog_playback_form_one_chronological_past() {
     let _ = model.player_action(Player::SelectQueued(1));
     assert_eq!(model.player.queue.current(), Some(&track(0)));
     assert_eq!(rows(&model), ["1", "3", "4", "0"]);
-    assert!(model.player.queue.upcoming(true).is_none());
+    assert_eq!(model.player.queue.upcoming(true), Some(&track(1)));
     let _ = model.player_action(Player::Key(MediaKey::Previous));
     assert_eq!(model.player.queue.current(), Some(&track(4)));
     let _ = model.player_action(Player::Key(MediaKey::Previous));

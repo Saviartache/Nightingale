@@ -273,6 +273,33 @@ fn repeated_requests_move_to_the_tail_or_next_slot_without_changing_the_playing_
 }
 
 #[test]
+fn queue_replay_loops_in_shuffle_order_until_a_new_list_or_repeat_mode_is_selected() {
+    let mut list = queue(4, 1);
+    list.play_from(queue(6, 1), None, false);
+    assert!(list.restore_order(vec![3, 0, 2, 1]));
+    assert!(!list.play_queued(8));
+    assert!(list.context.is_some());
+    assert!(list.play_queued(0));
+    assert_eq!(list.shuffle_order().unwrap(), [2, 1, 0, 3]);
+    assert_eq!(list.repeat, Repeat::Off);
+    assert_eq!(list.repeat_mode(), Repeat::All);
+    assert!(list.context.is_none());
+    assert!(list.advance(true));
+    assert_eq!(list.rank(), 0);
+
+    list.play_from(queue(6, 1), None, false);
+    assert_eq!(list.repeat_mode(), Repeat::Off);
+    assert!(list.play_queued(list.index));
+    list.cycle_repeat();
+    assert_eq!(list.repeat_mode(), Repeat::One);
+    list.cycle_repeat();
+    assert_eq!(list.repeat_mode(), Repeat::Off);
+    assert!(list.play_queued(list.index));
+    list.clear();
+    assert_eq!(list.repeat_mode(), Repeat::Off);
+}
+
+#[test]
 fn selecting_a_deferred_request_releases_the_search_before_removing_history() {
     let mut list = Queue::default();
     list.play_search(queue(2, 0), None, false);

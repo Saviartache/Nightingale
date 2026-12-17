@@ -90,27 +90,41 @@ impl Model {
     }
 
     pub(super) fn play_queued(&mut self, index: usize) -> Task<Message> {
-        let from_search = self.player.queue.search_end().is_some();
-        if self
-            .player
+        let player = &mut self.player;
+        let current = player.queue.index == index;
+        if current && (player.playing || player.starting()) {
+            return self.handle_key(MediaKey::Toggle);
+        }
+        let from_catalog = player.queue.context.is_some();
+        if player
             .queue
             .tracks
             .get(index)
             .is_none_or(|t| self.providers.external_only(t))
-            || !self.player.queue.play_queued(index)
+            || !player.queue.play_queued(index)
         {
             return Task::none();
         }
-        if from_search {
-            self.player.catalog_list = None;
-            self.player.continuation.added = 0;
+        player.queue.set_queue_loop(!self.config.smart_queue);
+        if from_catalog {
+            player.catalog_list = None;
+            player.continuation.added = 0;
         }
-        let write = if from_search || self.player.queue.shuffle {
+        if current && player.active {
+            let resume = self.handle_key(MediaKey::Play);
+            return if from_catalog {
+                Task::batch([resume, self.save(true)])
+            } else {
+                resume
+            };
+        }
+        let write = if from_catalog || player.queue.shuffle && !current {
             Write::Full
         } else {
             Write::Position
         };
-        self.start(0, false, write)
+        let position = if current { player.position } else { 0 };
+        self.start(position, false, write)
     }
 
     pub(super) fn enqueue_track(&mut self, index: usize, next: bool) -> Task<Message> {

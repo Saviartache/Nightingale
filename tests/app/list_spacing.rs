@@ -1,7 +1,6 @@
 use super::super::{downloads, settings};
 use super::*;
 use crate::app::fullscreen::{Action, QUEUE_ROW};
-use crate::platform::MediaKey;
 use uikit::layout::gap;
 
 #[derive(Default)]
@@ -214,7 +213,7 @@ async fn queue_rows_match_the_divider_with_or_without_a_scrollbar() {
         );
         assert!(matches!(
             messages.as_slice(),
-            [Msg::Player(Player::Key(MediaKey::Toggle))]
+            [Msg::Player(Player::SelectQueued(0))]
         ));
         let gutter = Point::new(row.x + row.width + gap::SM / 2.0, row.center_y());
         let (_, captured, messages) = interact(

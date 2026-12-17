@@ -53,6 +53,91 @@ async fn manual_picks_interrupt_then_resume_a_playlist_even_after_navigation() {
 }
 
 #[tokio::test]
+async fn selecting_a_queue_row_replaces_home_for_preload_next_and_end() {
+    let (_temp, mut model, _) = playing();
+    model.config.smart_queue = false;
+    model.catalog.page = Page::Home;
+    model.catalog.tracks = vec![track(4), track(5)];
+    let _ = model.player_action(Player::Play(0));
+    let _ = model.update(Message::Navigate(Page::Queue));
+    assert!(model.player.queue.context.is_some());
+    let _ = model.update(Message::Player(Player::Play(4)));
+    assert_eq!(model.player.queue.current(), Some(&track(3)));
+    assert_eq!(model.player.queue.upcoming(true), Some(&track(0)));
+    assert!(model.player.queue.context.is_none());
+    assert!(model.player.catalog_list.is_none());
+
+    model.player.active = true;
+    model.player.playing = true;
+    let _ = model.audio(model.native.revision(), PlaybackEvent::Started(60_000));
+    assert!(model.player.ahead.matches(&track(0)));
+    let _ = model.audio(model.native.revision(), PlaybackEvent::Ended);
+    assert_eq!(model.player.queue.current(), Some(&track(0)));
+    for id in [4, 1, 2, 3, 0] {
+        let _ = model.player_action(Player::Key(MediaKey::Next));
+        assert_eq!(model.player.queue.current(), Some(&track(id)));
+    }
+    assert_eq!(model.player.queue.tracks, [0, 4, 1, 2, 3].map(track));
+}
+
+#[tokio::test]
+async fn resuming_the_current_row_from_queue_preserves_position_and_leaves_home() {
+    use futures::StreamExt;
+    use iced_runtime::{Action::Output, task::into_stream};
+
+    let (_temp, mut model, _) = playing();
+    model.config.preload_next = false;
+    model.player.queue.tracks.truncate(1);
+    model
+        .player
+        .queue
+        .play_from(Queue::restore(vec![track(0), track(5)], 0), None, false);
+    model.player.position = 15_000;
+    let snapshot = model.player.queue.snapshot(Clone::clone);
+    model.db.save_playback(snapshot, 0).await.unwrap();
+    let _ = model.update(Message::Navigate(Page::Queue));
+    for (playing, next) in [(false, 5), (true, 0)] {
+        let task = model.player_action(Player::Play(0));
+        assert_eq!(model.player.is_playing(), playing);
+        assert_eq!(model.player.position, 15_000);
+        assert_eq!(model.player.queue.upcoming(true), Some(&track(next)));
+        let Some(Output(Message::Saved(result))) = into_stream(task).unwrap().next().await else {
+            panic!("missing playback checkpoint");
+        };
+        result.unwrap();
+        let _ = model.saved(Ok(()));
+        let (restored, position) = model.db.playback(false).await.unwrap();
+        assert_eq!(position, 15_000);
+        assert_eq!(restored.context.is_none(), playing);
+    }
+    assert!(!model.can_skip(true));
+}
+
+#[tokio::test]
+async fn queue_selection_leaves_smart_continuation_and_explicit_repeat_in_control() {
+    let (_temp, mut model, _) = playing();
+    model.catalog.tracks = vec![track(0), track(5)];
+    let _ = model.player_action(Player::Play(0));
+    model.config.smart_queue = true;
+    let _ = model.player_action(Player::SelectQueued(3));
+    assert!(model.player.queue.upcoming(true).is_none());
+    model.player.active = true;
+    model.player.playing = true;
+    let _ = model.audio(model.native.revision(), PlaybackEvent::Started(60_000));
+    let _ = model.audio(model.native.revision(), PlaybackEvent::Ended);
+    assert!(model.player.searching());
+    let ticket = model.player.continuation.ticket;
+    let _ = model.suggested(ticket, Ok(vec![track(6)]));
+    assert_eq!(model.player.queue.current(), Some(&track(6)));
+
+    let _ = model.preference(preferences::Action::SmartQueue(false));
+    assert_eq!(model.player.queue.upcoming(true), Some(&track(0)));
+    let _ = model.player_action(Player::Repeat);
+    let _ = model.player_action(Player::SelectQueued(2));
+    assert_eq!(model.player.queue.upcoming(true), Some(&track(2)));
+}
+
+#[tokio::test]
 async fn end_and_preload_use_the_same_source_and_respect_repeat_one() {
     let (_temp, mut model) = search();
     model.config.smart_queue = true;

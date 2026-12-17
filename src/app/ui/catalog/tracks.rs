@@ -68,8 +68,9 @@ fn track_row<'a>(model: &'a Model, index: usize, track: &'a Track) -> View<'a> {
         (None, bookmark_action(model, track, index))
     } else {
         let new_search = matches!(model.catalog.page, Page::Search(_)) && !model.follows_catalog();
-        let play = if current
-            && (queue || player.starting() || player.active && (player.playing || !new_search))
+        let play = if !queue
+            && current
+            && (player.starting() || player.active && (player.playing || !new_search))
         {
             Player::Key(MediaKey::Toggle)
         } else {

@@ -69,11 +69,9 @@ impl Queue {
         self.context.as_ref()?.search_end
     }
 
-    pub(super) fn leave_search(&mut self) {
-        if self.search_end().is_some() {
-            self.context = None;
-            self.projected_played = false;
-        }
+    pub(super) fn leave_catalog(&mut self) {
+        self.context = None;
+        self.projected_played = false;
     }
 
     fn start_list(
@@ -86,6 +84,7 @@ impl Queue {
         let Some(track) = list.current() else {
             return;
         };
+        self.queued_repeat = None;
         // A past occurrence must never turn the rest of the history into requests.
         let existing = self.tracks.iter().position(|t| t.id == track.id);
         let replay = existing.and_then(|slot| self.take_past(slot)).is_some();
@@ -132,11 +131,13 @@ impl Queue {
     }
 
     pub fn play_queued(&mut self, slot: usize) -> bool {
-        let Some(track) = self.take_past(slot) else {
-            return self.select(slot);
-        };
-        self.leave_search();
-        self.insert_current(track);
+        if let Some(track) = self.take_past(slot) {
+            self.insert_current(track);
+        } else if !self.select(slot) {
+            return false;
+        }
+        self.leave_catalog();
+        self.queued_repeat = (self.repeat == Repeat::Off).then_some(Repeat::All);
         true
     }
 
@@ -173,10 +174,11 @@ impl Queue {
         available: impl Fn(&Track) -> bool,
     ) -> Option<Destination> {
         let current = self.current()?;
-        if ended && self.repeat == Repeat::One {
+        let repeat = self.repeat_mode();
+        if ended && repeat == Repeat::One {
             return available(current).then_some(Destination::Visible(self.rank()));
         }
-        let wrap = self.repeat == Repeat::All;
+        let wrap = repeat == Repeat::All;
         let Some(context) = self.context.as_deref() else {
             return self
                 .destination_rank(forward, wrap, available)

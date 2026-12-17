@@ -333,7 +333,7 @@ async fn queue_rows_and_clear_dispatch_distinct_playback_actions() {
     let press = |label: &str| click(&renderer, view(&model, &window), label, Button::Left).1;
     assert!(matches!(
         press("Первая").as_slice(),
-        [Msg::Player(Player::Key(MediaKey::Toggle))]
+        [Msg::Player(Player::SelectQueued(0))]
     ));
     assert!(matches!(
         press("Вторая").as_slice(),

@@ -49,7 +49,7 @@ impl Playback {
             speed: f32::from(player.speed) / f32::from(NORMAL_SPEED),
             volume: model.config.volume,
             shuffle: player.queue.shuffle,
-            repeat: match player.queue.repeat {
+            repeat: match player.queue.repeat_mode() {
                 Repeat::Off => "off",
                 Repeat::One => "one",
                 Repeat::All => "all",

@@ -138,6 +138,7 @@ impl Model {
             }
             Action::SmartQueue(on) => {
                 self.config.smart_queue = on;
+                self.player.queue.set_queue_loop(!on);
                 return self.refresh_suggestions();
             }
             Action::SearchArtists(on) => {
