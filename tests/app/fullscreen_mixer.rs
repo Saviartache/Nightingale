@@ -1,6 +1,7 @@
 use super::*;
 use crate::i18n::Language;
 use crate::storage::LineEffects;
+use uikit::layout::gap;
 
 #[tokio::test]
 async fn effects_icon_has_no_backplate_when_active_or_hovered() {
@@ -110,7 +111,23 @@ async fn live_mixer_combines_effects_and_resets_only_the_lines() {
         );
         tap(&mut model, &glyph::UNDO.to_string());
         assert_eq!(model.config.pixel_grid, original);
-        tap(&mut model, &glyph::CLOSE.to_string());
+        let panel = fullscreen::view(&model, 0.0);
+        let labels = render::labels(&renderer, panel, AREA);
+        let (_, title) = labels
+            .0
+            .iter()
+            .find(|(t, _)| t == lang.line_effects())
+            .unwrap();
+        let center = Point::new(
+            title.x - gap::LG - uikit::window::TRAFFIC_LIGHT_SIZE / 2.0,
+            title.center_y(),
+        );
+        let panel = fullscreen::view(&model, 0.0);
+        let target = Target("close light", Some(center));
+        let (_, captured, messages) = interact(&renderer, panel, target, Button::Left, AREA);
+        assert!(captured);
+        let [close]: [_; 1] = messages.try_into().expect("single close action");
+        let _ = model.update(close);
         assert!(!model.fullscreen.effects_open && model.fullscreen.open());
     }
 }

@@ -31,7 +31,7 @@ pub(super) fn view(model: &Model) -> View<'_> {
         Card::new(updates::view(model)),
         Card::new(obs::view(model)),
         Card::new(pixel_grid::view(lang, model.config.pixel_grid)),
-        Card::new(line_effects::view(model, None)),
+        Card::new(line_effects::view(model, false)),
         Card::new(providers(model)),
         Card::new(playback::network(model)),
         Card::new(menu(model)),

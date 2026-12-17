@@ -42,7 +42,7 @@ fn check_centers(toolbar: Layout<'_>, rgba: &[u8], width: u32) {
         let bounds = control.bounds();
         assert_eq!(bounds.center_y(), toolbar.bounds().center_y());
 
-        // Only the four square icons have symmetric ink. Labels can have descenders.
+        // The frame owns close. Only the two step arrows and reset remain here.
         if bounds.size() != Size::new(CONTROL, CONTROL) {
             continue;
         }
@@ -58,5 +58,5 @@ fn check_centers(toolbar: Layout<'_>, rgba: &[u8], width: u32) {
         let bottom = rows.clone().rev().position(painted).unwrap();
         assert!(top.abs_diff(bottom) <= 2, "{bounds:?} {top} {bottom}");
     }
-    assert_eq!(icons, 4);
+    assert_eq!(icons, 3);
 }

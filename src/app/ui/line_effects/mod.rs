@@ -9,10 +9,9 @@ use uikit::layout::{Grid, Sizable};
 use uikit::widgets::column;
 use uikit::widgets::{Slider, slider};
 
-pub(super) fn view(model: &Model, close: Option<Msg>) -> View<'static> {
+pub(super) fn view(model: &Model, floating: bool) -> View<'static> {
     let lang = model.config.language;
     let grid = model.config.pixel_grid;
-    let floating = close.is_some();
     let columns = if floating { 2 } else { 4 };
     let (defaults, sliders) = if let Some(i) = model.line_focus {
         let mut reset = grid.effects;
@@ -24,18 +23,16 @@ pub(super) fn view(model: &Model, close: Option<Msg>) -> View<'static> {
     let reset = Button::icon(glyph::UNDO)
         .variant(ButtonVariant::Neutral)
         .on_press_maybe((grid.effects != defaults).then(|| change(grid, defaults)));
-    let title = Label::title(lang.line_effects()).width(Fill);
-    let header = action_row![
-        title,
-        reset,
-        close.map(|msg| Button::tool(glyph::CLOSE, msg))
-    ];
     let tabs = individual::tabs(lang, model.line_focus);
-    let panel = column![header, tabs, sliders].spacing(gap::SM).width(Fill);
     if floating {
-        ScrollList::panel(panel).limited(630.0).into()
+        let content = column![action_row![tabs, reset], sliders].spacing(gap::SM);
+        ScrollList::panel(content).limited(630.0).into()
     } else {
-        panel.into()
+        let header = action_row![Label::title(lang.line_effects()).width(Fill), reset];
+        column![header, tabs, sliders]
+            .spacing(gap::SM)
+            .width(Fill)
+            .into()
     }
 }
 

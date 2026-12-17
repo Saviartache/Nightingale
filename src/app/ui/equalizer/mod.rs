@@ -6,18 +6,19 @@ use super::*;
 use crate::app::equalizer::Action;
 use crate::core::equalizer::{Equalizer, FREQUENCIES, LIMIT, Preset};
 use uikit::widgets::media::{Bands, EqualizerBar};
-use uikit::widgets::{Toggle, column};
+use uikit::widgets::{DialogFrame, Toggle, column};
 
 const WIDTH: f32 = 528.0;
-const HEIGHT: f32 = 212.0;
+const HEIGHT: f32 = 212.0 + uikit::window::HEADER_HEIGHT;
 const CONTROL: f32 = 28.0;
 
 pub(super) fn overlay<'a>(model: &Model, content: impl Into<View<'a>>) -> View<'a> {
+    let title = model.config.language.equalizer();
     uikit::widgets::overlay::floating(
         content,
         model.equalizer_focus.map(|_| controls(model)),
         uikit::Size::new(WIDTH, HEIGHT),
-        Msg::Equalizer(Action::Toggle),
+        DialogFrame::new(title, Msg::Equalizer(Action::Toggle)),
     )
 }
 
@@ -79,10 +80,10 @@ fn toolbar(lang: Language, eq: Equalizer) -> View<'static> {
     let auto = Toggle::new(eq.automatic())
         .label(lang.auto_level())
         .on_toggle(|auto| Msg::Equalizer(Action::Auto(auto)));
-    bar(lang, eq, lang.equalizer()).height(CONTROL).controls(
+    bar(lang, eq, lang.enabled()).height(CONTROL).controls(
         [false, true].map(|next| Msg::Equalizer(Action::Cycle(next))),
         Msg::Equalizer(Action::Select(Preset::Flat)),
         auto,
-        Some(Msg::Equalizer(Action::Toggle)),
+        None,
     )
 }

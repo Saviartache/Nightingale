@@ -5,10 +5,10 @@ use super::*;
 use crate::app::fullscreen::Action;
 #[cfg(all(test, feature = "desktop-test"))]
 pub(super) use uikit::tokens::media::THEME;
-use uikit::widgets::Stack;
 use uikit::widgets::media::Mode;
 use uikit::widgets::media::stage::{Controls, Stage};
 use uikit::widgets::visualizer::{Grid, Slot};
+use uikit::widgets::{DialogFrame, Stack, overlay};
 
 pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
     let lang = model.config.language;
@@ -33,9 +33,13 @@ pub(super) fn view(model: &Model, corner: f32) -> View<'_> {
         || model.notice.is_some();
     let mut layers = Stack::with_capacity(2).push(stage);
     if model.fullscreen.effects_open {
-        let toggle = Msg::Screen(Action::ToggleEffects);
-        let content = line_effects::view(model, Some(toggle.clone()));
-        layers = layers.push(uikit::widgets::overlay::popover(content, 388., toggle));
+        let frame = DialogFrame::new(lang.line_effects(), Msg::Screen(Action::ToggleEffects))
+            .padding([gap::XS, gap::MD]);
+        layers = layers.push(overlay::popover(
+            line_effects::view(model, true),
+            388.,
+            frame,
+        ));
     }
     grid.view(layers, pinned)
 }
