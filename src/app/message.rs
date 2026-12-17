@@ -155,6 +155,7 @@ pub enum Message {
     ToggleLyrics,
     RetryLyrics,
     OpenLyrics,
+    ReadLyrics(uikit::widgets::media::lyrics::Action),
     LyricsLoaded(u64, super::lyrics::Response),
     LyricsTiming(u64, u64, Option<Arc<[u64]>>),
     LyricsFrame,

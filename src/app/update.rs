@@ -237,6 +237,7 @@ impl Model {
             M::ToggleLyrics => return self.toggle_lyrics(),
             M::RetryLyrics => self.lyrics.reset(),
             M::OpenLyrics => return self.lyrics.open(),
+            M::ReadLyrics(action) => self.read_lyrics(action),
             M::LyricsLoaded(ticket, result) => self.lyrics.loaded(ticket, result),
             M::LyricsTiming(ticket, duration, times) => self.lyrics.timed(ticket, duration, times),
             M::Navigate(tab @ (Page::Home | Page::Service(_))) => return self.find(Some(tab)),

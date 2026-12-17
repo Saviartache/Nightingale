@@ -21,13 +21,11 @@ pub(super) fn view(model: &Model, scale: Scale) -> View<'_> {
         return Panel::status(title, EmptyState::message(lang.no_track())).view(scale);
     }
     let panel = match &model.lyrics.status {
-        Status::Ready(_) if model.lyrics.synchronizing() => Panel::status(
-            title,
-            EmptyState::message(lang.syncing_lyrics()).icon(glyph::SPINNER),
-        ),
         Status::Ready(song) => {
             let cue = model.lyrics_cue(song);
+            let follow = model.lyrics.has_timing().then(|| lang.follow_lyrics());
             Panel::synced(title, &song.lyrics.lines, cue.current, cue.progress)
+                .scrollable(&model.lyrics.reader, Msg::ReadLyrics, follow)
                 .track(&song.title, &song.artist)
         }
         Status::Idle | Status::Loading(_) => {

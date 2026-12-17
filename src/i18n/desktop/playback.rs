@@ -14,7 +14,7 @@ labels! {
     search_queue: "Поиск в очереди", "Search queue";
     lyrics: "Текст песни", "Lyrics";
     finding_lyrics: "Ищем текст на Genius…", "Searching Genius for lyrics…";
-    syncing_lyrics: "Синхронизируем строки…", "Syncing lyrics…";
+    follow_lyrics: "Вернуться к текущей строке", "Follow playback";
     lyrics_missing: "Текст не найден на Genius", "No lyrics found on Genius";
     lyrics_metadata: "Проверьте название трека и исполнителя", "Check the track title and artist";
     lyrics_failed: "Не удалось загрузить текст с Genius", "Couldn’t load lyrics from Genius";

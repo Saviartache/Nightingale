@@ -8,6 +8,7 @@ use crate::plugins::providers::web;
 use std::sync::Arc;
 use std::time::Duration;
 use uikit::time::Instant;
+use uikit::widgets::media::lyrics::Reader;
 
 #[cfg(test)]
 #[path = "../../tests/app/lyrics.rs"]
@@ -34,6 +35,7 @@ pub(super) struct State {
     search: Option<reqwest::Url>,
     timing: timing::Timing,
     clock: clock::Clock,
+    pub(super) reader: Reader,
     pub(super) status: Status,
 }
 
@@ -57,6 +59,7 @@ impl State {
         }
         self.timing = Default::default();
         self.clock = Default::default();
+        self.reader = Reader::default();
         self.status = Status::Idle;
     }
 

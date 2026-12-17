@@ -3,6 +3,8 @@ use crate::app::fullscreen::Action;
 use crate::app::lyrics::Status;
 use crate::i18n::Language;
 use crate::lyrics::Song;
+use uikit::mouse::ScrollDelta;
+use uikit::widgets::media::lyrics::Action as Read;
 
 #[tokio::test]
 async fn unavailable_lyrics_ignore_clicks_in_every_player_size() {
@@ -66,6 +68,71 @@ async fn lyrics_and_queue_do_not_share_content_and_genius_opens_the_source() {
             assert!(matches!(messages.as_slice(), [Msg::OpenLyrics]));
         }
     }
+}
+
+#[tokio::test]
+async fn wheel_and_trackpad_move_the_lyrics_without_seeking_or_showing_a_fake_sync_action() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let window = chrome::Window::default();
+    model.player.queue.push(remote_track());
+    model.player.position = 123_000;
+    let _ = model.update(Msg::ToggleLyrics);
+    model.lyrics.status = Status::Ready(Arc::new(Song {
+        title: "Stars".into(),
+        artist: "Example".into(),
+        lyrics: "First\nSecond\nThird\nFourth\nFifth\nLast".into(),
+        url: "https://genius.com/Example-stars-lyrics".into(),
+    }));
+    let mut messages = Vec::new();
+    {
+        let mut panel = view(&model, &window);
+        let mut tree = Tree::new(panel.as_widget());
+        let widget = panel.as_widget_mut();
+        let node = widget.layout(&mut tree, &renderer, &Limits::new(Size::ZERO, AREA));
+        let layout = Layout::new(&node);
+        let mut target = Target("First", None);
+        widget.operate(&mut tree, layout, &renderer, &mut target);
+        let cursor = Cursor::Available(target.1.unwrap());
+        for delta in [
+            ScrollDelta::Lines { x: 0., y: -1. },
+            ScrollDelta::Pixels { x: 0., y: -24. },
+            ScrollDelta::Pixels { x: 0., y: -24. },
+        ] {
+            let mut shell = Shell::new(&mut messages);
+            widget.update(
+                &mut tree,
+                &Event::Mouse(Mouse::WheelScrolled { delta }),
+                layout,
+                cursor,
+                &renderer,
+                &mut clipboard::Null,
+                &mut shell,
+                &node.bounds(),
+            );
+            assert!(shell.is_event_captured());
+        }
+    }
+    assert_eq!(messages.len(), 2);
+    for msg in messages {
+        assert!(matches!(msg, Msg::ReadLyrics(Read::Scroll(1))));
+        let _ = model.update(msg);
+    }
+    assert_eq!(model.lyrics.reader.line(), Some(2));
+    assert_eq!(model.player.position, 123_000);
+    let labels = render::labels(&renderer, view(&model, &window), AREA);
+    let follow = glyph::REFRESH.to_string();
+    assert!(!labels.0.iter().any(|(s, _)| s == &follow));
+    let (_, events) = click(
+        &renderer,
+        view(&model, &window),
+        &glyph::CHEVRON_UP.to_string(),
+        Button::Left,
+    );
+    assert!(matches!(
+        events.as_slice(),
+        [Msg::ReadLyrics(Read::Scroll(-1))]
+    ));
 }
 
 #[tokio::test]

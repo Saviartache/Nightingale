@@ -1,8 +1,11 @@
 use crate::lyrics::matching::key;
 
+const MAX_SPLIT_MS: u64 = 12_000;
+
 struct Transcript {
     text: String,
     cues: Vec<(usize, u64)>,
+    word_ends: Vec<usize>,
 }
 
 fn timestamp(value: &str) -> Option<u64> {
@@ -33,6 +36,7 @@ impl Transcript {
         }
         let mut text = String::new();
         let mut cues = Vec::new();
+        let mut word_ends = Vec::new();
         for line in lrc.lines().map(str::trim).filter(|s| !s.is_empty()) {
             let (tag, words) = line.strip_prefix('[')?.split_once(']')?;
             if tag.starts_with(|c: char| c.is_ascii_alphabetic()) {
@@ -50,21 +54,84 @@ impl Transcript {
                 return None;
             }
             cues.push((text.len(), at));
-            text.push_str(&key(words));
+            for word in words.split_whitespace() {
+                text.push_str(&key(word));
+                word_ends.push(text.len());
+            }
         }
         cues.push((text.len(), end));
-        (!text.is_empty()).then_some(Self { text, cues })
+        (!text.is_empty()).then_some(Self {
+            text,
+            cues,
+            word_ends,
+        })
     }
 
-    fn at(&self, offset: usize) -> u64 {
+    fn match_line(&self, cursor: usize, words: &str) -> Option<usize> {
+        let end = cursor + words.len();
+        if !words.is_empty()
+            && self.text[cursor..].starts_with(words)
+            && self.word_ends.binary_search(&end).is_ok()
+        {
+            return Some(end);
+        }
+        // A spelling variant may cover several cues. Only compare at the
+        // current position so a repeated phrase cannot skip ahead to a chorus.
+        let next = self.cues.partition_point(|&(pos, _)| pos <= cursor);
+        let &(stop, _) = self.cues[next..]
+            .iter()
+            .take(4)
+            .min_by_key(|&&(pos, _)| pos.abs_diff(end))?;
+        similar(words, &self.text[cursor..stop]).then_some(stop)
+    }
+
+    fn is_break(&self, cursor: usize) -> bool {
+        let first = self.cues.partition_point(|&(pos, _)| pos < cursor);
+        self.cues
+            .get(first + 1)
+            .is_some_and(|&(pos, _)| pos == cursor)
+    }
+
+    fn at(&self, offset: usize) -> Option<u64> {
         // A single LRC cue may span multiple lines on Genius. Blank cues
         // mark instrumental breaks and end the preceding interpolation.
         let next = self.cues.partition_point(|&(pos, _)| pos <= offset);
         let (start, time) = self.cues[next - 1];
+        if offset == start {
+            return Some(time);
+        }
         let (stop, until) = self.cues[next];
-        let span = (until - time).min(10_000);
-        time + span * (offset - start) as u64 / (stop - start) as u64
+        let span = until - time;
+        (span <= MAX_SPLIT_MS)
+            .then(|| time + span * (offset - start) as u64 / (stop - start) as u64)
     }
+}
+
+// Compare the longest common subsequence of short phrases so a spelling
+// variant or a misplaced backing vocal still uses the original cue.
+fn similar(words: &str, candidate: &str) -> bool {
+    const MAX_LENGTH: usize = 128;
+    let length = words.chars().count();
+    let other_length = candidate.chars().count();
+    let limit = length / 5;
+    if !(8..=MAX_LENGTH).contains(&length) || length.abs_diff(other_length) > limit {
+        return false;
+    }
+    let letters: Vec<_> = words.chars().collect();
+    let mut row = [0; MAX_LENGTH + 1];
+    for ch in candidate.chars() {
+        let mut prev = 0;
+        for (j, &other) in letters.iter().enumerate() {
+            let common = if ch == other {
+                prev + 1
+            } else {
+                row[j].max(row[j + 1])
+            };
+            prev = row[j + 1];
+            row[j + 1] = common;
+        }
+    }
+    row[length] + limit >= length.max(other_length)
 }
 
 pub(super) fn starts(lrc: &str, lines: &[String], end: u64) -> Option<Vec<u64>> {
@@ -72,44 +139,45 @@ pub(super) fn starts(lrc: &str, lines: &[String], end: u64) -> Option<Vec<u64>> 
     let mut starts = Vec::with_capacity(lines.len());
     let mut cursor = 0;
     let mut matches = 0;
-    let mut covered = 0;
     for (index, line) in lines.iter().enumerate() {
         let words = key(line);
-        if words.is_empty() {
-            continue;
-        }
-        // Bound the lookahead so a variant line cannot jump to a later chorus.
-        let rest = &timed.text[cursor..];
-        let window = &rest[..rest.floor_char_boundary((words.len() + 512).min(rest.len()))];
-        let Some(skip) = window.find(&words) else {
+        let Some(stop) = timed.match_line(cursor, &words) else {
+            // Only a single short ad-lib may be absent from the transcript.
+            if index != starts.len() || words.chars().count() > 5 || timed.is_break(cursor) {
+                return None;
+            }
             continue;
         };
-        let at = timed.at(cursor + skip);
-        interpolate(&mut starts, index, at)?;
+        let at = timed.at(cursor)?;
+        if starts.len() < index {
+            add_ad_lib(&mut starts, at)?;
+        }
+        if starts.last().is_some_and(|&prev| prev >= at) {
+            return None;
+        }
         starts.push(at);
-        cursor += skip + words.len();
-        covered += words.len();
+        cursor = stop;
         matches += 1;
     }
-    if matches * 2 < lines.len() || covered * 2 < timed.text.len() {
+    if matches * 2 <= lines.len() || cursor != timed.text.len() {
         return None;
     }
-    let last = *starts.last()?;
-    let tail = (lines.len() - starts.len()) as u64 + 1;
-    interpolate(&mut starts, lines.len(), end.min(last + tail * 4000))?;
+    if starts.len() < lines.len() {
+        let last = *starts.last()?;
+        add_ad_lib(&mut starts, end.min(last + 8_000))?;
+    }
     Some(starts)
 }
 
-fn interpolate(starts: &mut Vec<u64>, to: usize, until: u64) -> Option<()> {
-    let gaps = (to - starts.len()) as u64 + 1;
+fn add_ad_lib(starts: &mut Vec<u64>, until: u64) -> Option<()> {
     let from = starts
         .last()
         .copied()
-        .unwrap_or_else(|| until.saturating_sub(gaps * 4000));
+        .unwrap_or_else(|| until.saturating_sub(8_000));
     let span = until.checked_sub(from)?;
-    if (gaps > 1 || !starts.is_empty()) && span < gaps {
+    if !(2..=MAX_SPLIT_MS).contains(&span) {
         return None;
     }
-    starts.extend((1..gaps).map(|i| from + i * span / gaps));
+    starts.push(from + span / 2);
     Some(())
 }

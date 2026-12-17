@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::{Bootstrap, Message, Page, Storage};
+use uikit::widgets::media::lyrics::Action;
 
 fn track(title: &str, artist: &str) -> Track {
     Track {
@@ -132,6 +133,40 @@ async fn background_lookup_disables_missing_lyrics_and_rechecks_after_a_track_ch
     model.lyrics.loaded(model.lyrics.ticket, Ok(None));
     let _ = model.sync_lyrics(&mut window);
     assert!(!model.catalog.lyrics_open && !model.lyrics_enabled(false));
+}
+
+#[tokio::test]
+async fn manual_reading_survives_late_cues_and_seeks_until_resumed_or_the_song_changes() {
+    let temp = tempfile::tempdir().unwrap();
+    let boot = Bootstrap::isolated(Storage::at(temp.path().join("store")).unwrap()).unwrap();
+    let (mut model, _) = Arc::new(boot).start().unwrap();
+    let mut window = chrome::Window::default();
+    model.player.queue.push(track("Stars", "Artist"));
+    let _search = model.sync_lyrics(&mut window).unwrap();
+    let ticket = model.lyrics.ticket;
+    model.lyrics.loaded(ticket, Ok(Some(song())));
+    let _ = model.update(Message::ToggleLyrics);
+    model.player.duration = 146_000;
+    model.player.position = 120_000;
+    let _timing = model.sync_lyrics(&mut window).unwrap();
+    assert_eq!(model.lyrics_cue(&song()).current, Some(0));
+    let _ = model.update(Message::ReadLyrics(Action::Scroll(1)));
+    assert_eq!(model.lyrics.reader.line(), Some(1));
+    assert_eq!(model.player.position, 120_000);
+    model
+        .lyrics
+        .timed(ticket, 146_000, Some(Arc::from([5_000, 20_000])));
+    model.player.position = 10_000;
+    assert!(model.sync_lyrics(&mut window).is_none());
+    assert_eq!(model.lyrics.reader.line(), Some(1));
+    let _ = model.update(Message::ReadLyrics(Action::Follow));
+    assert_eq!(model.lyrics.reader.line(), None);
+    assert_eq!(model.lyrics_cue(&song()).current, Some(0));
+    let _ = model.update(Message::ReadLyrics(Action::Scroll(1)));
+    model.player.queue.tracks[0].title = "Other track".into();
+    let _next = model.sync_lyrics(&mut window).unwrap();
+    assert_eq!(model.lyrics.reader.line(), None);
+    assert!(!model.lyrics.has_timing());
 }
 
 #[tokio::test]

@@ -83,6 +83,38 @@ fn refuses_unusable_data_and_unrelated_lyrics() {
 }
 
 #[test]
+fn incomplete_timestamps_do_not_invent_a_tempo_for_a_missing_verse() {
+    let lrc = "[00:05] Dawn\n[00:08] Rain\n[00:12] Snow\n[00:42] Light\n[00:45] Stars";
+    let partial = ["Dawn", "Rain", "Snow", "A", "B", "C", "Light", "Stars"];
+    assert!(timings(lrc, &partial).is_none());
+    let tail = ["Dawn", "Rain", "Snow", "Light", "Stars", "A", "B", "C"];
+    assert!(timings(lrc, &tail).is_none());
+    let interlude = ["Dawn", "Rain", "Snow", "Oh!", "Light", "Stars"];
+    assert!(timings(lrc, &interlude).is_none());
+    let break_marker = "[00:05] Dawn\n[00:08] Rain\n[00:10]\n[00:16] Stars";
+    assert!(timings(break_marker, &["Dawn", "Rain", "Oh!", "Stars"]).is_none());
+    let untimed_verse = "[00:05] Dawn Rain Snow Light\n[00:42] Stars";
+    assert!(timings(untimed_verse, &["Dawn", "Rain", "Snow", "Light", "Stars"]).is_none());
+}
+
+#[test]
+fn variant_spelling_uses_the_line_timestamp_even_after_an_instrumental() {
+    let lrc = "[00:05] Dawn\n[00:08]\n[00:35] My favourite colour\n[00:39] Stars";
+    assert_eq!(
+        timings(lrc, &["Dawn", "My favorite colour", "Stars"]),
+        Some(vec![5_000, 35_000, 39_000])
+    );
+}
+
+#[test]
+fn mismatched_refrains_and_partial_words_are_not_timing_anchors() {
+    let lrc = "[00:05] Stars\n[00:12] Skylight\n[00:19] Moonlight";
+    assert!(timings(lrc, &["Star", "Sky", "Moon"]).is_none());
+    let lrc = "[00:02] Start\n[00:12] Day\n[00:24] Night\n[00:42] Dawn\n[00:48] End";
+    assert!(timings(lrc, &["Start", "Dawn", "End"]).is_none());
+}
+
+#[test]
 fn rejects_wrong_record_or_duration_even_if_the_words_match() {
     let response = json!({
         "trackName": "Song",
