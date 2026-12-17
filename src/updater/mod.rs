@@ -1,3 +1,7 @@
+#[cfg(unix)]
+mod archive;
+#[cfg(target_os = "macos")]
+mod bundle;
 mod download;
 mod release;
 mod replace;

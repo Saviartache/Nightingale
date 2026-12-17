@@ -5,7 +5,7 @@ use serde::Deserialize;
 #[path = "../../tests/updater/release.rs"]
 mod tests;
 
-const MAX_BINARY: u64 = 256 * 1024 * 1024;
+pub(super) const MAX_BINARY: u64 = 256 * 1024 * 1024;
 const DOWNLOADS: &str = "https://github.com/Saviartache/Nightingale/releases/download";
 
 #[derive(Clone, Debug)]
@@ -32,12 +32,11 @@ struct Asset {
     digest: Option<String>,
 }
 
-pub(super) fn binary(os: &str, arch: &str) -> Result<&'static str, Error> {
+pub(super) fn package(os: &str, arch: &str) -> Result<&'static str, Error> {
     match (os, arch) {
         ("windows", "x86_64") => Ok("Nightingale.exe"),
-        ("linux", "x86_64") => Ok("Nightingale-linux-x64"),
-        ("macos", "aarch64") => Ok("Nightingale-macos-arm64"),
-        ("macos", "x86_64") => Ok("Nightingale-macos-x64"),
+        ("linux", "x86_64") => Ok("Nightingale-linux-x64.tar.gz"),
+        ("macos", "aarch64") => Ok("Nightingale-macos-arm64.zip"),
         _ => Err(Error::Unsupported),
     }
 }

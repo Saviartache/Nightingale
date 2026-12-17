@@ -10,8 +10,8 @@ To switch to English, open **Настройки → Язык** and select **Engl
 
 [![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-2563EB?style=flat-square&labelColor=242938&logo=rust&logoColor=white)](rust-toolchain.toml)
 [![Windows x64](https://img.shields.io/badge/Windows-x64-2563EB?style=flat-square&labelColor=242938)](https://github.com/Saviartache/Nightingale/releases/latest/download/Nightingale.exe)
-[![macOS arm64 и x64](https://img.shields.io/badge/macOS-arm64%20%7C%20x64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#запуск)
-[![Linux x64](https://img.shields.io/badge/Linux-x64-2563EB?style=flat-square&labelColor=242938)](https://github.com/Saviartache/Nightingale/releases/latest/download/Nightingale-linux-x64)
+[![macOS ARM64](https://img.shields.io/badge/macOS-ARM64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#запуск)
+[![Linux x64](https://img.shields.io/badge/Linux-x64-2563EB?style=flat-square&labelColor=242938)](docs/packaging.md#запуск)
 [![Android ARM64](https://img.shields.io/badge/Android-ARM64-2563EB?style=flat-square&labelColor=242938)](docs/ANDROID.md)
 
 [Быстрый старт](#быстрый-старт) · [Возможности](#возможности) · [Технологии](#технологии) · [Сборка](#сборка-из-исходников) · [Документация](#документация)
@@ -77,8 +77,11 @@ To switch to English, open **Настройки → Язык** and select **Engl
 ```sh
 git clone --recurse-submodules git@github.com:Saviartache/Nightingale.git
 cd Nightingale
-./scripts/run.sh
+./scripts/build.sh
 ```
+
+Сборка появится в `dist/`. На Mac откройте `dist/Nightingale.app`.
+Для запуска из исходников используйте `./scripts/run.sh`.
 
 ## Документация
 

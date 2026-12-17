@@ -3082,6 +3082,7 @@ dependencies = [
  "roxmltree",
  "rusqlite",
  "rust-ui-kit",
+ "rustix 1.1.6",
  "rustls",
  "security-framework",
  "serde",

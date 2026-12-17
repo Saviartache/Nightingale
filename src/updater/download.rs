@@ -16,7 +16,7 @@ const METADATA_LIMIT: usize = 1024 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub(crate) async fn check() -> Result<Option<Release>, Error> {
-    let name = release::binary(OS, ARCH)?;
+    let name = release::package(OS, ARCH)?;
     let data = latest(&network::update_client()?).await?;
     release::parse(&data, env!("CARGO_PKG_VERSION"), name)
 }
@@ -99,7 +99,12 @@ async fn verify(
 
 pub(crate) async fn download(release: Release) -> Result<Prepared, Error> {
     let client = network::update_client()?;
-    stage(&client, &release, std::env::current_exe()?).await
+    let prepared = stage(&client, &release, std::env::current_exe()?).await?;
+    #[cfg(unix)]
+    let prepared = tokio::task::spawn_blocking(move || prepared.unpack())
+        .await
+        .map_err(|_| Error::Write)??;
+    Ok(prepared)
 }
 
 async fn stage(client: &Client, release: &Release, target: PathBuf) -> Result<Prepared, Error> {

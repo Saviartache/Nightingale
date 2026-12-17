@@ -89,12 +89,13 @@ fn platform_names_match_the_release_workflow() {
     let workflow = include_str!("../../.github/workflows/desktop.yml");
     for (os, arch, name) in [
         ("windows", "x86_64", "Nightingale.exe"),
-        ("linux", "x86_64", "Nightingale-linux-x64"),
-        ("macos", "aarch64", "Nightingale-macos-arm64"),
-        ("macos", "x86_64", "Nightingale-macos-x64"),
+        ("linux", "x86_64", "Nightingale-linux-x64.tar.gz"),
+        ("macos", "aarch64", "Nightingale-macos-arm64.zip"),
     ] {
-        assert_eq!(binary(os, arch), Ok(name));
+        assert_eq!(package(os, arch), Ok(name));
         assert!(workflow.contains(&format!("file: {name} ")));
     }
-    assert_eq!(binary("linux", "aarch64"), Err(Error::Unsupported));
+    assert_eq!(package("linux", "aarch64"), Err(Error::Unsupported));
+    assert_eq!(package("macos", "x86_64"), Err(Error::Unsupported));
+    assert!(!workflow.contains("macos-x64"));
 }

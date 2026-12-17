@@ -18,6 +18,8 @@ pub(crate) struct Prepared {
     original: File,
     fresh: NamedTempFile,
     version: String,
+    #[cfg(target_os = "macos")]
+    bundle: Option<super::bundle::Bundle>,
 }
 
 impl Prepared {
@@ -27,9 +29,11 @@ impl Prepared {
             TryLockError::WouldBlock => Error::Busy,
             TryLockError::Error(_) => Error::Write,
         })?;
-        let fresh = tempfile::Builder::new()
-            .prefix(".nightingale-")
-            .tempfile_in(target.parent().ok_or(Error::Write)?)?;
+        #[cfg(target_os = "macos")]
+        let destination = super::bundle::root(&target).unwrap_or(&target);
+        #[cfg(not(target_os = "macos"))]
+        let destination = &target;
+        let fresh = temporary_file(destination)?;
         let file = fresh.as_file().try_clone()?;
         Ok((
             Self {
@@ -37,9 +41,34 @@ impl Prepared {
                 original,
                 fresh,
                 version,
+                #[cfg(target_os = "macos")]
+                bundle: None,
             },
             file,
         ))
+    }
+
+    #[cfg(unix)]
+    pub(super) fn unpack(mut self) -> Result<Self, Error> {
+        #[cfg(target_os = "macos")]
+        if let Some(app) = super::bundle::root(&self.target) {
+            self.bundle = Some(super::bundle::Bundle::prepare(app, &self.fresh)?);
+            return Ok(self);
+        }
+        #[cfg(target_os = "macos")]
+        let member = super::bundle::EXECUTABLE;
+        #[cfg(not(target_os = "macos"))]
+        let member = "nightingale";
+        let mut binary = temporary_file(&self.target)?;
+        super::archive::extract(
+            &self.fresh,
+            member,
+            binary.as_file_mut(),
+            super::release::MAX_BINARY,
+        )?;
+        binary.as_file().sync_all()?;
+        self.fresh = binary;
+        Ok(self)
     }
 
     pub(crate) async fn restart(self) -> Result<Child, Error> {
@@ -60,6 +89,10 @@ impl Prepared {
             if previous.dev() != current.dev() || previous.ino() != current.ino() {
                 return Err(Error::Busy);
             }
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(bundle) = self.bundle {
+            return bundle.install(|| launch(&self.target, self.version));
         }
         // Reopen checks the temporary inode on Unix. Reject non-binaries before
         // execvp can fall back to interpreting a malformed executable as shell input.
@@ -92,6 +125,12 @@ impl Prepared {
             }
         }
     }
+}
+
+fn temporary_file(destination: &Path) -> Result<NamedTempFile, Error> {
+    Ok(tempfile::Builder::new()
+        .prefix(".nightingale-")
+        .tempfile_in(destination.parent().ok_or(Error::Write)?)?)
 }
 
 fn launch(target: &Path, version: String) -> io::Result<Child> {
