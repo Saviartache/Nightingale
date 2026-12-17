@@ -19,13 +19,14 @@ fn only_fullscreen_overrides_the_native_window_corners() {
 }
 
 #[test]
-fn nightingale_has_an_open_beak_and_a_visible_eye() {
+fn nightingale_sings_with_an_open_beak_and_a_musical_note() {
     let pixels = decode(APP_ICON).unwrap();
     assert_eq!(pixels.dimensions(), (256, 256));
-    assert_eq!(pixels.get_pixel(184, 56).0, [255; 4]);
-    assert_eq!(pixels.get_pixel(226, 26)[3], 255);
-    assert_eq!(pixels.get_pixel(226, 42)[3], 0);
-    assert_eq!(pixels.get_pixel(226, 55)[3], 255);
+    assert_eq!(pixels.get_pixel(34, 51)[3], 255);
+    assert_eq!(pixels.get_pixel(98, 91).0, [16, 18, 117, 255]);
+    assert_eq!(pixels.get_pixel(28, 95)[3], 255);
+    assert_eq!(pixels.get_pixel(28, 112)[3], 0);
+    assert_eq!(pixels.get_pixel(28, 127)[3], 255);
     assert_eq!(pixels.get_pixel(0, 0)[3], 0);
 }
 
@@ -37,9 +38,10 @@ fn tray_keeps_the_eye_and_wing_cutout_in_both_themes() {
     assert_eq!(size, dark_size);
     let pixel = |x: usize, y: usize| &light.as_chunks::<4>().0[y * 64 + x];
     assert_eq!(pixel(0, 0)[3], 0);
-    assert_eq!(pixel(46, 14)[3], 0);
-    assert_eq!(pixel(40, 30), &[0, 0, 0, 255]);
-    assert_eq!(pixel(19, 36)[3], 0);
+    assert_eq!(pixel(14, 17), &[0, 0, 0, 255]);
+    assert_eq!(pixel(26, 24)[3], 0);
+    assert_eq!(pixel(31, 33), &[0, 0, 0, 255]);
+    assert_eq!(pixel(39, 38)[3], 0);
     let mut edge = false;
     for (a, b) in light.as_chunks::<4>().0.iter().zip(dark.as_chunks::<4>().0) {
         assert_eq!(b, &[!a[0], !a[1], !a[2], a[3]]);

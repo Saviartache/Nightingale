@@ -52,23 +52,6 @@ fn render(tree: &Tree, side: u32, mac: bool) -> Result<Pixmap> {
     let mark = size - 2.0 * inset;
     let scale = mark / tree.size().width();
     let transform = Transform::from_scale(scale, scale).post_translate(inset, inset);
-    // Keep the eye on a pixel centre at small taskbar and Dock sizes.
-    let small;
-    let tree = if side <= 64 {
-        let unit = mark / 256.0;
-        let align = |v: f32| ((v * unit + inset).floor() + 0.5 - inset) / unit;
-        let eye = format!(
-            r#"cx="{}" cy="{}" r="{}""#,
-            align(184.0),
-            align(56.0),
-            (0.8 / unit).max(6.0)
-        );
-        let svg = ICON.replace(r#"cx="184" cy="56" r="6""#, &eye);
-        small = Tree::from_str(&svg, &Options::default())?;
-        &small
-    } else {
-        tree
-    };
     resvg::render(tree, transform, &mut image.as_mut());
     Ok(image)
 }
