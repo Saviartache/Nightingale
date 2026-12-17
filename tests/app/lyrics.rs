@@ -76,6 +76,50 @@ fn clock_tracks_speed_pause_buffering_and_backward_seeks_without_running_ahead()
     assert_eq!(clock.at(at(2_100)), 150);
 }
 
+#[test]
+fn clock_absorbs_early_and_late_audio_blocks_without_jumping_or_accumulating_drift() {
+    let start = Instant::now();
+    for speed in [50, 100, 200] {
+        let at = |ms: u64| start + Duration::from_millis(ms * 100 / u64::from(speed));
+        let mut clock = clock::Clock::default();
+        clock.sync(1_000, speed, start);
+        clock.sync(1_250, speed, at(226));
+        assert_eq!(clock.at(at(226)), 1_226);
+        assert!((1_327..1_350).contains(&clock.at(at(326))));
+        assert_eq!(clock.at(at(476)), 1_500);
+
+        assert_eq!(clock.at(at(500)), 1_524);
+        clock.sync(1_500, speed, at(500));
+        assert_eq!(clock.at(at(500)), 1_524);
+        assert!((1_600..1_624).contains(&clock.at(at(600))));
+        assert_eq!(clock.at(at(750)), 1_750);
+        clock.sync(1_750, speed, at(750));
+        let stalled = clock.at(at(5_000));
+        assert!((2_000..=2_032).contains(&stalled));
+        assert!(!clock.advancing(stalled));
+    }
+}
+
+#[test]
+fn clock_snaps_on_large_discontinuities_and_freezes_mid_correction() {
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    let mut clock = clock::Clock::default();
+    clock.sync(1_000, 100, start);
+    clock.sync(1_250, 100, at(230));
+    let paused = clock.at(at(300));
+    clock.sync(1_250, 0, at(300));
+    assert_eq!(clock.at(at(900)), paused);
+    clock.sync(1_250, 100, at(900));
+    assert_eq!(clock.at(at(920)), paused + 20);
+    clock.sync(1_500, 100, at(930));
+    assert_eq!(clock.at(at(930)), 1_500);
+    clock.sync(30_000, 100, at(960));
+    assert_eq!(clock.at(at(960)), 30_000);
+    clock.sync(100, 100, at(970));
+    assert_eq!(clock.at(at(970)), 100);
+}
+
 #[tokio::test]
 async fn untagged_local_filenames_are_not_sent_during_background_lookup() {
     let client = crate::network::client().unwrap();

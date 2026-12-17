@@ -153,9 +153,6 @@ impl App {
             self.window.motion(),
             self.model
                 .as_deref()
-                .map_or_else(Subscription::none, Model::lyrics_frames),
-            self.model
-                .as_deref()
                 .map_or_else(Subscription::none, Model::error_timer),
             uikit::tray::events().filter_map(tray::message),
             #[cfg(windows)]

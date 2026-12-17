@@ -39,7 +39,7 @@ pub(super) struct State {
     pub(super) status: Status,
 }
 
-fn credits(track: &Track) -> (&str, &str) {
+pub(super) fn credits(track: &Track) -> (&str, &str) {
     let title = track.title.trim();
     let artist = track.artist.trim();
     if (artist.is_empty()

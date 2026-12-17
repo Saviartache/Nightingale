@@ -112,7 +112,9 @@ async fn lyrics_button_next_to_queue_switches_the_same_panel_and_restores_search
     let renderer = renderer().await;
     for size in [MINI_SIZE, MINI_MIN_SIZE] {
         let (_temp, mut model) = model();
-        model.player.queue.push(remote_track());
+        let mut track = remote_track();
+        track.title = "Evening".into();
+        model.player.queue.push(track);
         let (mut window, area) = opened(size);
         let query = Msg::MiniAction(Action::Query("match".into()));
         let _ = model.mini_update(&mut window, query);
@@ -133,7 +135,9 @@ async fn lyrics_button_next_to_queue_switches_the_same_panel_and_restores_search
         assert!(!window.panels.animating() && window.panels.bands);
         let labels = render::labels(&renderer, view(&model, &window), area);
         let lang = model.config.language;
-        assert!(labels.0.iter().any(|(s, _)| s == lang.lyrics()));
+        assert!(labels.0.iter().any(|(s, _)| s == "Evening"));
+        assert!(labels.0.iter().any(|(s, _)| s == lang.finding_lyrics()));
+        assert!(labels.0.iter().all(|(s, _)| s != lang.lyrics()));
         assert!(labels.0.iter().all(|(s, _)| s != lang.queue()));
         let (_, show_queue) = hit(&window, &model, icons::QUEUE);
         let _ = model.mini_update(&mut window, show_queue);

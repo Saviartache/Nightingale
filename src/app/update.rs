@@ -35,8 +35,11 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
 
 impl App {
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
-        if matches!(message, Message::LyricsFrame) {
-            return Task::none();
+        if matches!(message, Message::ReadLyrics(_)) {
+            return self
+                .model
+                .as_mut()
+                .map_or_else(Task::none, |model| model.update(message));
         }
         let was_visible = self.mini_visible();
         let sync_tray = matches!(

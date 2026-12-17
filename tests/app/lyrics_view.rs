@@ -42,11 +42,14 @@ async fn lyrics_and_queue_do_not_share_content_and_genius_opens_the_source() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
     let window = chrome::Window::default();
-    model.player.queue.push(remote_track());
+    let mut track = remote_track();
+    track.title = "Stars".into();
+    track.artist = "Example".into();
+    model.player.queue.push(track);
     let _ = model.update(Msg::Navigate(Page::Queue));
     let _ = model.update(Msg::ToggleLyrics);
     model.lyrics.status = Status::Ready(Arc::new(Song {
-        title: "Stars".into(),
+        title: "Stars (Genius alias)".into(),
         artist: "Example".into(),
         lyrics: "[Verse]\nFirst line\nSecond line\n\n[Chorus]\nLast line".into(),
         url: "https://genius.com/Example-stars-lyrics".into(),
@@ -60,7 +63,8 @@ async fn lyrics_and_queue_do_not_share_content_and_genius_opens_the_source() {
             model.config.language = lang;
             let labels = render::labels(&renderer, view(&model, &window), AREA);
             let has = |label: &str| labels.0.iter().any(|(s, _)| s == label);
-            assert!(has(lang.lyrics()) && has("Stars") && has("Example"));
+            assert!(!has(lang.lyrics()) && has("Stars") && has("Example"));
+            assert!(!has("Stars (Genius alias)"));
             assert!(has("First line") && has("Second line"));
             assert!(!has("Verse") && !has("Chorus"));
             assert!(!has("1 / 1") && !has(&icons::PLAYLIST_REMOVE.to_string()));
@@ -93,11 +97,20 @@ async fn wheel_and_trackpad_move_the_lyrics_without_seeking_or_showing_a_fake_sy
         let layout = Layout::new(&node);
         let mut target = Target("First", None);
         widget.operate(&mut tree, layout, &renderer, &mut target);
-        let cursor = Cursor::Available(target.1.unwrap());
+        let first = target.1.unwrap();
+        let mut next = Target("Second", None);
+        widget.operate(&mut tree, layout, &renderer, &mut next);
+        let step = next.1.unwrap().y - first.y;
+        let fraction = ScrollDelta::Pixels {
+            x: 0.,
+            y: -0.6 * step,
+        };
+        let cursor = Cursor::Available(first);
         for delta in [
+            ScrollDelta::Lines { x: 0., y: 1. },
             ScrollDelta::Lines { x: 0., y: -1. },
-            ScrollDelta::Pixels { x: 0., y: -24. },
-            ScrollDelta::Pixels { x: 0., y: -24. },
+            fraction,
+            fraction,
         ] {
             let mut shell = Shell::new(&mut messages);
             widget.update(
