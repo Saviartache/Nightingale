@@ -1,10 +1,14 @@
 mod matching;
 mod page;
 mod search;
+mod sheet;
+pub(crate) mod timing;
 
 use crate::plugins::providers::web;
 use reqwest::{Client, header};
 use search::Query;
+pub(crate) use sheet::Cue;
+use sheet::Sheet;
 use std::time::Duration;
 
 #[cfg(test)]
@@ -18,7 +22,7 @@ pub(crate) struct Song {
     pub title: String,
     pub artist: String,
     pub url: String,
-    pub lyrics: String,
+    pub lyrics: Sheet,
 }
 
 pub(crate) fn search_url(title: &str, artist: &str) -> Option<reqwest::Url> {
@@ -44,18 +48,20 @@ async fn receive(client: &Client, query: Query<'_>) -> Result<Option<Song>, Stri
         let data = web::fetch(request, "Genius", 512 * 1024).await?;
         if let Some(song) = query.best(&data)? {
             drop(data);
-            return load_song(client, song).await.map(Some);
+            return load_song(client, song).await;
         }
     }
     Ok(None)
 }
 
-async fn load_song(client: &Client, mut song: Song) -> Result<Song, String> {
+async fn load_song(client: &Client, mut song: Song) -> Result<Option<Song>, String> {
     let request = client.get(&song.url).header(header::ACCEPT, "text/html");
     let html = web::fetch(request, "Genius", 4 * 1024 * 1024).await?;
-    song.lyrics = tokio::task::spawn_blocking(move || page::extract(&html))
-        .await
-        .map_err(|_| INVALID)?
-        .ok_or(INVALID)?;
-    Ok(song)
+    tokio::task::spawn_blocking(move || {
+        let text = page::extract(&html)?;
+        song.lyrics = Sheet::from(text.as_str());
+        (!song.lyrics.lines.is_empty()).then_some(song)
+    })
+    .await
+    .map_err(|_| INVALID.into())
 }

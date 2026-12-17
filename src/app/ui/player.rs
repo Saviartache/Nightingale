@@ -164,9 +164,12 @@ pub(super) fn bar(model: &Model) -> View<'_> {
                 .tooltip(model.config.language.queue()),
         )
         .push(
-            Button::tool(icons::LYRICS, Msg::ToggleLyrics)
-                .ghost(lyrics)
-                .tooltip(model.config.language.lyrics()),
+            Button::<Msg>::tool(
+                icons::LYRICS,
+                model.lyrics_enabled(lyrics).then_some(Msg::ToggleLyrics),
+            )
+            .ghost(lyrics)
+            .tooltip(lyrics::tooltip(model)),
         )
         .push(Button::tool(icons::ARROW_COLLAPSE, Msg::Mini));
     tracks::bar(now(model), transport(model), actions, timeline(model))

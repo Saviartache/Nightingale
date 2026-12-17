@@ -50,7 +50,7 @@ impl Output {
         if usize::from(channels.get()) > MAX_CHANNELS || !(8_000..=384_000).contains(&rate.get()) {
             return Err("Неподдерживаемые параметры аудио".into());
         }
-        let block_size = (rate.get() / 4) as usize * channels.get() as usize;
+        let block_size = (rate.get() / super::BLOCKS_PER_SECOND) as usize * channels.get() as usize;
         let first = decoder.take(block_size).collect::<Vec<_>>();
         if first.is_empty() {
             return Err("В источнике нет аудиоданных".into());

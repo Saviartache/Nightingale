@@ -105,6 +105,12 @@ impl Model {
     }
 
     pub(super) fn screen_action(&mut self, action: Action) -> Task<Message> {
+        if matches!(action, Action::ToggleLyrics)
+            && !self.fullscreen.lyrics_open()
+            && !self.lyrics_enabled(false)
+        {
+            return Task::none();
+        }
         let screen = &mut self.fullscreen;
         if !screen.open() {
             return Task::none();

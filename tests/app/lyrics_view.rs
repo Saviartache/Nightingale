@@ -5,6 +5,37 @@ use crate::i18n::Language;
 use crate::lyrics::Song;
 
 #[tokio::test]
+async fn unavailable_lyrics_ignore_clicks_in_every_player_size() {
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let mut window = chrome::Window::default();
+    let symbol = icons::LYRICS.to_string();
+    let disabled = |model: &Model, window: &chrome::Window, size| {
+        let (_, _, messages) = interact(
+            &renderer,
+            view(model, window),
+            Target(&symbol, None),
+            Button::Left,
+            size,
+        );
+        assert!(messages.is_empty());
+    };
+    disabled(&model, &window, AREA);
+    model.player.queue.push(remote_track());
+    model.lyrics.status = Status::Missing;
+    disabled(&model, &window, AREA);
+    let _ = model.update(Msg::Fullscreen);
+    disabled(&model, &window, AREA);
+    disabled(&model, &window, Size::new(700., 500.));
+    let _ = model.update(Msg::Screen(Action::ToggleLyrics));
+    assert!(!model.fullscreen.lyrics_open());
+    let _ = model.update(Msg::Fullscreen);
+    window.mini_layout = true;
+    disabled(&model, &window, crate::platform::desktop::MINI_SIZE);
+    assert!(window.panels.queue_open());
+}
+
+#[tokio::test]
 async fn lyrics_and_queue_do_not_share_content_and_genius_opens_the_source() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
@@ -28,7 +59,8 @@ async fn lyrics_and_queue_do_not_share_content_and_genius_opens_the_source() {
             let labels = render::labels(&renderer, view(&model, &window), AREA);
             let has = |label: &str| labels.0.iter().any(|(s, _)| s == label);
             assert!(has(lang.lyrics()) && has("Stars") && has("Example"));
-            assert!(has("Verse") && has("First line\nSecond line") && has("Chorus"));
+            assert!(has("First line") && has("Second line"));
+            assert!(!has("Verse") && !has("Chorus"));
             assert!(!has("1 / 1") && !has(&icons::PLAYLIST_REMOVE.to_string()));
             let (_, messages) = click(&renderer, view(&model, &window), "Genius", Button::Left);
             assert!(matches!(messages.as_slice(), [Msg::OpenLyrics]));
@@ -40,7 +72,7 @@ async fn lyrics_and_queue_do_not_share_content_and_genius_opens_the_source() {
 async fn failed_and_empty_results_offer_a_retry_without_interrupting_audio() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
-    let window = chrome::Window::default();
+    let mut window = chrome::Window::default();
     model.player.queue.push(remote_track());
     model.player.playing = true;
     let _ = model.update(Msg::ToggleLyrics);
@@ -60,7 +92,7 @@ async fn failed_and_empty_results_offer_a_retry_without_interrupting_audio() {
         );
         assert!(matches!(events.as_slice(), [Msg::RetryLyrics]));
         let _ = model.update(Msg::RetryLyrics);
-        assert!(model.sync_lyrics(&window).is_some());
+        assert!(model.sync_lyrics(&mut window).is_some());
         assert!(model.player.playing && matches!(model.lyrics.status, Status::Loading(_)));
     }
 }

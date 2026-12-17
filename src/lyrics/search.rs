@@ -5,8 +5,8 @@ use reqwest::Url;
 use serde_json::Value;
 
 pub(super) struct Query<'a> {
-    title: &'a str,
-    artist: &'a str,
+    pub(super) title: &'a str,
+    pub(super) artist: &'a str,
 }
 
 fn metadata(text: &str) -> bool {
@@ -109,6 +109,6 @@ fn candidate(result: &Value) -> Option<Song> {
         title: text(&result["title"])?,
         artist: text(&result["primary_artist"]["name"])?,
         url: url.into(),
-        lyrics: String::new(),
+        lyrics: Default::default(),
     })
 }

@@ -156,6 +156,8 @@ pub enum Message {
     RetryLyrics,
     OpenLyrics,
     LyricsLoaded(u64, super::lyrics::Response),
+    LyricsTiming(u64, u64, Option<Arc<[u64]>>),
+    LyricsFrame,
     Equalizer(super::equalizer::Action),
     Window(super::chrome::Action),
     #[cfg(windows)]

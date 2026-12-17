@@ -195,6 +195,9 @@ impl Model {
                 self.equalizer_focus = None;
                 return window.toggle_panel(Panel::Bands);
             }
+            Action::Lyrics if !self.lyrics_enabled(window.panels.lyrics_open()) => {
+                return Task::none();
+            }
             Action::Lyrics => return window.toggle_panel(Panel::Lyrics),
             Action::Queue => {
                 let switching = window.panels.lyrics_open();

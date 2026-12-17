@@ -35,6 +35,9 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
 
 impl App {
     pub(super) fn update(&mut self, message: Message) -> Task<Message> {
+        if matches!(message, Message::LyricsFrame) {
+            return Task::none();
+        }
         let was_visible = self.mini_visible();
         let sync_tray = matches!(
             message,
@@ -51,7 +54,7 @@ impl App {
             return task;
         };
         model.sync_obs();
-        let task = match model.sync_lyrics(&self.window) {
+        let task = match model.sync_lyrics(&mut self.window) {
             Some(lyrics) => Task::batch([task, lyrics]),
             None => task,
         };
@@ -235,6 +238,7 @@ impl Model {
             M::RetryLyrics => self.lyrics.reset(),
             M::OpenLyrics => return self.lyrics.open(),
             M::LyricsLoaded(ticket, result) => self.lyrics.loaded(ticket, result),
+            M::LyricsTiming(ticket, duration, times) => self.lyrics.timed(ticket, duration, times),
             M::Navigate(tab @ (Page::Home | Page::Service(_))) => return self.find(Some(tab)),
             M::Navigate(page) => return self.select_page(page),
             M::Back => {

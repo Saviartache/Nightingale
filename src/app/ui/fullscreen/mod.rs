@@ -74,7 +74,9 @@ fn playback<'a>(model: &'a Model, track: &'a Track, slot: Slot) -> View<'a> {
         Mode {
             symbol: icons::LYRICS,
             active: model.fullscreen.lyrics_open(),
-            action: Msg::Screen(Action::ToggleLyrics),
+            action: model
+                .lyrics_enabled(model.fullscreen.lyrics_open())
+                .then_some(Msg::Screen(Action::ToggleLyrics)),
         },
         move |size| artist(model, track, size),
         move || {

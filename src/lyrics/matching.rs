@@ -37,7 +37,7 @@ fn metadata(tag: &str) -> bool {
         || tag.contains("ремастер")
 }
 
-fn key(name: &str) -> String {
+pub(super) fn key(name: &str) -> String {
     name.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)

@@ -146,6 +146,7 @@ async fn lyrics_button_next_to_queue_switches_the_same_panel_and_restores_search
 #[tokio::test]
 async fn escape_dismisses_only_the_visible_lyrics_panel_in_mini() {
     let (_temp, mut model) = model();
+    model.player.queue.push(remote_track());
     model.catalog.lyrics_open = true;
     let (mut window, _) = opened(MINI_SIZE);
     let _ = model.mini_update(&mut window, Msg::Escape);

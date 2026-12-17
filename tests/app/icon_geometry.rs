@@ -116,7 +116,8 @@ async fn provider_icons_fit_their_slots_in_badges_and_navigation() {
 #[tokio::test]
 async fn player_queue_and_mini_buttons_share_the_volume_center_and_dispatch_separately() {
     let renderer = renderer().await;
-    let (_temp, model) = model();
+    let (_temp, mut model) = model();
+    model.player.queue.push(remote_track());
     let press = |symbol: char| {
         click(
             &renderer,

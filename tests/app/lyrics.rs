@@ -30,28 +30,108 @@ fn video_credits_override_the_channel_but_not_track_versions() {
 }
 
 #[tokio::test]
-async fn only_visible_lyrics_load_and_late_results_cannot_replace_the_current_song() {
+async fn late_results_cannot_replace_the_current_song_or_survive_an_empty_queue() {
     let mut state = State::default();
     let client = crate::network::client().unwrap();
     let first = track("Stars", "Artist");
     let edited = track("Stars", "Other");
-    assert!(state.sync(&client, None).is_none());
-    let _first = state.sync(&client, Some(&first)).unwrap();
+    assert!(state.sync(&client, None, false).is_none());
+    let _first = state.sync(&client, Some(&first), false).unwrap();
     let old = state.ticket;
-    assert!(state.sync(&client, Some(&first)).is_none());
-    let _new = state.sync(&client, Some(&edited)).unwrap();
+    assert!(state.sync(&client, Some(&first), true).is_none());
+    let _new = state.sync(&client, Some(&edited), true).unwrap();
     state.loaded(old, Ok(Some(song())));
     assert!(matches!(state.status, Status::Loading(_)));
     let cancelled = state.ticket;
-    assert!(state.sync(&client, None).is_none());
+    assert!(state.sync(&client, None, false).is_none());
     state.loaded(cancelled, Ok(Some(song())));
     assert!(matches!(state.status, Status::Idle));
-    let _retry = state.sync(&client, Some(&first)).unwrap();
+    let _retry = state.sync(&client, Some(&first), true).unwrap();
     state.loaded(state.ticket, Ok(Some(song())));
     assert!(matches!(state.status, Status::Ready(_)));
-    assert!(state.sync(&client, None).is_none());
-    assert!(state.sync(&client, Some(&first)).is_none());
+    assert!(state.sync(&client, Some(&first), false).is_none());
     assert!(matches!(state.status, Status::Ready(_)));
+    assert!(state.sync(&client, None, false).is_none());
+    assert!(matches!(state.status, Status::Idle));
+}
+
+#[test]
+fn clock_tracks_speed_pause_buffering_and_backward_seeks_without_running_ahead() {
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    let mut clock = clock::Clock::default();
+    clock.sync(3_000, 100, start);
+    assert_eq!(clock.at(at(75)), 3_075);
+    clock.sync(3_000, 200, at(75));
+    assert_eq!(clock.at(at(100)), 3_125);
+    clock.sync(3_000, 0, at(100));
+    assert_eq!(clock.at(at(900)), 3_125);
+    assert!(!clock.advancing(3_125));
+    clock.sync(3_000, 100, at(900));
+    assert_eq!(clock.at(at(950)), 3_175);
+    assert_eq!(clock.at(at(2_000)), 3_250);
+    assert!(!clock.advancing(3_250));
+    clock.sync(100, 50, at(2_000));
+    assert_eq!(clock.at(at(2_100)), 150);
+}
+
+#[tokio::test]
+async fn untagged_local_filenames_are_not_sent_during_background_lookup() {
+    let client = crate::network::client().unwrap();
+    for provider in [LOCAL_LIBRARY, DIRECT_LINK] {
+        let mut state = State::default();
+        let mut file = track("Private - Recording", "");
+        file.provider = provider.into();
+        assert!(state.sync(&client, Some(&file), false).is_none());
+        assert!(matches!(state.status, Status::Idle));
+        assert!(state.sync(&client, Some(&file), true).is_some());
+        state.loaded(state.ticket, Ok(None));
+        assert!(state.sync(&client, Some(&file), false).is_none());
+        assert!(matches!(state.status, Status::Missing));
+        file.title = "Another private file".into();
+        assert!(state.sync(&client, Some(&file), true).is_none());
+        assert!(matches!(state.status, Status::Idle));
+    }
+}
+
+#[tokio::test]
+async fn background_lookup_disables_missing_lyrics_and_rechecks_after_a_track_change() {
+    let temp = tempfile::tempdir().unwrap();
+    let boot = Bootstrap::isolated(Storage::at(temp.path().join("store")).unwrap()).unwrap();
+    let (mut model, _) = Arc::new(boot).start().unwrap();
+    let mut window = chrome::Window::default();
+    assert!(!model.lyrics_enabled(false));
+    model.player.queue.push(track("Stars", "Artist"));
+    let _first = model.sync_lyrics(&mut window).unwrap();
+    assert!(!model.lyrics_enabled(false));
+    model.lyrics.loaded(model.lyrics.ticket, Ok(None));
+    assert!(model.sync_lyrics(&mut window).is_none());
+    assert!(!model.lyrics_enabled(false));
+    let _ = model.update(Message::ToggleLyrics);
+    assert!(!model.catalog.lyrics_open);
+    model.player.queue.tracks[0].title = "Second".into();
+    let _second = model.sync_lyrics(&mut window).unwrap();
+    model.lyrics.loaded(model.lyrics.ticket, Ok(Some(song())));
+    assert!(model.lyrics_enabled(false));
+    assert!(model.sync_lyrics(&mut window).is_none());
+    let _ = model.update(Message::ToggleLyrics);
+    model.player.duration = 90_000;
+    let _timing = model.sync_lyrics(&mut window).unwrap();
+    let ticket = model.lyrics.ticket;
+    model
+        .lyrics
+        .timed(ticket, 90_000, Some(Arc::from([5_000, 20_000])));
+    model.player.position = 22_000;
+    assert!(model.sync_lyrics(&mut window).is_none());
+    assert_eq!(model.lyrics_cue(&song()).current, Some(1));
+    model.player.position = 2_000;
+    assert!(model.sync_lyrics(&mut window).is_none());
+    assert_eq!(model.lyrics_cue(&song()).current, None);
+    model.player.queue.tracks[0].title = "Third".into();
+    let _third = model.sync_lyrics(&mut window).unwrap();
+    model.lyrics.loaded(model.lyrics.ticket, Ok(None));
+    let _ = model.sync_lyrics(&mut window);
+    assert!(!model.catalog.lyrics_open && !model.lyrics_enabled(false));
 }
 
 #[tokio::test]
@@ -60,6 +140,7 @@ async fn lyrics_replaces_the_catalog_until_dismissed_or_replaced_by_queue() {
     let boot = Bootstrap::isolated(Storage::at(temp.path().join("store")).unwrap()).unwrap();
     let (mut model, _) = Arc::new(boot).start().unwrap();
     model.catalog.first = 40;
+    model.player.queue.push(track("Stars", "Artist"));
     let _ = model.update(Message::ToggleLyrics);
     assert!(model.catalog.lyrics_open);
     let _ = model.update(Message::Escape);

@@ -50,6 +50,8 @@ pub(crate) const TUNNEL_HOSTS: &[&str] = &[
     "upload.wikimedia.org",
     #[cfg(feature = "desktop")]
     "genius.com",
+    #[cfg(feature = "desktop")]
+    "lrclib.net",
     #[cfg(feature = "soundcloud")]
     "m.soundcloud.com",
     #[cfg(feature = "soundcloud")]

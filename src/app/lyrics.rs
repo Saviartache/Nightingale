@@ -1,7 +1,13 @@
+mod clock;
+mod timing;
+
 use super::{Message, Model, Task, Track, artists, chrome};
+use crate::config::{DIRECT_LINK, LOCAL_LIBRARY};
 use crate::lyrics::{Song, lookup, search_url};
 use crate::plugins::providers::web;
 use std::sync::Arc;
+use std::time::Duration;
+use uikit::time::Instant;
 
 #[cfg(test)]
 #[path = "../../tests/app/lyrics.rs"]
@@ -26,6 +32,8 @@ pub(super) struct State {
     title: Arc<str>,
     artist: Arc<str>,
     search: Option<reqwest::Url>,
+    timing: timing::Timing,
+    clock: clock::Clock,
     pub(super) status: Status,
 }
 
@@ -47,16 +55,29 @@ impl State {
         if let Status::Loading(handle) = &self.status {
             handle.abort();
         }
+        self.timing = Default::default();
+        self.clock = Default::default();
         self.status = Status::Idle;
     }
 
-    fn sync(&mut self, client: &reqwest::Client, track: Option<&Track>) -> Option<Task<Message>> {
+    fn sync(
+        &mut self,
+        client: &reqwest::Client,
+        track: Option<&Track>,
+        visible: bool,
+    ) -> Option<Task<Message>> {
         let Some(track) = track else {
-            if !matches!(self.status, Status::Idle | Status::Ready(_)) {
+            if !matches!(self.status, Status::Idle) {
                 self.reset();
             }
             return None;
         };
+        // Untagged files may use private filenames. Only look them up on request.
+        let manual = track.artist.trim().is_empty()
+            && matches!(track.provider.as_str(), LOCAL_LIBRARY | DIRECT_LINK);
+        if manual && !visible && matches!(self.status, Status::Idle) {
+            return None;
+        }
         let (title, artist) = credits(track);
         if !matches!(self.status, Status::Idle)
             && self.title.as_ref() == title
@@ -64,7 +85,11 @@ impl State {
         {
             return None;
         }
+        let requested = visible && matches!(self.status, Status::Idle);
         self.reset();
+        if manual && !requested {
+            return None;
+        }
         self.ticket = self.ticket.wrapping_add(1);
         self.title = title.into();
         self.artist = artist.into();
@@ -79,6 +104,10 @@ impl State {
         let title = self.title.clone();
         let artist = self.artist.clone();
         let (task, handle) = Task::future(async move {
+            // Avoid requests for tracks skipped in quick succession.
+            if !visible {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
             let result = lookup(&client, &title, &artist)
                 .await
                 .map(|song| song.map(Arc::new))
@@ -117,7 +146,19 @@ impl State {
 }
 
 impl Model {
-    pub(super) fn sync_lyrics(&mut self, window: &chrome::Window) -> Option<Task<Message>> {
+    fn lyrics_unavailable(&self) -> bool {
+        self.player.queue.current().is_none()
+            || matches!(
+                self.lyrics.status,
+                Status::InvalidMetadata | Status::Missing
+            )
+    }
+
+    pub(super) fn lyrics_enabled(&self, open: bool) -> bool {
+        !self.lyrics_unavailable() && (open || !matches!(self.lyrics.status, Status::Loading(_)))
+    }
+
+    pub(super) fn sync_lyrics(&mut self, window: &mut chrome::Window) -> Option<Task<Message>> {
         let visible = if window.mini_layout {
             window.panels.lyrics_open()
         } else if self.fullscreen.open() {
@@ -125,15 +166,45 @@ impl Model {
         } else {
             self.catalog.lyrics_open && self.dialog.is_none()
         };
-        let current = self
-            .player
-            .queue
-            .current()
-            .filter(|_| visible && !self.saving.closing);
-        self.lyrics.sync(&self.client, current)
+        let current = self.player.queue.current().filter(|_| !self.saving.closing);
+        if let Some(task) = self.lyrics.sync(&self.client, current, visible) {
+            return Some(task);
+        }
+        if self.saving.closing {
+            return None;
+        }
+        if self.lyrics_unavailable() || matches!(self.lyrics.status, Status::Idle) {
+            return self.dismiss_lyrics(window);
+        }
+        let playing = self.player.is_playing() && !self.buffering() && !self.player.starting();
+        let speed = if visible && playing {
+            self.player.speed
+        } else {
+            0
+        };
+        self.lyrics
+            .clock
+            .sync(self.player.position, speed, Instant::now());
+        if visible {
+            return self.lyrics.load_timing(&self.client, self.player.duration);
+        }
+        None
+    }
+
+    fn dismiss_lyrics(&mut self, window: &mut chrome::Window) -> Option<Task<Message>> {
+        if window.mini_layout && window.panels.lyrics_open() {
+            return Some(window.toggle_panel(chrome::Panel::Queue));
+        }
+        if self.fullscreen.lyrics_open() {
+            return Some(self.screen_action(super::fullscreen::Action::ToggleLyrics));
+        }
+        self.catalog.lyrics_open.then(|| self.toggle_lyrics())
     }
 
     pub(super) fn toggle_lyrics(&mut self) -> Task<Message> {
+        if !self.catalog.lyrics_open && !self.lyrics_enabled(false) {
+            return Task::none();
+        }
         self.catalog.lyrics_open = !self.catalog.lyrics_open;
         if self.catalog.lyrics_open {
             self.load_art()

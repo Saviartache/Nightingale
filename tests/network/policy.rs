@@ -112,6 +112,8 @@ fn catalog_and_artwork_hosts_follow_provider_features() {
         ("files.realrocks.ru", false),
         ("genius.com", cfg!(feature = "desktop")),
         ("subdomain.genius.com", false),
+        ("lrclib.net", cfg!(feature = "desktop")),
+        ("subdomain.lrclib.net", false),
         ("api.spotify.com", cfg!(feature = "spotify")),
         ("accounts.spotify.com", cfg!(feature = "spotify")),
         ("open.spotify.com", false),

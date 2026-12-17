@@ -90,20 +90,26 @@ fn header<'a>(model: &'a Model, window: &Window, attached: bool) -> View<'a> {
             )
         },
         || track.and_then(|track| badge::view(model, track)),
-        || (tools(&window.panels), player::volume(model, Scale::Compact)),
+        || {
+            let enabled = model.lyrics_enabled(window.panels.lyrics_open());
+            (
+                tools(&window.panels, enabled),
+                player::volume(model, Scale::Compact),
+            )
+        },
     )
 }
 
-fn tools(panels: &Panels) -> View<'static> {
+fn tools(panels: &Panels, lyrics_enabled: bool) -> View<'static> {
     row![
         button(
             icons::QUEUE,
             Msg::MiniAction(Action::Queue),
             panels.active(Panel::Queue),
         ),
-        button(
+        button::<Msg>(
             icons::LYRICS,
-            Msg::MiniAction(Action::Lyrics),
+            lyrics_enabled.then_some(Msg::MiniAction(Action::Lyrics)),
             panels.active(Panel::Lyrics),
         ),
         button(glyph::SLIDERS, Msg::MiniAction(Action::Bands), panels.bands),
