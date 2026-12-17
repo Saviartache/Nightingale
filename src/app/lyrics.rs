@@ -1,4 +1,3 @@
-mod clock;
 mod timing;
 
 use super::{Message, Model, Task, Track, artists, chrome};
@@ -7,7 +6,6 @@ use crate::lyrics::{Song, lookup, search_url};
 use crate::plugins::providers::web;
 use std::sync::Arc;
 use std::time::Duration;
-use uikit::time::Instant;
 use uikit::widgets::media::lyrics::Reader;
 
 #[cfg(test)]
@@ -34,7 +32,6 @@ pub(super) struct State {
     artist: Arc<str>,
     search: Option<reqwest::Url>,
     timing: timing::Timing,
-    clock: clock::Clock,
     pub(super) reader: Reader,
     pub(super) status: Status,
 }
@@ -58,7 +55,6 @@ impl State {
             handle.abort();
         }
         self.timing = Default::default();
-        self.clock = Default::default();
         self.reader = Reader::default();
         self.status = Status::Idle;
     }
@@ -179,15 +175,6 @@ impl Model {
         if self.lyrics_unavailable() || matches!(self.lyrics.status, Status::Idle) {
             return self.dismiss_lyrics(window);
         }
-        let playing = self.player.is_playing() && !self.buffering() && !self.player.starting();
-        let speed = if visible && playing {
-            self.player.speed
-        } else {
-            0
-        };
-        self.lyrics
-            .clock
-            .sync(self.player.position, speed, Instant::now());
         if visible {
             return self.lyrics.load_timing(&self.client, self.player.duration);
         }

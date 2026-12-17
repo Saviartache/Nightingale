@@ -7,7 +7,6 @@ pub(crate) mod timing;
 use crate::plugins::providers::web;
 use reqwest::{Client, header};
 use search::Query;
-pub(crate) use sheet::Cue;
 use sheet::Sheet;
 use std::time::Duration;
 

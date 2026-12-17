@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::lyrics::{Status, credits};
-use uikit::widgets::media::lyrics::{Frame, Panel};
+use uikit::widgets::media::lyrics::Panel;
 
 pub(super) fn tooltip(model: &Model) -> &'static str {
     let lang = model.config.language;
@@ -24,21 +24,12 @@ pub(super) fn view(model: &Model, scale: Scale) -> View<'_> {
     let panel = match &model.lyrics.status {
         Status::Ready(song) => {
             let lyrics = &model.lyrics;
-            let lines = &song.lyrics.lines;
-            let panel = if lyrics.has_timing() {
-                Panel::timed(title, lines, move |now| {
-                    let cue = lyrics.cue_at(song, now);
-                    Frame {
-                        current: cue.current,
-                        progress: cue.progress,
-                        animate: cue.animate,
-                    }
-                })
-            } else {
-                Panel::synced(title, lines, 0, 0.)
-            };
             let follow = lyrics.has_timing().then(|| lang.follow_lyrics());
-            panel.scrollable(&lyrics.reader, Msg::ReadLyrics, follow)
+            Panel::synced(title, &song.lyrics.lines, model.lyrics_line(song)).scrollable(
+                &lyrics.reader,
+                Msg::ReadLyrics,
+                follow,
+            )
         }
         Status::Idle | Status::Loading(_) => {
             let loading = EmptyState::message(lang.finding_lyrics()).icon(glyph::SPINNER);

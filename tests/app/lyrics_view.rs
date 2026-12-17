@@ -149,6 +149,46 @@ async fn wheel_and_trackpad_move_the_lyrics_without_seeking_or_showing_a_fake_sy
 }
 
 #[tokio::test]
+async fn manual_lyrics_show_the_final_frame_on_the_first_draw() {
+    use uikit::widgets::media::Scale;
+    use uikit::{Theme, window::RedrawRequest};
+
+    let mut renderer = renderer().await;
+    let (_temp, mut model) = model();
+    let mut track = remote_track();
+    track.title = "Поезд".into();
+    track.artist = "Пример".into();
+    model.player.queue.push(track);
+    let lyrics = (0..100)
+        .map(|i| format!("Строка {i} с текстом песни"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    model.lyrics.status = Status::Ready(Arc::new(Song {
+        title: "Поезд".into(),
+        artist: "Пример".into(),
+        lyrics: lyrics.as_str().into(),
+        url: "https://genius.com/example-lyrics".into(),
+    }));
+    let size = Size::new(480., 560.);
+    let _ = model.update(Msg::ReadLyrics(Read::Scroll(50)));
+    let panel = super::super::lyrics::view(&model, Scale::Large);
+    let before = render::snapshot(&mut renderer, panel, size, &Theme::Dark, 1);
+    let _ = model.update(Msg::ReadLyrics(Read::Scroll(1)));
+    let panel = super::super::lyrics::view(&model, Scale::Large);
+    let [(first, request), (later, next)] = render::snapshots(
+        &mut renderer,
+        panel,
+        size,
+        &Theme::Dark,
+        1,
+        [(0, Cursor::Unavailable), (500, Cursor::Unavailable)],
+    );
+    assert!(first != before);
+    assert!(first == later);
+    assert_eq!([request, next], [RedrawRequest::Wait; 2]);
+}
+
+#[tokio::test]
 async fn failed_and_empty_results_offer_a_retry_without_interrupting_audio() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();

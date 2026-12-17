@@ -27,8 +27,6 @@ pub(crate) use waveform::{BINS, normalize};
 
 pub(crate) const NORMAL_SPEED: u16 = 100;
 const BLOCKS_PER_SECOND: u32 = 4;
-#[cfg(feature = "desktop")]
-pub(crate) const POSITION_INTERVAL_MS: u64 = 1000 / BLOCKS_PER_SECOND as u64;
 const MAX_RECORDING: usize = 32 * 1024 * 1024;
 
 pub trait LocalMedia: Send + 'static {

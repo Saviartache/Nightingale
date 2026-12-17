@@ -1,5 +1,5 @@
-use super::{Instant, Message, Model, Song, State, Status, Task};
-use crate::lyrics::{Cue, timing};
+use super::{Message, Model, Song, State, Status, Task};
+use crate::lyrics::timing;
 use std::sync::Arc;
 use uikit::task::Handle;
 use uikit::widgets::media::lyrics::Action;
@@ -56,23 +56,19 @@ impl State {
     pub(in crate::app) fn has_timing(&self) -> bool {
         self.timing.times.is_some()
     }
-
-    pub(in crate::app) fn cue_at(&self, song: &Song, now: Instant) -> Cue {
-        let position = self.clock.at(now);
-        let mut cue = song.lyrics.at(position, self.timing.times.as_deref());
-        cue.animate &= self.clock.advancing(position);
-        cue
-    }
 }
 
 impl Model {
-    pub(in crate::app) fn lyrics_cue(&self, song: &Song) -> Cue {
-        self.lyrics.cue_at(song, Instant::now())
+    pub(in crate::app) fn lyrics_line(&self, song: &Song) -> Option<usize> {
+        self.lyrics.reader.line().or_else(|| {
+            song.lyrics
+                .line_at(self.player.position, self.lyrics.timing.times.as_deref())
+        })
     }
 
     pub(in crate::app) fn read_lyrics(&mut self, action: Action) {
         if let Status::Ready(song) = &self.lyrics.status {
-            let current = self.lyrics_cue(song).current;
+            let current = self.lyrics_line(song);
             self.lyrics
                 .reader
                 .update(action, current, song.lyrics.lines.len());
