@@ -1,5 +1,5 @@
 use crate::network::gzip;
-use reqwest::{Client, Url, header};
+use reqwest::{Client, RequestBuilder, Response, StatusCode, Url, header};
 use serde_json::{Deserializer, Value};
 use std::time::Duration;
 
@@ -9,8 +9,14 @@ mod compression_tests;
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const TOO_LARGE: &str = "Превышен допустимый размер ответа YouTube";
-// Allow two 8-second connection attempts and the retry delay within the UI deadline.
+// Allow two 8-second connection attempts and the retry delay within one page attempt.
 const PAGE_TIMEOUT: Duration = Duration::from_secs(18);
+// YouTube answers throttled page requests with a temporary 302 Found.
+const FOUND_DELAYS: [Duration; 3] = [
+    Duration::from_secs(1),
+    Duration::from_secs(5),
+    Duration::from_secs(10),
+];
 
 fn page_error(error: reqwest::Error) -> &'static str {
     if error.is_timeout() {
@@ -35,36 +41,70 @@ pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
     {
         return Err("Недопустимый адрес YouTube".into());
     }
-    tokio::time::timeout(PAGE_TIMEOUT, receive(client.get(url)))
+    receive(client.get(url), &FOUND_DELAYS).await
+}
+
+enum Reply {
+    Page(String),
+    Found,
+}
+
+async fn receive(request: RequestBuilder, delays: &[Duration]) -> Result<String, String> {
+    let request = request
+        .header(header::ACCEPT, "text/html")
+        .header(header::ACCEPT_ENCODING, "gzip");
+    for &delay in delays {
+        let attempt = request
+            .try_clone()
+            .ok_or("Не удалось получить страницу YouTube")?;
+        match bounded(attempt).await? {
+            Reply::Page(html) => return Ok(html),
+            Reply::Found => tokio::time::sleep(delay).await,
+        }
+    }
+    match bounded(request).await? {
+        Reply::Page(html) => Ok(html),
+        Reply::Found => Err(unavailable(StatusCode::FOUND)),
+    }
+}
+
+async fn bounded(request: RequestBuilder) -> Result<Reply, String> {
+    tokio::time::timeout(PAGE_TIMEOUT, attempt(request))
         .await
         .map_err(|_| super::TIMEOUT)?
 }
 
-async fn receive(request: reqwest::RequestBuilder) -> Result<String, String> {
-    let request = request
-        .header(header::ACCEPT, "text/html")
-        .header(header::ACCEPT_ENCODING, "gzip");
+fn unavailable(status: StatusCode) -> String {
+    format!("Страница YouTube недоступна · HTTP {status}")
+}
+
+async fn attempt(request: RequestBuilder) -> Result<Reply, String> {
     let response = crate::network::get(request).await.map_err(page_error)?;
-    if response.status().is_redirection()
+    if consent(&response) {
+        return Err("YouTube требует согласия. Страница недоступна без него".into());
+    }
+    if response.status() == StatusCode::FOUND {
+        return Ok(Reply::Found);
+    }
+    if !response.status().is_success() {
+        return Err(unavailable(response.status()));
+    }
+    let data = document(response, MAX_BYTES).await?;
+    String::from_utf8(data)
+        .map(Reply::Page)
+        .map_err(|_| "Страница YouTube имеет неверную кодировку".into())
+}
+
+fn consent(response: &Response) -> bool {
+    response.status().is_redirection()
         && response
             .headers()
             .get(header::LOCATION)
             .and_then(|location| location.to_str().ok())
             .is_some_and(|url| url.starts_with("https://consent.youtube.com/"))
-    {
-        return Err("YouTube требует согласия. Страница недоступна без него".into());
-    }
-    if !response.status().is_success() {
-        return Err(format!(
-            "Страница YouTube недоступна · HTTP {}",
-            response.status()
-        ));
-    }
-    let data = document(response, MAX_BYTES).await?;
-    String::from_utf8(data).map_err(|_| "Страница YouTube имеет неверную кодировку".into())
 }
 
-pub(super) async fn document(response: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
+pub(super) async fn document(response: Response, limit: usize) -> Result<Vec<u8>, String> {
     let compressed = gzip::encoded(response.headers())?;
     let bytes = body(response, limit).await?;
     if !compressed {
@@ -76,7 +116,7 @@ pub(super) async fn document(response: reqwest::Response, limit: usize) -> Resul
         .map_err(String::from)
 }
 
-pub(super) async fn body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
+pub(super) async fn body(mut response: Response, limit: usize) -> Result<Vec<u8>, String> {
     let expected = response.content_length().unwrap_or_default();
     if expected > limit as u64 {
         return Err(TOO_LARGE.into());
