@@ -43,7 +43,7 @@ SoundCloud и Яндекс Музыка. Вход в Яндекс Музыку �
 Из корня репозитория запустите
 
 ```sh
-bash scripts/preview-android.sh
+bash scripts/android.sh
 ```
 
 Для первого запуска нужны Gradle 9.9.4 с Java, шрифт из подмодуля
