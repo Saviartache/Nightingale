@@ -115,7 +115,11 @@ async fn update_confirmation_shows_both_versions_and_requires_enter_or_click() {
         let body = content(&renderer, &model, &dialog);
         assert_eq!(
             body.labels,
-            [concat!("Nightingale v", env!("CARGO_PKG_VERSION"), " → v9.10.11")]
+            [concat!(
+                "Nightingale v",
+                env!("CARGO_PKG_VERSION"),
+                " → v9.10.11"
+            )]
         );
         assert!(matches!(
             press_enter(&renderer, &model, &dialog).as_slice(),
