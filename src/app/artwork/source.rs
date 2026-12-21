@@ -50,7 +50,7 @@ impl Source {
                     if data.len() > MAX_BYTES {
                         return None;
                     }
-                    decode::image(&data, large, false)
+                    decode::image(&data, large)
                 })
                 .await
             }
@@ -98,5 +98,5 @@ async fn remote(client: &Client, url: Url, large: bool) -> Option<decode::Decode
         }
         bytes.extend_from_slice(&chunk);
     }
-    blocking(move || decode::image(&bytes, large, true)).await
+    blocking(move || decode::image(&bytes, large)).await
 }

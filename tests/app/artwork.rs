@@ -29,13 +29,13 @@ fn png(image: &RgbaImage) -> Vec<u8> {
 
 #[test]
 fn malformed_artwork_does_not_reach_the_renderer() {
-    assert!(decode::image(b"invalid", false, false).is_none());
+    assert!(decode::image(b"invalid", false).is_none());
     let wide = RgbaImage::new(4097, 1);
-    assert!(decode::image(&png(&wide), true, false).is_none());
+    assert!(decode::image(&png(&wide), true).is_none());
 }
 
 #[test]
-fn remote_letterboxing_is_cropped_before_blurring_and_display() {
+fn letterboxing_is_cropped_before_blurring_and_display() {
     let image = RgbaImage::from_fn(480, 360, |x, y| {
         if !(45..315).contains(&y) {
             Rgba([0, 0, 0, 255])
@@ -45,7 +45,7 @@ fn remote_letterboxing_is_cropped_before_blurring_and_display() {
             Rgba([0, 0, 255, 255])
         }
     });
-    let cover = decode::image(&png(&image), true, true).unwrap();
+    let cover = decode::image(&png(&image), true).unwrap();
     assert_eq!(cover.preview.len(), 256);
     let pixels = cover.preview.as_chunks::<4>().0;
     assert!(pixels.iter().any(|p| p[0] > 0 && p[2] > 0));
@@ -54,6 +54,47 @@ fn remote_letterboxing_is_cropped_before_blurring_and_display() {
         panic!("missing current cover");
     };
     assert_eq!((width, height), (270, 270));
+}
+
+fn large(cover: &decode::Decoded) -> &[u8] {
+    let Some(Handle::Rgba { width, pixels, .. }) = &cover.large else {
+        panic!("missing current cover");
+    };
+    assert_eq!(*width, 256);
+    pixels
+}
+
+#[test]
+fn solid_frames_of_any_colour_are_trimmed_per_side() {
+    // White top and left, grey bottom and right, noisy edges like a JPEG.
+    let image = RgbaImage::from_fn(400, 400, |x, y| {
+        let noise = ((x * 7 + y * 13) % 9) as u8;
+        if y < 64 || x < 60 {
+            Rgba([250 - noise, 250, 250, 255])
+        } else if y >= 320 || x >= 316 {
+            Rgba([90 + noise, 90, 90, 255])
+        } else {
+            Rgba([200, 20, 40, 255])
+        }
+    });
+    let cover = decode::image(&png(&image), true).unwrap();
+    let pixels = large(&cover).as_chunks::<4>().0;
+    assert!(pixels.iter().all(|p| p == &[200, 20, 40, 255]));
+}
+
+#[test]
+fn wide_backgrounds_keep_their_composition() {
+    let image = RgbaImage::from_fn(256, 256, |x, y| {
+        if (112..144).contains(&x) && (112..144).contains(&y) {
+            Rgba([255, 255, 255, 255])
+        } else {
+            Rgba([0, 0, 0, 255])
+        }
+    });
+    let cover = decode::image(&png(&image), true).unwrap();
+    let pixels = large(&cover).as_chunks::<4>().0;
+    assert_eq!(pixels[0], [0, 0, 0, 255]);
+    assert_eq!(pixels[128 * 256 + 128], [255, 255, 255, 255]);
 }
 
 #[test]
@@ -75,7 +116,7 @@ fn accent_selects_a_vibrant_hue_and_follows_cover_replacement() {
     assert_eq!(art.accent(&track), green);
 
     let image = RgbaImage::from_pixel(32, 32, Rgba([16, 8, 32, 255]));
-    art.loaded(name, decode::image(&png(&image), true, false));
+    art.loaded(name, decode::image(&png(&image), true));
     let purple = art.accent(&track).unwrap();
     assert_eq!(purple.b, 1.0);
     assert!((purple.r - 0.5).abs() < 0.04 && (purple.g - 0.25).abs() < 0.04);
@@ -111,7 +152,7 @@ fn preview_stays_visible_when_the_original_is_offline() {
     artwork.loaded(name.clone(), None);
     assert_eq!(artwork.get(&track), Some(preview.clone()));
     let data = png(&RgbaImage::new(180, 180));
-    artwork.loaded(name, decode::image(&data, true, false));
+    artwork.loaded(name, decode::image(&data, true));
     assert_ne!(artwork.get(&track), Some(preview));
     assert!(matches!(
         artwork.get(&track),

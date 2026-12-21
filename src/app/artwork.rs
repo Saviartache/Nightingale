@@ -2,6 +2,7 @@ mod color;
 mod decode;
 mod jobs;
 mod source;
+mod trim;
 
 #[cfg(test)]
 #[path = "../../tests/app/artwork.rs"]
