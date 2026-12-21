@@ -17,9 +17,7 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
     let mut modal = match dialog {
         Dialog::Update(version) => {
             let versions = format!("Nightingale v{} → v{version}", env!("CARGO_PKG_VERSION"));
-            let body = column![Label::title(versions), Label::muted(lang.update_restart())]
-                .spacing(gap::SM);
-            form(model, body)
+            form(model, Label::title(versions))
                 .title(lang.update_confirm())
                 .on_enter(Msg::Updates(crate::app::updates::Action::Install))
                 .on_backdrop(Msg::Dialog(None))

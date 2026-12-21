@@ -32,7 +32,6 @@ labels! {
     update_available: "Доступна версия", "New version available";
     update_install: "Обновить", "Update";
     update_confirm: "Обновить Nightingale?", "Update Nightingale?";
-    update_restart: "После установки Nightingale перезапустится.", "Nightingale will restart after installation.";
     update_downloading: "Скачиваем обновление…", "Downloading update…";
     update_restarting: "Перезапускаем Nightingale…", "Restarting Nightingale…";
     restore_queue: "Восстанавливать очередь", "Restore queue";
