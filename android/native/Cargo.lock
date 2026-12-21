@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "nightingale"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "adblock",
  "base64",
@@ -1222,7 +1222,7 @@ dependencies = [
 
 [[package]]
 name = "nightingale-android"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "futures",
  "jni",
