@@ -3056,7 +3056,7 @@ dependencies = [
 
 [[package]]
 name = "nightingale"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "adblock",
  "aws-lc-rs",
