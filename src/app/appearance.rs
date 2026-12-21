@@ -2,7 +2,11 @@ use super::{App, Message};
 use crate::storage::theme;
 use std::path::PathBuf;
 use uikit::ThemeType;
-use uikit::{Task, Theme};
+use uikit::{Task, Theme, window};
+
+#[cfg(all(test, feature = "desktop-test"))]
+#[path = "../../tests/app/appearance.rs"]
+mod tests;
 
 pub(super) struct Appearance {
     projects: Option<PathBuf>,
@@ -63,9 +67,16 @@ impl Appearance {
         if self.writing {
             Task::none()
         } else {
-            uikit::exit()
+            close_window()
         }
     }
+}
+
+// Closing the window drops the HWND together with its surface; iced then leaves
+// the event loop on `Destroyed`. `exit()` tears the compositor down first, so on
+// Windows the empty client area vanished before the DWM border and shadow.
+fn close_window() -> Task<Message> {
+    window::oldest().then(|id| id.map_or_else(uikit::exit, window::close))
 }
 
 impl App {
@@ -83,7 +94,7 @@ impl App {
         }
         state.writing = false;
         if state.exiting {
-            uikit::exit()
+            close_window()
         } else {
             Task::none()
         }
