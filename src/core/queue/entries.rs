@@ -1,4 +1,5 @@
 use super::{Queue, Track};
+use std::hash::{BuildHasher, RandomState};
 
 #[derive(PartialEq, Eq)]
 pub(super) enum Request {
@@ -10,7 +11,7 @@ pub(super) enum Request {
 impl Queue {
     pub fn push(&mut self, track: Track) {
         if self.prepare_request(&track.id) != Request::Current {
-            self.push_row(track);
+            self.push_tail(track);
         }
     }
 
@@ -24,7 +25,18 @@ impl Queue {
     }
 
     // Catalog rows can repeat. Bulk queue requests are deduplicated in one pass.
+    // With shuffle on, each row joins the unplayed part of the order at a random rank.
     pub(crate) fn push_row(&mut self, track: Track) {
+        if self.shuffle {
+            let first = (self.search_end().unwrap_or(self.cursor) + 1).min(self.order.len());
+            let span = self.order.len() - first + 1;
+            let offset = RandomState::new().hash_one(self.tracks.len()) as usize % span;
+            self.order.insert(first + offset, self.tracks.len());
+        }
+        self.tracks.push(track);
+    }
+
+    fn push_tail(&mut self, track: Track) {
         if self.shuffle {
             self.order.push(self.tracks.len());
         }
@@ -33,7 +45,7 @@ impl Queue {
 
     pub(super) fn insert_after_current(&mut self, track: Track) {
         if self.tracks.is_empty() {
-            self.push_row(track);
+            self.push_tail(track);
         } else if self.shuffle {
             self.order.insert(self.cursor + 1, self.tracks.len());
             self.tracks.push(track);

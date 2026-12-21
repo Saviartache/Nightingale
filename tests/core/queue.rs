@@ -367,3 +367,67 @@ fn changing_shuffle_keeps_played_rows_in_the_past() {
     assert!(visible.previous());
     assert_eq!(visible.current().unwrap().id, "2");
 }
+
+#[test]
+fn shuffled_bulk_rows_join_only_the_unplayed_order_at_random_ranks() {
+    let mut list = queue(8, 0);
+    list.toggle_shuffle();
+    assert!(list.advance(true));
+    assert!(list.advance(true));
+    let played: Vec<_> = (0..=list.rank()).map(|rank| list.slot(rank)).collect();
+    for id in 8..72 {
+        list.push_row(Track {
+            id: id.to_string(),
+            ..Track::default()
+        });
+    }
+    let order = list.shuffle_order().unwrap().to_vec();
+    assert_eq!(order.iter().collect::<BTreeSet<_>>().len(), 72);
+    assert_eq!(order.len(), list.tracks.len());
+    let kept: Vec<_> = (0..=list.rank()).map(|rank| list.slot(rank)).collect();
+    assert_eq!(kept, played);
+    let added: Vec<_> = order.iter().filter(|&&slot| slot >= 8).copied().collect();
+    assert_ne!(added, (8..72).collect::<Vec<_>>());
+    assert_ne!(&order[order.len() - 64..], added.as_slice());
+
+    let mut visited = BTreeSet::from([list.index]);
+    while list.advance(true) {
+        assert!(visited.insert(list.index));
+    }
+    assert_eq!(visited.len() + 2, 72);
+}
+
+#[test]
+fn shuffled_bulk_rows_keep_play_next_requests_of_a_search_pinned() {
+    let mut list = Queue::default();
+    list.play_search(queue(3, 0), None, false);
+    list.toggle_shuffle();
+    let song = |id: &str| Track {
+        id: id.into(),
+        ..Track::default()
+    };
+    list.insert_next(song("a"));
+    list.insert_next(song("b"));
+    for id in 0..16 {
+        list.push_row(song(&format!("bulk{id}")));
+    }
+    assert_eq!(list.upcoming(true), Some(&song("b")));
+    assert!(list.advance(true));
+    assert_eq!(list.upcoming(true), Some(&song("a")));
+}
+
+#[test]
+fn unshuffled_bulk_rows_and_explicit_requests_keep_the_tail() {
+    let mut list = queue(3, 1);
+    list.push_row(Track {
+        id: "bulk".into(),
+        ..Track::default()
+    });
+    assert_eq!(list.tracks[list.slot(3).unwrap()].id, "bulk");
+    list.toggle_shuffle();
+    list.push(Track {
+        id: "last".into(),
+        ..Track::default()
+    });
+    assert_eq!(list.tracks[list.slot(4).unwrap()].id, "last");
+}
