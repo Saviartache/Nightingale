@@ -4601,10 +4601,11 @@ dependencies = [
 
 [[package]]
 name = "rust-ui-kit"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "gtk",
  "iced",
+ "num-traits",
  "serde",
  "tray-icon",
  "unicode-segmentation",
