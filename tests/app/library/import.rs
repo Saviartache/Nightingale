@@ -63,10 +63,17 @@ async fn mini_import_preserves_playback_and_shuffle_and_does_not_navigate() {
     let _ = model.mini_import(None);
     let _ = model.mini_imported((vec![song(2), song(1), song(2)], None));
     assert_eq!(model.player.queue.tracks, [song(0), song(1), song(2)]);
-    assert_eq!(
-        model.player.queue.shuffle_order(),
-        Some([1, 0, 2].as_slice())
-    );
+    // Imported rows take a random rank among the unplayed ones.
+    let order = model
+        .player
+        .queue
+        .shuffle_order()
+        .expect("shuffle stays on");
+    let (current, unplayed) = order.split_first().unwrap();
+    assert_eq!(*current, 1);
+    let mut unplayed = unplayed.to_vec();
+    unplayed.sort_unstable();
+    assert_eq!(unplayed, [0, 2]);
     assert_eq!(model.player.queue.index, 1);
     assert_eq!(model.player.position, 1234);
     assert!(model.player.playing && !model.player.starting());
