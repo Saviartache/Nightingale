@@ -4601,7 +4601,7 @@ dependencies = [
 
 [[package]]
 name = "rust-ui-kit"
-version = "5.1.2"
+version = "5.1.4"
 dependencies = [
  "chrono",
  "gtk",
