@@ -3,8 +3,9 @@ mod frames;
 
 use super::{
     equalizer::{Equalizer, MAX_CHANNELS},
-    native::Request,
-    worker::{Failure, Interrupt},
+    interrupt::Interrupt,
+    request::Request,
+    worker::Failure,
 };
 use crate::core::equalizer::Curve;
 pub(super) use device::Device;

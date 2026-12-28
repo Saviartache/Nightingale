@@ -6,7 +6,7 @@ mod transfer;
 pub(super) use bank::Bank;
 pub(super) use buffer::complete;
 
-use super::{http::Remote, worker::Interrupt};
+use super::{http::Remote, interrupt::Interrupt};
 use crate::core::{Chunk, SegmentError, Segments};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{

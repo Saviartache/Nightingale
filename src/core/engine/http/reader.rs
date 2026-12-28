@@ -1,5 +1,6 @@
 use super::{
-    Client, Clip, Interrupt, MIN_CAPTURE, Meta, Response, Slot, Staged, Transfer, response,
+    Client, Clip, Interrupt, MIN_CAPTURE, Meta, Response, Slot, Staged, Transfer,
+    resume::{self, Broken, Resume},
 };
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{
@@ -11,7 +12,7 @@ const SMALL_CLIP: u64 = 256 * 1024;
 const RESUME_AHEAD: usize = 32 * 1024;
 const YOUTUBE_RESUME_AHEAD: usize = 128 * 1024;
 
-struct Continuation(tokio::task::JoinHandle<reqwest::Result<Response>>);
+struct Continuation(tokio::task::JoinHandle<Result<Response, Broken>>);
 
 impl Drop for Continuation {
     fn drop(&mut self) {
@@ -29,7 +30,7 @@ pub(in crate::core::engine) struct HttpReader {
     prefix: Option<Arc<Vec<u8>>>,
     capture: Vec<u8>,
     position: u64,
-    resume_after: u64,
+    resume: Resume,
     pending: Vec<u8>,
     offset: usize,
     failed: Arc<AtomicBool>,
@@ -79,7 +80,7 @@ impl HttpReader {
             prefix: None,
             capture: Vec::new(),
             position: 0,
-            resume_after: 1,
+            resume: Resume::default(),
             pending: Vec::new(),
             offset: 0,
             failed,
@@ -144,14 +145,11 @@ impl HttpReader {
                 if matches!(
                     error.kind(),
                     io::ErrorKind::ConnectionAborted | io::ErrorKind::UnexpectedEof
-                ) && self.meta.resumable()
-                    && self.position >= self.resume_after =>
+                ) && self.resume.allow(&self.meta, self.position) =>
             {
-                // A new recovery requires substantial progress, even after a short 206.
-                self.resume_after = self.position.saturating_add(SMALL_CLIP);
                 self.response = None;
                 self.interrupt
-                    .wait(async { tokio::time::sleep(std::time::Duration::from_millis(150)).await })
+                    .wait(resume::pause())
                     .map_err(io::Error::other)?;
                 self.change_range(self.position)?;
                 self.read_chunk()
@@ -192,21 +190,22 @@ impl HttpReader {
 
     fn change_range(&mut self, start: u64) -> io::Result<()> {
         let length = self.seekable_len().ok_or(io::ErrorKind::Unsupported)?;
-        let response = if let Some(mut pending) = self.continuation.take() {
+        let tail = if let Some(mut pending) = self.continuation.take() {
             self.interrupt
                 .wait(&mut pending.0)
                 .map_err(io::Error::other)?
                 .map_err(|_| io::Error::other("Прервана докачка потока"))?
         } else {
-            let request = response::get(&self.client, &self.slot, Some((start, &self.meta)));
+            let request = resume::tail(&self.client, &self.slot, &self.meta, start, length);
             self.interrupt.wait(request).map_err(io::Error::other)?
-        }
-        .map_err(|_| io::Error::other("Не удалось перемотать поток"))?;
-        if response.url() != self.slot.url() || !self.meta.valid_range(&response, start, length) {
-            self.slot.forget();
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        self.response = Some(response);
+        };
+        self.response = Some(tail.map_err(|broken| match broken {
+            Broken::Transport => io::Error::other("Не удалось перемотать поток"),
+            Broken::Changed => {
+                self.slot.forget();
+                io::ErrorKind::InvalidData.into()
+            }
+        })?);
         Ok(())
     }
 
@@ -217,16 +216,16 @@ impl HttpReader {
         } else {
             RESUME_AHEAD
         };
-        if remaining > ahead
-            || self.continuation.is_some()
-            || self.meta.length.is_none_or(|n| n <= start)
-        {
+        let Some(length) = self.meta.length.filter(|&n| n > start) else {
+            return;
+        };
+        if remaining > ahead || self.continuation.is_some() {
             return;
         }
         let client = self.client.clone();
         let slot = self.slot.clone();
         let meta = self.meta.clone();
-        let load = async move { response::get(&client, &slot, Some((start, &meta))).await };
+        let load = async move { resume::tail(&client, &slot, &meta, start, length).await };
         self.continuation = Some(Continuation(self.interrupt.runtime.spawn(load)));
     }
 

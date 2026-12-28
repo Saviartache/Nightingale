@@ -2,11 +2,9 @@ mod buffer;
 mod cache;
 mod reader;
 mod response;
+mod resume;
 
-use super::{
-    MAX_RECORDING, PlaybackSource,
-    worker::{Input, Interrupt},
-};
+use super::{MAX_RECORDING, PlaybackSource, decode::Input, interrupt::Interrupt};
 use crate::network::{self, Filters, stream_url};
 pub(super) use buffer::Session;
 use buffer::Transfer;

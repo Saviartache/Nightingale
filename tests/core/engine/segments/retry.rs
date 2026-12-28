@@ -90,6 +90,17 @@ async fn cancelling_retries_leaves_the_prefix_available_without_background_reque
 }
 
 #[tokio::test(start_paused = true)]
+async fn persistent_refusals_reach_the_player() {
+    let refusals = Refusals::youtube(usize::MAX);
+    let stream = Bank::default().activate(Segments(refusals.clone()));
+    assert!(matches!(
+        fetch(&stream, 8, 4, READ_TIMEOUT).await,
+        Err(SegmentError::Forbidden(_))
+    ));
+    assert_eq!(refusals.attempts(), 6);
+}
+
+#[tokio::test(start_paused = true)]
 async fn single_range_retries_but_other_providers_stop_on_forbidden() {
     let refusals = Refusals::youtube(5);
     let stream = Bank::default().activate(Segments(refusals.clone()));

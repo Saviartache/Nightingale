@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::engine::{Control, native::Request, worker::Interrupt};
+use crate::core::engine::{Control, interrupt::Interrupt, request::Request};
 use futures::{StreamExt, channel::mpsc};
 use tokio::{runtime::Handle, sync::watch};
 

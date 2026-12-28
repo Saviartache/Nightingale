@@ -20,17 +20,20 @@ pub(super) async fn read(
     let mut retry = Forbidden::default();
     let mut refusals = 0;
     loop {
-        let delay = match attempt(source, position, READ_TIMEOUT).await {
+        let retry_after = match attempt(source, position, READ_TIMEOUT).await {
             Err(SegmentError::Forbidden(delay)) if source.0.provider() == "youtube" => delay,
             other => return other,
         };
+        let Some(delay) = retry.delay(retry_after) else {
+            return Err(SegmentError::Forbidden(retry_after));
+        };
         refusals += 1;
         if refusals == 2 {
-            let (_, result) = tokio::join!(retry.wait(delay), renew(remote, source));
+            let (_, result) = tokio::join!(tokio::time::sleep(delay), renew(remote, source));
             result?;
             refusals = 0;
         } else {
-            retry.wait(delay).await;
+            tokio::time::sleep(delay).await;
         }
     }
 }

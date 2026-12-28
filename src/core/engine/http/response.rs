@@ -25,9 +25,11 @@ pub(super) async fn get(
         {
             return Ok(response);
         }
-        let delay = retry_after(&response);
+        let Some(delay) = retry.delay(retry_after(&response)) else {
+            return Ok(response);
+        };
         drop(response);
-        retry.wait(delay).await;
+        tokio::time::sleep(delay).await;
     }
 }
 

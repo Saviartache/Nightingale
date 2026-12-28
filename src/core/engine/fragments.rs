@@ -1,7 +1,4 @@
-use super::{
-    http::Remote,
-    worker::{Input, Interrupt},
-};
+use super::{decode::Input, http::Remote, interrupt::Interrupt};
 use crate::core::Fragments;
 use rodio::{Decoder, Source};
 use std::io::{self, Cursor, Read, Seek, SeekFrom};

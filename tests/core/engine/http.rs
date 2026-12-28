@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::engine::native::Request;
+use crate::core::engine::request::Request;
 use crate::network::RequestFilter;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::time::Duration;

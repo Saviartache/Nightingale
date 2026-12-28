@@ -1,6 +1,7 @@
+use super::decode::{Input, skip_empty_id3};
 use super::http::{Remote, Session};
+use super::interrupt::Interrupt;
 use super::segments::{Reader, buffer};
-use super::worker::{Input, Interrupt, skip_empty_id3};
 use crate::core::{Fragments, PlaybackSource, Segments};
 use rodio::{Decoder, Source};
 use std::sync::Arc;

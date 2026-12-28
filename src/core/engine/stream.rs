@@ -1,4 +1,4 @@
-use super::worker::Interrupt;
+use super::interrupt::Interrupt;
 use crate::core::{Packets, PcmStream};
 use rodio::{ChannelCount, SampleRate, Source};
 use std::sync::{

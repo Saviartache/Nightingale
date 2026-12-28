@@ -65,7 +65,7 @@ fn remote() -> Remote {
 
 async fn samples(movie: Arc<Movie>, ms: u64) -> (usize, bool) {
     tokio::task::spawn_blocking(move || {
-        let (_tx, rx) = tokio::sync::watch::channel(super::super::native::Request::default());
+        let (_tx, rx) = tokio::sync::watch::channel(super::super::request::Request::default());
         let interrupt = Interrupt::new(tokio::runtime::Handle::current(), rx, 0);
         let failed = Arc::new(AtomicBool::new(false));
         let reader = decode(&remote(), interrupt, &Fragments(movie), ms, failed.clone()).unwrap();
@@ -97,7 +97,7 @@ async fn prefetch_only_requests_initialization_and_first_fragment() {
 
 #[tokio::test]
 async fn hls_preview_decodes_only_buffered_audio_without_downloading_a_missing_fragment() {
-    use crate::core::engine::{PlaybackSource, Preview, native::Request};
+    use crate::core::engine::{PlaybackSource, Preview, request::Request};
 
     tokio::task::spawn_blocking(|| {
         for (fail, samples) in [(None, 8192), (Some(3), 4096)] {

@@ -1,11 +1,14 @@
+mod decode;
 mod equalizer;
 mod fragments;
 mod http;
+mod interrupt;
 #[cfg(feature = "desktop")]
 mod meter;
 mod native;
 mod output;
 mod preview;
+mod request;
 pub(crate) mod retry;
 mod segments;
 mod stream;
@@ -21,6 +24,7 @@ use crate::core::PlaybackSource;
 pub(crate) use meter::Levels;
 pub use native::NativePlaybackEngine;
 pub use preview::Preview;
+pub use retry::Recovery;
 pub use waveform::Signal;
 #[cfg(feature = "desktop")]
 pub(crate) use waveform::{BINS, normalize};

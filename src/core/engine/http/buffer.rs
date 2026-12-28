@@ -1,4 +1,7 @@
-use super::{AudioInput, Client, Clip, Interrupt, Meta, Response, Slot, response};
+use super::{
+    AudioInput, Client, Clip, Interrupt, Meta, Response, Slot,
+    resume::{self, Resume},
+};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -81,23 +84,17 @@ async fn receive(
     length: usize,
 ) {
     let mut remaining = length;
-    let mut resume_after = 1;
-    let mut retries = 0;
+    let mut progress = Resume::default();
     loop {
         let Ok(Some(chunk)) = response.chunk().await else {
-            let start = length - remaining;
-            if !meta.resumable() || start < resume_after || retries >= 3 {
+            let start = (length - remaining) as u64;
+            if !progress.allow(&meta, start) {
                 return;
             }
-            retries += 1;
-            resume_after = start + 256 * 1024;
-            tokio::time::sleep(std::time::Duration::from_millis(150 * retries)).await;
-            let Ok(tail) = response::get(&client, &slot, Some((start as u64, &meta))).await else {
+            resume::pause().await;
+            let Ok(tail) = resume::tail(&client, &slot, &meta, start, length as u64).await else {
                 return;
             };
-            if tail.url() != slot.url() || !meta.valid_range(&tail, start as u64, length as u64) {
-                return;
-            }
             response = tail;
             continue;
         };

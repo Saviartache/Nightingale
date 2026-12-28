@@ -1,5 +1,5 @@
 use super::*;
-use crate::core::engine::{PlaybackSource, native::Request, worker::duration_ms};
+use crate::core::engine::{PlaybackSource, decode::duration_ms, request::Request};
 use crate::core::{SegmentError, SegmentSource};
 use crate::network::{Filters, RequestFilter};
 use futures::future::BoxFuture;

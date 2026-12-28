@@ -92,7 +92,7 @@ async fn prefetch_validates_before_connecting_and_does_not_change_revision() {
 async fn only_immediate_play_can_reuse_the_device() {
     use tokio::sync::watch;
 
-    let (commands, mut requests) = watch::channel(native::Request::default());
+    let (commands, mut requests) = watch::channel(request::Request::default());
     commands.send_modify(|req| {
         req.revision = 1;
         req.source = Some(PlaybackSource::Local("song".into()).into());
