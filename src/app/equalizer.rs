@@ -1,4 +1,4 @@
-use super::{Message, Model, Task, update};
+use super::{Message, Model, Task, dispatch};
 use crate::core::engine::{Control, PlaybackEngine};
 use crate::core::equalizer::{Equalizer, FREQUENCIES, Preset};
 use uikit::keyboard::{Event, Key, Modifiers, key::Named};
@@ -41,11 +41,11 @@ pub(super) fn shortcut(event: Event) -> Option<Message> {
             Key::Named(Named::PageDown) => Action::Cycle(true),
             Key::Named(Named::Home) => Action::Select(Preset::Flat),
             Key::Named(Named::Enter) if !repeat => Action::Bypass,
-            _ => return update::shortcut(event),
+            _ => return dispatch::shortcut(event),
         };
         return Some(Message::Equalizer(action));
     }
-    update::shortcut(event)
+    dispatch::shortcut(event)
 }
 
 impl Model {

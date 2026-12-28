@@ -7,6 +7,7 @@ mod chrome;
 #[cfg(feature = "desktop-test")]
 #[path = "../../tests/app/desktop.rs"]
 pub mod desktop;
+mod dispatch;
 mod equalizer;
 mod fullscreen;
 mod library;
@@ -146,7 +147,7 @@ impl App {
         {
             keyboard::listen().filter_map(equalizer::shortcut)
         } else {
-            keyboard::listen().filter_map(update::shortcut)
+            keyboard::listen().filter_map(dispatch::shortcut)
         };
         Subscription::batch([
             uikit::event::listen_with(chrome::event),
