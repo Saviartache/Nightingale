@@ -30,6 +30,7 @@ pub(super) fn from_url(url: &Url) -> Option<CatalogItem> {
         id: id.into(),
         title: String::new(),
         subtitle: String::new(),
+        year: None,
     })
 }
 
@@ -56,12 +57,17 @@ fn artist_item(data: &Value) -> Option<CatalogItem> {
         id: catalog::identifier(&data["id"])?,
         title: catalog::text(&data["name"])?.into(),
         subtitle: catalog::text(&data["genres"][0]).unwrap_or_default().into(),
+        year: None,
     })
 }
 
 fn album_item(data: &Value) -> Option<CatalogItem> {
     let mut subtitle = catalog::artists(data)?;
-    if let Some(year) = data["year"].as_u64().filter(|n| (1..=9999).contains(n)) {
+    let year = data["year"]
+        .as_u64()
+        .filter(|n| (1..=9999).contains(n))
+        .map(|n| n as u16);
+    if let Some(year) = year {
         if !subtitle.is_empty() {
             subtitle.push_str(" · ");
         }
@@ -72,6 +78,7 @@ fn album_item(data: &Value) -> Option<CatalogItem> {
         id: catalog::identifier(&data["id"])?,
         title: catalog::text(&data["title"])?.into(),
         subtitle,
+        year,
     })
 }
 

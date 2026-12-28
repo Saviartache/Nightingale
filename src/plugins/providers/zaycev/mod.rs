@@ -132,6 +132,7 @@ impl MusicProvider for ZaycevProvider {
             id: id.to_string(),
             title: String::new(),
             subtitle: String::new(),
+            year: None,
         })
     }
 

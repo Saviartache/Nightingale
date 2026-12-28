@@ -19,6 +19,8 @@ pub struct CatalogItem {
     pub id: String,
     pub title: String,
     pub subtitle: String,
+    /// Release year of an album, when the service reports it.
+    pub year: Option<u16>,
 }
 
 #[derive(Clone, Debug, Default)]

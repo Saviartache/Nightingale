@@ -13,6 +13,7 @@ fn item(kind: CatalogKind, id: &str, title: &str) -> CatalogItem {
         id: id.into(),
         title: title.into(),
         subtitle: String::new(),
+        year: None,
     }
 }
 
@@ -177,6 +178,42 @@ async fn only_matching_services_receive_a_query_and_a_failed_provider_can_retry(
     assert_eq!(model.catalog.remote_page, None);
     query.text = "https://unknown.example/?private=1".into();
     assert!(query.services(&model.providers).is_empty());
+}
+
+#[tokio::test]
+async fn album_results_from_every_service_and_page_are_sorted_newest_first() {
+    let (_temp, mut model) = opened_catalog().await;
+    model.providers = ProviderRegistry::default();
+    model.providers.register(Records("one")).unwrap();
+    model.providers.register(Records("two")).unwrap();
+    let mut query = SearchQuery::from("Луна");
+    query.scope.kind = Some(CatalogKind::Album);
+    load(&mut model, Page::Search(query)).await;
+    let ticket = model.catalog.generation;
+    let albums = |rows: &[(&str, Option<u16>)]| {
+        let rows = rows.iter().map(|&(id, year)| CatalogItem {
+            year,
+            ..item(CatalogKind::Album, id, "Луна")
+        });
+        Ok(Matches::Items(rows.collect()))
+    };
+    let ids = |model: &Model| -> Vec<String> {
+        let items = model.catalog.items.iter();
+        items.map(|(_, album)| album.id.clone()).collect()
+    };
+    let mut first = vec![("a", Some(2020)), ("b", None), ("c", Some(2026))];
+    first.extend(["d", "e", "f", "g", "h", "i", "j"].map(|id| (id, Some(2018))));
+    let _ = model.update(Message::Remote(ticket, 0, "one", albums(&first)));
+    let second = [("k", Some(2025)), ("l", Some(2020))];
+    let _ = model.update(Message::Remote(ticket, 0, "two", albums(&second)));
+    let sorted = ["c", "k", "a", "l", "d", "e", "f", "g", "h", "i", "j", "b"];
+    assert_eq!(ids(&model), sorted);
+    let _ = model.update(Message::MoreRemote(ticket, RemotePage::Next(10)));
+    let next = albums(&[("m", Some(2027)), ("n", None)]);
+    let _ = model.update(Message::Remote(ticket, 10, "one", next));
+    let ids = ids(&model);
+    assert_eq!(ids[..2], ["m", "c"]);
+    assert_eq!(ids[12..], ["b", "n"]);
 }
 
 #[cfg(feature = "hitmo")]

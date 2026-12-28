@@ -61,6 +61,13 @@ fn album_list(id: &str) -> bool {
     id.starts_with("OLAK5uy_") && (9..=128).contains(&id.len()) && identifier(id)
 }
 
+fn release_year(subtitle: &str) -> Option<u16> {
+    let last = subtitle.rsplit(" • ").next()?.trim();
+    (last.len() == 4 && last.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| last.parse().ok())
+        .flatten()
+}
+
 pub(super) fn from_url(url: &Url) -> Option<CatalogItem> {
     if !matches!(
         url.domain()?,
@@ -87,6 +94,7 @@ pub(super) fn from_url(url: &Url) -> Option<CatalogItem> {
         id,
         title: String::new(),
         subtitle: String::new(),
+        year: None,
     })
 }
 

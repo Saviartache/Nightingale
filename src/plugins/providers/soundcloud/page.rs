@@ -98,6 +98,7 @@ struct Playlist {
     title: Option<String>,
     user: Option<String>,
     is_album: Option<bool>,
+    release_date: Option<String>,
     artwork_url: Option<String>,
     kind: String,
     urn: String,

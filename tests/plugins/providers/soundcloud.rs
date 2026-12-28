@@ -151,6 +151,7 @@ fn artist_and_album_pages_use_canonical_identifiers() {
     data["users"][USER]["data"]["permalink_url"] = json!("https://soundcloud.com/forss");
     data["playlists"][SET]["data"]["user"] = json!(USER);
     data["playlists"][SET]["data"]["title"] = json!("Soulhack");
+    data["playlists"][SET]["data"]["release_date"] = json!("2003-02-24T00:00:00Z");
     data["albumsCollections"] = json!({ (USER): {"data":{"collection":[SET]}} });
     data["tracksCollections"] = json!({ (USER): {"data":{"collection":[OTHER, SONG]}} });
     data["searchResultsCollections"]["people:Forss"] =
@@ -164,7 +165,8 @@ fn artist_and_album_pages_use_canonical_identifiers() {
     assert_eq!(artist.tracks.len(), 2);
     assert_eq!(artist.items[0].title, "Soulhack");
     let album = page.album(&artist.items[0].id).unwrap();
-    assert_eq!(album.subtitle, "Forss");
+    assert_eq!(artist.items[0].year, Some(2003));
+    assert_eq!(album.subtitle, "Forss · 2003");
     assert_eq!(album.tracks.len(), 3);
     assert!(page.album("forss/sets/fake").is_err());
     assert!(page.artist("other").is_err());

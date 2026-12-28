@@ -224,6 +224,8 @@ impl Model {
                         entries.push((id, item));
                     }
                 }
+                // Stable: undated releases go last and ties keep the services' relevance order.
+                entries.sort_by_key(|(_, item)| std::cmp::Reverse(item.year));
                 count
             }
             Err(error) => {

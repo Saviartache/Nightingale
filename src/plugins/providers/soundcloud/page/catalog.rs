@@ -1,5 +1,6 @@
 use super::super::{CatalogItem, CatalogKind, CatalogPage, sound::label};
 use super::{Entities, INCOMPLETE, Page, SEARCH_SIZE, Url, links, lookup};
+use crate::plugins::providers::release;
 
 impl Entities {
     fn artist(&self, urn: &str) -> Option<CatalogItem> {
@@ -12,6 +13,7 @@ impl Entities {
                 id: id.into(),
                 title: label(user.username.as_deref()?)?.into(),
                 subtitle: String::new(),
+                year: None,
             },
         )
     }
@@ -24,11 +26,22 @@ impl Entities {
             return None;
         }
         let owner = lookup(&self.users, set.user.as_deref()?).ok()?;
+        let mut subtitle = label(owner.username.as_deref()?)?.to_owned();
+        let year = set
+            .release_date
+            .as_deref()
+            .and_then(release::date)
+            .map(|(year, ..)| year);
+        if let Some(year) = year {
+            subtitle.push_str(" · ");
+            subtitle.push_str(&year.to_string());
+        }
         Some(CatalogItem {
             kind: CatalogKind::Album,
             id: id.into(),
             title: label(set.title.as_deref()?)?.into(),
-            subtitle: label(owner.username.as_deref()?)?.into(),
+            subtitle,
+            year,
         })
     }
 }

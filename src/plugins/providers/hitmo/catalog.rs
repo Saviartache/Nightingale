@@ -53,24 +53,25 @@ impl Album {
         {
             return Err(INVALID.into());
         }
-        let release = self.release.as_ref();
+        let issue = self.release.as_ref();
         let artist = self
             .artist
             .as_deref()
-            .or_else(|| release?.artist.as_deref())
+            .or_else(|| issue?.artist.as_deref())
             .filter(|s| valid_text(s));
-        let year = release
+        let year = issue
             .and_then(|r| r.date.as_deref())
-            .and_then(|date| date.get(..4))
-            .filter(|s| s.bytes().all(|b| b.is_ascii_digit()));
+            .and_then(release::date)
+            .map(|(year, ..)| year);
         Ok(CatalogItem {
             id: self.id.to_string(),
             title: self.title.clone(),
-            subtitle: [artist, year]
+            subtitle: [artist.map(str::to_owned), year.map(|y| y.to_string())]
                 .into_iter()
                 .flatten()
                 .collect::<Vec<_>>()
                 .join(" · "),
+            year,
             kind,
         })
     }

@@ -16,6 +16,7 @@ async fn provider_advertises_discovery_and_rejects_bad_queries_before_io() {
             id: "1/2".into(),
             title: String::new(),
             subtitle: String::new(),
+            year: None,
         };
         assert!(service.browse(invalid).await.is_err());
     }
@@ -54,6 +55,7 @@ fn search_items_validate_ids_and_show_album_credits() {
     let result = album_item(&album).unwrap();
     assert_eq!(result.kind, CatalogKind::Album);
     assert_eq!(result.subtitle, "Утро · 2024");
+    assert_eq!(result.year, Some(2024));
     assert!(album_item(&json!({"id": "25/../", "title": "Unknown"})).is_none());
     assert!(artist_item(&json!({"id": 10, "name": "  "})).is_none());
 }

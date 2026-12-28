@@ -177,6 +177,7 @@ impl MusicProvider for HitmoProvider {
             id: id.to_string(),
             title: String::new(),
             subtitle: String::new(),
+            year: None,
         })
     }
 

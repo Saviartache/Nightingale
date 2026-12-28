@@ -1,6 +1,6 @@
 use super::{
-    BROWSE, CatalogItem, CatalogKind, CatalogPage, Cursors, INVALID, album, identifier, request,
-    text, valid,
+    BROWSE, CatalogItem, CatalogKind, CatalogPage, Cursors, INVALID, album, identifier,
+    release_year, request, text, valid,
 };
 use futures::{StreamExt, stream};
 use reqwest::Client;
@@ -145,10 +145,12 @@ fn card(row: &Value) -> Option<CatalogItem> {
     if !valid(CatalogKind::Album, id) {
         return None;
     }
+    let subtitle = text(&item["subtitle"]).unwrap_or_default();
     Some(CatalogItem {
         kind: CatalogKind::Album,
         id: id.into(),
         title: text(&item["title"])?,
-        subtitle: text(&item["subtitle"]).unwrap_or_default(),
+        year: release_year(&subtitle),
+        subtitle,
     })
 }

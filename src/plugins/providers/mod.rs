@@ -6,7 +6,12 @@ mod local;
 #[cfg(any(feature = "spotify", all(feature = "desktop", feature = "yandex")))]
 mod pkce;
 mod registry;
-#[cfg(any(feature = "hitmo", feature = "spotify", feature = "yandex"))]
+#[cfg(any(
+    feature = "hitmo",
+    feature = "soundcloud",
+    feature = "spotify",
+    feature = "yandex"
+))]
 mod release;
 #[cfg(feature = "soundcloud")]
 mod soundcloud;

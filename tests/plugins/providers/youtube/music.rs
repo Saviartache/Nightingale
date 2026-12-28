@@ -26,6 +26,10 @@ fn search_filters_by_stable_ids_and_rejects_profile_results() {
     let hit = search::parse(&album, CatalogKind::Album).unwrap();
     assert_eq!(hit.title, "Альбом");
     assert_eq!(hit.subtitle, "Группа • 2026");
+    assert_eq!(hit.year, Some(2026));
+    let undated = row("Альбом", "Альбом • Группа", "MPREb_yXhSI4FCUo6");
+    let hit = search::parse(&undated, CatalogKind::Album).unwrap();
+    assert_eq!(hit.year, None);
     let mut profile = artist;
     let endpoint = &mut profile["musicResponsiveListItemRenderer"]["navigationEndpoint"];
     endpoint["browseEndpoint"]["browseEndpointContextSupportedConfigs"]["browseEndpointContextMusicConfig"]

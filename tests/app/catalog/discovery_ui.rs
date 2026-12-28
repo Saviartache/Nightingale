@@ -10,6 +10,7 @@ fn item(kind: CatalogKind, id: &str, title: &str, subtitle: &str) -> CatalogItem
         id: id.into(),
         title: title.into(),
         subtitle: subtitle.into(),
+        year: None,
     }
 }
 

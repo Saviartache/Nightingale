@@ -17,6 +17,7 @@ fn single() -> CatalogItem {
         id: "4437147".into(),
         title: "мусор".into(),
         subtitle: "Playingtheangel · 2026".into(),
+        year: Some(2026),
     }
 }
 

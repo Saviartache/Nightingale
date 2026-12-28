@@ -1,4 +1,6 @@
-use super::{CatalogItem, CatalogKind, Cursors, INVALID, SEARCH, column, request, text, valid};
+use super::{
+    CatalogItem, CatalogKind, Cursors, INVALID, SEARCH, column, release_year, request, text, valid,
+};
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -165,10 +167,16 @@ pub(super) fn parse(row: &Value, kind: CatalogKind) -> Option<CatalogItem> {
     {
         return None;
     }
+    let subtitle = text(column(item, 1)).unwrap_or_default();
+    let year = match kind {
+        CatalogKind::Artist => None,
+        CatalogKind::Album => release_year(&subtitle),
+    };
     Some(CatalogItem {
         kind,
         id: id.into(),
         title: text(column(item, 0))?,
-        subtitle: text(column(item, 1)).unwrap_or_default(),
+        subtitle,
+        year,
     })
 }

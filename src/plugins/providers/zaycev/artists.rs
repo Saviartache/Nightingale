@@ -100,6 +100,7 @@ fn item(state: &Value, id: String) -> Result<CatalogItem, String> {
         id,
         title: text(&info["name"]).ok_or(INVALID)?.into(),
         subtitle: text(&info["genres"][0]["name"]).unwrap_or_default().into(),
+        year: None,
     })
 }
 

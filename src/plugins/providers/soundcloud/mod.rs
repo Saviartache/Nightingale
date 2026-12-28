@@ -128,6 +128,7 @@ impl MusicProvider for SoundCloudProvider {
             id: id.into(),
             title: String::new(),
             subtitle: String::new(),
+            year: None,
         })
     }
 

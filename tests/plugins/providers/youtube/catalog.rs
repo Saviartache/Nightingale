@@ -53,6 +53,7 @@ async fn refuses_urls_as_queries_and_mismatched_entity_ids() {
         id: CHANNEL.into(),
         title: String::new(),
         subtitle: String::new(),
+        year: None,
     };
     assert!(provider.browse(item).await.is_err());
 }

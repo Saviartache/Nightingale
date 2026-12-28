@@ -1,4 +1,4 @@
-use super::{CatalogItem, CatalogKind, Track, Url, Value, artwork, links};
+use super::{CatalogItem, CatalogKind, Track, Url, Value, artwork, links, release};
 
 fn text(value: &Value) -> Option<&str> {
     let raw = value.as_str()?.trim();
@@ -31,23 +31,25 @@ pub(super) fn artist(row: &Value) -> Option<CatalogItem> {
         id: identifier(row, "artist")?.into(),
         title: text(&row["name"])?.into(),
         subtitle: text(&row["genres"][0]).unwrap_or_default().into(),
+        year: None,
     })
 }
 
 pub(super) fn album(row: &Value) -> Option<CatalogItem> {
     let mut subtitle = artists(row)?;
-    if let Some(year) = text(&row["release_date"])
-        .and_then(|date| date.get(..4))
-        .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
-    {
+    let year = text(&row["release_date"])
+        .and_then(release::date)
+        .map(|(year, ..)| year);
+    if let Some(year) = year {
         subtitle.push_str(" · ");
-        subtitle.push_str(year);
+        subtitle.push_str(&year.to_string());
     }
     Some(CatalogItem {
         kind: CatalogKind::Album,
         id: identifier(row, "album")?.into(),
         title: text(&row["name"])?.into(),
         subtitle,
+        year,
     })
 }
 

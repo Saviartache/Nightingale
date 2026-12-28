@@ -89,6 +89,7 @@ fn catalog_results_distinguish_artist_and_album_and_validate_identity() {
     assert_eq!(release.kind, CatalogKind::Album);
     assert_eq!(release.id, ALBUM);
     assert_eq!(release.subtitle, "Луна · 2021");
+    assert_eq!(release.year, Some(2021));
     let mut bad = album();
     bad["id"] = "../bad".into();
     assert!(data::album(&bad).is_none());
@@ -143,6 +144,7 @@ async fn invalid_ids_and_empty_search_windows_stop_before_authentication() {
             id: id.into(),
             title: String::new(),
             subtitle: String::new(),
+            year: None,
         };
         assert_eq!(
             browse(&api, item).await.unwrap_err(),

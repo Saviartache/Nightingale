@@ -68,6 +68,7 @@ impl<'a> Link<'a> {
             id: self.id.into(),
             title: String::new(),
             subtitle: String::new(),
+            year: None,
         })
     }
 
