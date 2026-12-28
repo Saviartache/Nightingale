@@ -1,4 +1,4 @@
-use crate::network::gzip;
+use crate::network::{self, BodyError, gzip};
 use reqwest::{Client, RequestBuilder, Response, StatusCode, Url, header};
 use serde_json::{Deserializer, Value};
 use std::time::Duration;
@@ -12,7 +12,7 @@ const TOO_LARGE: &str = "Превышен допустимый размер от
 // Allow two 8-second connection attempts and the retry delay within one page attempt.
 const PAGE_TIMEOUT: Duration = Duration::from_secs(18);
 // YouTube answers throttled page requests with a temporary 302 Found.
-const FOUND_DELAYS: [Duration; 3] = [
+pub(super) const FOUND_DELAYS: [Duration; 3] = [
     Duration::from_secs(1),
     Duration::from_secs(5),
     Duration::from_secs(10),
@@ -30,7 +30,11 @@ fn page_error(error: reqwest::Error) -> &'static str {
     }
 }
 
-pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
+pub(super) async fn fetch(
+    client: &Client,
+    url: Url,
+    delays: &[Duration],
+) -> Result<String, String> {
     if url.scheme() != "https"
         || !url
             .host_str()
@@ -41,7 +45,7 @@ pub(super) async fn fetch(client: &Client, url: Url) -> Result<String, String> {
     {
         return Err("Недопустимый адрес YouTube".into());
     }
-    receive(client.get(url), &FOUND_DELAYS).await
+    receive(client.get(url), delays).await
 }
 
 enum Reply {
@@ -79,7 +83,7 @@ fn unavailable(status: StatusCode) -> String {
 }
 
 async fn attempt(request: RequestBuilder) -> Result<Reply, String> {
-    let response = crate::network::get(request).await.map_err(page_error)?;
+    let response = network::get(request).await.map_err(page_error)?;
     if consent(&response) {
         return Err("YouTube требует согласия. Страница недоступна без него".into());
     }
@@ -116,19 +120,13 @@ pub(super) async fn document(response: Response, limit: usize) -> Result<Vec<u8>
         .map_err(String::from)
 }
 
-pub(super) async fn body(mut response: Response, limit: usize) -> Result<Vec<u8>, String> {
-    let expected = response.content_length().unwrap_or_default();
-    if expected > limit as u64 {
-        return Err(TOO_LARGE.into());
-    }
-    let mut data = Vec::with_capacity(expected as usize);
-    while let Some(bytes) = response.chunk().await.map_err(page_error)? {
-        if bytes.len() > limit - data.len() {
-            return Err(TOO_LARGE.into());
-        }
-        data.extend_from_slice(&bytes);
-    }
-    Ok(data)
+pub(super) async fn body(response: Response, limit: usize) -> Result<Vec<u8>, String> {
+    network::read_body(response, limit)
+        .await
+        .map_err(|error| match error {
+            BodyError::TooLarge => TOO_LARGE.into(),
+            BodyError::Transport(error) => page_error(error).into(),
+        })
 }
 
 pub(super) fn version(data: &Value) -> Option<&str> {
@@ -178,7 +176,7 @@ pub(super) async fn initial<T: Send + 'static>(
     url: Url,
     parse: impl FnOnce(&Value) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    let html = fetch(client, url).await?;
+    let html = fetch(client, url, &FOUND_DELAYS).await?;
     tokio::task::spawn_blocking(move || {
         let data = extract(&html, "ytInitialData")
             .ok_or("YouTube не предоставил данные каталога на открытой странице")?;
@@ -216,7 +214,7 @@ mod tests {
             "https://www.youtube.com:8443/",
         ] {
             let url = Url::parse(invalid).unwrap();
-            assert!(fetch(&Client::new(), url).await.is_err());
+            assert!(fetch(&Client::new(), url, &[]).await.is_err());
         }
     }
 }

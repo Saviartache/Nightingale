@@ -10,6 +10,7 @@ impl Model {
         }
         match event {
             PlaybackEvent::Position(ms) => {
+                self.player.retry.recovery.progress(ms);
                 let previous = std::mem::replace(&mut self.player.position, ms);
                 let next = self.approaching_end(previous);
                 if ms.abs_diff(self.player.checkpoint) >= 15_000 {
@@ -20,6 +21,7 @@ impl Model {
             }
             PlaybackEvent::Started(duration) => {
                 self.player.buffering = false;
+                self.player.recovered();
                 self.player.auto_skips = 0;
                 self.player.queue.mark_played();
                 if duration != 0 {
@@ -36,10 +38,8 @@ impl Model {
                 self.stop();
                 self.save(false)
             }
-            PlaybackEvent::Failed(error) => self.failed(error, false),
-            PlaybackEvent::Interrupted => {
-                self.failed("Соединение с источником прервано".into(), true)
-            }
+            PlaybackEvent::Failed(error) => self.failed(error),
+            PlaybackEvent::Interrupted => self.failed("Соединение с источником прервано".into()),
             PlaybackEvent::Ended => {
                 let before = self.player.queue.tracks.len();
                 if self.config.auto_advance && self.player.playing && self.step_queue(true, true) {
@@ -58,6 +58,10 @@ impl Model {
     }
 
     pub(super) fn unavailable(&mut self, error: String) -> Task<Message> {
+        let error = match self.retry(error) {
+            Ok(task) => return task,
+            Err(error) => error,
+        };
         let remaining = std::mem::take(&mut self.player.auto_skips);
         if remaining == 0
             || !self.config.auto_advance
@@ -76,23 +80,19 @@ impl Model {
         next
     }
 
-    fn failed(&mut self, error: String, interrupted: bool) -> Task<Message> {
-        if let Some(track) = self.player.queue.current() {
-            self.player.sources.forget(track);
-            let reconnect = interrupted
-                && self.player.streaming
-                && track.provider == "youtube"
-                && !self.player.reconnected;
-            if self.player.playing && (self.player.retry_cached || reconnect) {
-                let track = track.clone();
-                self.player.reconnected = true;
-                self.interrupt();
-                self.cancel_prefetch();
-                return self.open(track, true);
+    fn failed(&mut self, error: String) -> Task<Message> {
+        let result = if self.player.playing {
+            self.retry(error)
+        } else {
+            Err(error)
+        };
+        match result {
+            Ok(task) => task,
+            Err(error) => {
+                self.stop();
+                Task::batch([self.save(false), self.error(error)])
             }
         }
-        self.stop();
-        self.error(error)
     }
 
     fn record(&mut self) -> Task<Message> {

@@ -5,12 +5,15 @@ use crate::{Command, Selection, Services, track};
 use futures::{
     FutureExt, StreamExt, future::BoxFuture, stream::BoxStream, stream::FuturesUnordered,
 };
-use nightingale::core::engine::{Control, NativePlaybackEngine, PlaybackEngine, PlaybackEvent};
+use nightingale::core::engine::{
+    Control, NativePlaybackEngine, PlaybackEngine, PlaybackEvent, Recovery,
+};
 use nightingale::core::equalizer::Preset;
 use nightingale::core::queue::{Queue, Repeat};
 use nightingale::core::{PlaybackSource, Track};
 use nightingale::storage::Config;
 use serde_json::json;
+use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
 #[cfg(test)]
@@ -40,7 +43,7 @@ pub(super) struct Player {
     last_save_attempt: u64,
     duration: u64,
     recorded: bool,
-    reconnected: bool,
+    recovery: Recovery,
     speed: u16,
     gain: f32,
 }
@@ -73,7 +76,7 @@ impl Player {
             last_save_attempt: position,
             duration: 0,
             recorded: false,
-            reconnected: false,
+            recovery: Recovery::default(),
             speed: 100,
             gain: 0.0,
         })
@@ -107,6 +110,7 @@ impl Player {
                     };
                     if revision != self.engine.revision() { continue; }
                     if let PlaybackEvent::Position(position) = event {
+                        self.recovery.progress(position);
                         self.progress(position).await;
                         continue;
                     }
@@ -139,8 +143,12 @@ impl Player {
     }
 
     fn start(&mut self) -> Result<(), String> {
+        self.recovery = Recovery::default();
+        self.open_after(Duration::ZERO)
+    }
+
+    fn open_after(&mut self, delay: Duration) -> Result<(), String> {
         self.stop()?;
-        self.reconnected = false;
         let Some(current) = self.queue.current().cloned() else {
             return Ok(());
         };
@@ -153,14 +161,33 @@ impl Player {
             self.services.filters.prepare(&current.provider);
         }
         let providers = self.services.providers.clone();
-        self.lookup
-            .push(async move { providers.resolve(current, false).await }.boxed());
+        let lookup = async move {
+            tokio::time::sleep(delay).await;
+            providers.resolve(current, false).await
+        };
+        self.lookup.push(lookup.boxed());
         Ok(())
     }
 
+    // Stopping, losing focus or switching tracks drops the pending attempt.
+    fn retry(&mut self, error: String) -> Result<(), String> {
+        let Some(delay) = self.recovery.retry(self.position) else {
+            self.stop()?;
+            return Err(error);
+        };
+        eprintln!(
+            r#"{{"event":"playback_retry","attempt":{},"delay_ms":{}}}"#,
+            self.recovery.attempt(),
+            delay.as_millis()
+        );
+        self.open_after(delay)
+    }
+
     fn resolved(&mut self, result: Result<PlaybackSource, String>) -> Result<(), String> {
-        self.phase = Phase::Idle;
-        self.engine.play(result?, self.position, self.gain)?;
+        let started = result.and_then(|source| self.engine.play(source, self.position, self.gain));
+        if let Err(error) = started {
+            return self.retry(error);
+        }
         self.phase = Phase::Loading;
         Ok(())
     }
@@ -192,22 +219,9 @@ impl Player {
                 self.checkpoint().await?;
             }
             PlaybackEvent::Interrupted => {
-                if self.reconnected
-                    || !self
-                        .queue
-                        .current()
-                        .is_some_and(|t| t.provider == "youtube" && t.local_path.is_none())
-                {
-                    self.stop()?;
-                    return Err("Соединение с источником прервано".into());
-                }
-                self.start()?;
-                self.reconnected = true;
+                self.retry("Соединение с источником прервано".into())?;
             }
-            PlaybackEvent::Failed(error) => {
-                self.stop()?;
-                return Err(error);
-            }
+            PlaybackEvent::Failed(error) => self.retry(error)?,
             PlaybackEvent::Ended => {
                 let providers = &self.services.providers;
                 let advance = self.queue.step_where(true, true, |item| {

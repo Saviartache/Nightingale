@@ -88,6 +88,9 @@ pub(super) fn subtitle<'a>(
 ) -> View<'a> {
     let lang = model.config.language;
     match current {
+        _ if let Some((attempt, error)) = model.player.retrying() => {
+            Ellipsis::new(lang.retrying(attempt, error), size, LabelTone::Accent).into()
+        }
         _ if model.player.starting() => {
             let status = if model.player.searching() {
                 lang.picking_track()

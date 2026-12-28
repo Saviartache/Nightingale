@@ -166,7 +166,7 @@ async fn exhausted_output_retries_leave_the_same_track_paused_without_a_notice()
 }
 
 #[tokio::test]
-async fn interruption_reopens_youtube_once_and_preserves_playback() {
+async fn playback_errors_are_retried_five_times_at_the_same_position() {
     let dir = tempfile::tempdir().unwrap();
     let (events, _receiver) = mpsc::channel(16);
     let services = Services::new(dir.path().into(), events).unwrap();
@@ -183,11 +183,22 @@ async fn interruption_reopens_youtube_once_and_preserves_playback() {
     assert!(player.phase == Phase::Loading);
     player.audio(PlaybackEvent::Buffering(false)).await.unwrap();
     assert!(player.phase == Phase::Playing);
-    player.audio(PlaybackEvent::Interrupted).await.unwrap();
-    assert_eq!(player.lookup.len(), 1);
-    assert_eq!(player.position, 12_345);
-    assert!(player.recorded);
-    assert_eq!(player.queue.current(), Some(&track));
+    for attempt in 1..=Recovery::ATTEMPTS {
+        match attempt {
+            1 => player.audio(PlaybackEvent::Interrupted).await.unwrap(),
+            2 => player.resolved(Err("offline".into())).unwrap(),
+            _ => player
+                .audio(PlaybackEvent::Failed("broken".into()))
+                .await
+                .unwrap(),
+        }
+        assert_eq!(player.recovery.attempt(), attempt);
+        assert_eq!(player.lookup.len(), 1);
+        assert!(player.phase == Phase::Loading);
+        assert_eq!(player.position, 12_345);
+        assert!(player.recorded);
+        assert_eq!(player.queue.current(), Some(&track));
+    }
     assert!(player.audio(PlaybackEvent::Interrupted).await.is_err());
     assert!(player.lookup.is_empty());
     assert!(player.phase == Phase::Idle);

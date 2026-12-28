@@ -6,13 +6,15 @@ use reqwest::{Client, Url};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::cmp::Reverse;
+use std::time::Duration;
 
 #[cfg(test)]
 #[path = "../../../../tests/plugins/providers/stream.rs"]
 mod tests;
 
 pub(super) async fn read(client: &Client, id: &str) -> Result<Track, String> {
-    player(client, id, |data, id, _| Ok(metadata(data, id))).await
+    let decode = |data: &Value, id: &str, _: &str| Ok(metadata(data, id));
+    player(client, id, &page::FOUND_DELAYS, decode).await
 }
 
 enum Selection {
@@ -24,8 +26,27 @@ enum Selection {
 }
 
 pub(super) async fn audio(client: &Client, id: &str) -> Result<Vec<AudioSource>, String> {
+    select(client, id, &page::FOUND_DELAYS).await
+}
+
+/// The player schedules its own attempts, so a throttled page is reported at once.
+pub(super) async fn play(client: &Client, id: &str) -> Result<PlaybackSource, String> {
+    select(client, id, &[])
+        .await?
+        .into_iter()
+        .next()
+        .map(|source| source.playback)
+        .ok_or_else(|| "Нет доступных источников".into())
+}
+
+async fn select(
+    client: &Client,
+    id: &str,
+    delays: &[Duration],
+) -> Result<Vec<AudioSource>, String> {
     let http = client.clone();
-    let selection = player(client, id, move |data, _, html| sources(data, html, http)).await?;
+    let decode = move |data: &Value, _: &str, html: &str| sources(data, html, http);
+    let selection = player(client, id, delays, decode).await?;
     match selection {
         Selection::Ready(tracks) => Ok(tracks),
         Selection::Guest { visitor, fallback } => {
@@ -38,6 +59,7 @@ pub(super) async fn audio(client: &Client, id: &str) -> Result<Vec<AudioSource>,
 async fn player<T: Send + 'static>(
     client: &Client,
     id: &str,
+    delays: &[Duration],
     decode: impl FnOnce(&Value, &str, &str) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     if !valid_id(id) {
@@ -45,7 +67,7 @@ async fn player<T: Send + 'static>(
     }
     let mut url = Url::parse("https://www.youtube.com/watch").expect("static URL");
     url.query_pairs_mut().append_pair("v", id);
-    let html = page::fetch(client, url).await?;
+    let html = page::fetch(client, url, delays).await?;
     let id = id.to_owned();
     tokio::task::spawn_blocking(move || {
         let data = page::extract(&html, "ytInitialPlayerResponse")

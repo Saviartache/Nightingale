@@ -19,7 +19,7 @@ use super::{
     AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderBadge,
     ProviderCapabilities, registry::parse_url,
 };
-use crate::core::Track;
+use crate::core::{PlaybackSource, Track};
 use reqwest::{Client, Url};
 use std::time::Duration;
 use tokio::time::timeout;
@@ -223,6 +223,10 @@ impl MusicProvider for YouTubeMusicProvider {
 
     fn sources(&self, track: Track) -> Call<'_, Vec<AudioSource>> {
         Box::pin(async move { stream::audio(&self.client, track_id(&track)?).await })
+    }
+
+    fn play(&self, track: Track) -> Call<'_, PlaybackSource> {
+        Box::pin(async move { stream::play(&self.client, track_id(&track)?).await })
     }
 
     fn bookmark(&self, track: &Track) -> Track {

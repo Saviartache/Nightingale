@@ -10,14 +10,14 @@ async fn autoplay_passes_unavailable_tracks_without_looping_or_recording_them() 
     for index in 1..=2 {
         assert_eq!(model.player.queue.current(), Some(&track(index)));
         let revision = model.player.revision;
-        let _skip = model.resolved(revision, Err("not available".into()));
+        exhaust(&mut model, "not available");
         assert!(model.player.starting());
         assert!(!model.player.recorded);
         assert_ne!(model.player.revision, revision);
         let _late = model.resolved(revision, Err("stale".into()));
         assert_eq!(model.player.queue.current(), Some(&track(index + 1)));
     }
-    let _failed = model.resolved(model.player.revision, Err("offline".into()));
+    exhaust(&mut model, "offline");
     assert!(!model.player.starting());
     assert_eq!(model.player.queue.current(), Some(&track(3)));
     assert_eq!(model.notice, Some((true, "offline".into())));
@@ -36,7 +36,7 @@ async fn manual_selection_and_repeat_one_do_not_skip_on_failure() {
         if manual {
             let _task = model.player_action(Player::SelectQueued(2));
         }
-        let _failed = model.resolved(model.player.revision, Err("denied".into()));
+        exhaust(&mut model, "denied");
         let selected = if manual { 2 } else { 0 };
         assert_eq!(model.player.queue.current(), Some(&track(selected)));
         assert!(!model.player.starting());

@@ -14,6 +14,7 @@ mod search;
 mod unavailable;
 
 use super::*;
+use crate::core::engine::Recovery;
 use crate::plugins::providers::{Call, MusicProvider, ProviderCapabilities};
 use std::sync::{
     Arc,
@@ -90,6 +91,19 @@ fn playing_with_events() -> (tempfile::TempDir, Model, Arc<AtomicUsize>, Task<Me
     (temp, model, calls, events)
 }
 
+// Fails the pending lookup and every automatic attempt after it.
+fn exhaust(model: &mut Model, error: &str) {
+    for attempt in 1..=Recovery::ATTEMPTS {
+        let _wait = model.resolved(model.player.revision, Err(error.into()));
+        assert!(model.player.starting() && !model.player.active);
+        assert_eq!(model.player.retrying(), Some((attempt, error)));
+        let _open = model.reopen(model.player.revision);
+        assert!(model.player.starting());
+    }
+    let _last = model.resolved(model.player.revision, Err(error.into()));
+    assert!(model.player.retrying().is_none());
+}
+
 #[tokio::test]
 async fn local_device_recovery_shows_loading_only_while_waiting_for_audio() {
     let (_temp, mut model, _) = playing();
@@ -107,7 +121,6 @@ async fn exhausted_output_retries_keep_the_track_without_reopening_or_skipping()
     let (_temp, mut model, calls) = playing();
     let current = track(0);
     model.player.sources.remember(&current, &stream(&current));
-    model.player.retry_cached = true;
     model.player.streaming = true;
     model.player.auto_skips = 2;
     model.player.position = 17_000;
@@ -154,7 +167,6 @@ async fn mixed_queue_prefetches_youtube_once_and_hands_the_cached_source_to_nati
     let _advance = model.audio(previous, PlaybackEvent::Ended);
     assert_eq!(model.player.queue.index, 1);
     assert!(model.player.active && model.player.streaming && !model.player.starting());
-    assert!(model.player.retry_cached);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     let revision = model.native.revision();
     assert_ne!(revision, previous);
@@ -177,7 +189,7 @@ async fn mixed_queue_prefetches_youtube_once_and_hands_the_cached_source_to_nati
 
 #[cfg(feature = "youtube")]
 #[tokio::test]
-async fn interrupted_youtube_stream_reopens_once_without_replaying_history() {
+async fn interrupted_stream_reopens_at_the_same_position_without_replaying_history() {
     let (_temp, mut model, _) = playing();
     let track = model
         .providers
@@ -192,6 +204,8 @@ async fn interrupted_youtube_stream_reopens_once_without_replaying_history() {
     assert!(model.player.starting());
     assert!(model.player.sources.peek(&track).is_none());
     assert!(model.player.recorded && model.notice.is_none());
+    assert_eq!(model.player.retrying().unwrap().0, 1);
+    let _lookup = model.reopen(model.player.revision);
     let _open = model.resolved(model.player.revision, Ok(stream(&track)));
     assert_eq!(model.player.position, 15_000);
     assert!(model.buffering());
@@ -208,11 +222,76 @@ async fn interrupted_youtube_stream_reopens_once_without_replaying_history() {
     assert!(model.buffering());
     let _filled = model.audio(current, PlaybackEvent::Buffering(false));
     assert!(!model.buffering());
-    let _failed = model.audio(current, PlaybackEvent::Interrupted);
-    assert!(!model.player.starting() && !model.player.active);
+    let _again = model.audio(current, PlaybackEvent::Interrupted);
+    assert!(model.player.starting() && !model.player.active);
+    assert_eq!(model.player.retrying().unwrap().0, 2);
     assert_eq!(model.player.position, 15_000);
     assert_eq!(model.player.queue.current(), Some(&track));
-    assert!(model.notice.is_some());
+    assert!(model.notice.is_none());
+}
+
+#[tokio::test]
+async fn every_engine_error_is_retried_until_the_attempts_run_out() {
+    let (_temp, mut model, _) = playing();
+    model.player.position = 15_000;
+    for attempt in 1..=Recovery::ATTEMPTS {
+        let revision = model.native.revision();
+        let _wait = model.audio(revision, PlaybackEvent::Failed("broken".into()));
+        assert_eq!(model.player.retrying(), Some((attempt, "broken")));
+        assert!(model.notice.is_none());
+        let _lookup = model.reopen(model.player.revision);
+        let _open = model.resolved(model.player.revision, Ok(stream(&track(0))));
+        assert!(model.player.active && model.buffering());
+        // Starting at the same place is not progress.
+        let revision = model.native.revision();
+        let _started = model.audio(revision, PlaybackEvent::Started(60_000));
+        assert!(model.player.retrying().is_none());
+        let _position = model.audio(revision, PlaybackEvent::Position(15_000));
+    }
+    let revision = model.native.revision();
+    let _failed = model.audio(revision, PlaybackEvent::Failed("broken".into()));
+    assert!(!model.player.starting() && !model.player.active);
+    assert_eq!(model.player.position, 15_000);
+    assert_eq!(model.notice, Some((true, "broken".into())));
+}
+
+#[tokio::test]
+async fn audio_played_past_the_failure_restores_all_attempts() {
+    let (_temp, mut model, _) = playing();
+    model.player.position = 15_000;
+    let _wait = model.audio(model.native.revision(), PlaybackEvent::Interrupted);
+    let _lookup = model.reopen(model.player.revision);
+    let _open = model.resolved(model.player.revision, Ok(stream(&track(0))));
+    let revision = model.native.revision();
+    let _position = model.audio(revision, PlaybackEvent::Position(25_000));
+    let _wait = model.audio(revision, PlaybackEvent::Interrupted);
+    assert_eq!(model.player.retrying().unwrap().0, 1);
+}
+
+#[tokio::test]
+async fn a_restored_session_can_resume_after_login_while_waiting_for_a_retry() {
+    let (_temp, mut model, _) = playing();
+    model.player = Playback::restore(Queue::restore(vec![track(0)], 0), 5_000);
+    let _resume = model.resume_playback();
+    assert!(!model.player.can_resume_after_login("test:0"));
+    let _wait = model.resolved(model.player.revision, Err("signed out".into()));
+    assert!(model.player.can_resume_after_login("test:0"));
+    let _resume = model.resume_playback();
+    assert!(model.player.starting() && model.player.retrying().is_none());
+    assert_eq!(model.player.position, 5_000);
+}
+
+#[test]
+fn retry_status_is_translated_with_its_error() {
+    use crate::i18n::Language;
+    let error = "Соединение с источником прервано";
+    assert_eq!(
+        Language::Ru.retrying(2, error),
+        format!("Повтор 2/5 · {error}")
+    );
+    let english = Language::En.retrying(2, error);
+    assert!(english.starts_with("Retry 2/5 · "));
+    assert!(!english.contains(error));
 }
 
 #[cfg(feature = "youtube")]
@@ -230,6 +309,7 @@ async fn cancelling_reconnection_ignores_the_late_result() {
     assert!(model.player.starting());
     let pending = model.player.revision;
     let _cancel = model.player_action(Player::Key(MediaKey::Pause));
+    let _timer = model.reopen(pending);
     let _late = model.resolved(pending, Ok(stream(&track)));
     assert!(!model.player.starting() && !model.player.active);
     assert!(!model.buffering());
@@ -239,7 +319,7 @@ async fn cancelling_reconnection_ignores_the_late_result() {
 
 #[cfg(feature = "youtube")]
 #[tokio::test]
-async fn failed_youtube_stream_preserves_position_and_reports_the_native_error() {
+async fn an_error_while_paused_is_reported_without_reopening() {
     let (_temp, mut model, _) = playing();
     model.player.queue.tracks[0] = model
         .providers
@@ -247,6 +327,7 @@ async fn failed_youtube_stream_preserves_position_and_reports_the_native_error()
         .unwrap();
     model.player.position = 15_000;
     model.player.streaming = true;
+    model.player.playing = false;
     let revision = model.native.revision();
     let _failed = model.audio(revision, PlaybackEvent::Failed("stream expired".into()));
     assert!(!model.player.active && !model.player.starting());
@@ -266,7 +347,7 @@ async fn selecting_youtube_waits_for_the_provider_and_reports_resolution_errors(
     model.player = Playback::restore(Queue::restore(vec![track], 0), 0);
     let _start = model.player_action(Player::SelectQueued(0));
     assert!(model.player.starting() && !model.player.active);
-    let _error = model.resolved(model.player.revision, Err("no direct stream".into()));
+    exhaust(&mut model, "no direct stream");
     assert!(!model.player.starting() && !model.player.active);
     assert_eq!(model.notice, Some((true, "no direct stream".into())));
 }
@@ -509,22 +590,20 @@ fn recent_sources_use_quality_and_identity_and_evict_least_recently_played() {
 }
 
 #[tokio::test]
-async fn cached_source_failure_keeps_position_for_one_fresh_lookup() {
+async fn cached_source_failure_keeps_position_for_a_fresh_lookup() {
     let (_temp, mut model, _) = playing();
     model.player.sources.remember(&track(0), &stream(&track(0)));
-    model.player.retry_cached = true;
     model.player.position = 12_345;
     let revision = model.native.revision();
     let _retry = model.audio(revision, PlaybackEvent::Failed("expired".into()));
     assert!(model.player.starting());
-    assert!(!model.player.retry_cached);
     assert_eq!(model.player.position, 12_345);
     assert!(model.player.sources.get(&track(0), |_| false).is_none());
     assert!(model.notice.is_none());
-    let _failed = model.resolved(model.player.revision, Err("offline".into()));
-    assert!(!model.player.starting());
-    assert!(!model.player.active);
-    assert_eq!(model.notice, Some((true, "offline".into())));
+    let _lookup = model.reopen(model.player.revision);
+    let _open = model.resolved(model.player.revision, Ok(stream(&track(0))));
+    assert!(model.player.active);
+    assert_eq!(model.player.position, 12_345);
 }
 
 #[tokio::test]

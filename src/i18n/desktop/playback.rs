@@ -1,3 +1,4 @@
+use crate::core::engine::Recovery;
 use crate::i18n::Language;
 
 labels! {
@@ -42,6 +43,12 @@ labels! {
 }
 
 impl Language {
+    pub(crate) fn retrying(self, attempt: usize, error: &str) -> String {
+        let label = self.pick("Повтор", "Retry");
+        let total = Recovery::ATTEMPTS;
+        format!("{label} {attempt}/{total} · {}", self.message(error))
+    }
+
     pub(crate) fn frequency(self, hz: u32) -> String {
         if hz < 1000 {
             hz.to_string()

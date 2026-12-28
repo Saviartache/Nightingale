@@ -102,7 +102,7 @@ async fn an_expired_address_without_audio_is_resolved_again() {
     tokio::time::advance(Duration::from_secs(11 * 60)).await;
     let _advance = model.audio(model.native.revision(), PlaybackEvent::Ended);
     assert_eq!(model.player.queue.index, 1);
-    assert!(!model.player.retry_cached && model.player.starting());
+    assert!(model.player.starting());
     assert!(model.player.sources.peek(&track(1)).is_none());
 }
 
@@ -191,7 +191,6 @@ async fn long_local_track_preloads_the_next_recording_and_keeps_it_after_url_exp
     let _advance = model.audio(rev, PlaybackEvent::Ended);
     assert_eq!(model.player.queue.index, 1);
     assert!(model.player.active && model.player.streaming && !model.player.starting());
-    assert!(model.player.retry_cached);
     assert!(model.native.current_cached());
     let preview = model.native.preview().unwrap();
     tokio::task::spawn_blocking(move || {

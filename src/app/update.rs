@@ -137,6 +137,7 @@ impl Model {
             M::Changed(Err(e)) => self.notify(Err(e)),
             M::Player(action) => return self.player_action(action),
             M::Resolved(ticket, result) => return self.resolved(ticket, result),
+            M::Reopen(revision) => return self.reopen(revision),
             M::Prepared(ticket, result) => return self.prepared(ticket, result),
             M::Suggested(ticket, result) => return self.suggested(ticket, result),
             M::Buffered(ticket, success) => self.buffered(ticket, success),

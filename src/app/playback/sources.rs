@@ -125,7 +125,7 @@ impl Model {
         if !planned {
             self.native.cancel_staged();
         }
-        player.retry_cached = false;
+        player.retry.online = online;
         if !online {
             if let Some(path) = track.local_path {
                 player.ahead.cancel();
@@ -136,7 +136,6 @@ impl Model {
                 .get(&track, |source| self.native.cached(source))
                 && self.providers.can_stream(&track)
             {
-                player.retry_cached = true;
                 // Claim an in-flight transfer before dropping the prefetch task.
                 let task = self.play(source);
                 self.player.ahead.cancel();
@@ -183,7 +182,7 @@ impl Model {
             self.config.volume,
             self.player.duration,
         ) {
-            return self.error(error);
+            return self.unavailable(error);
         }
         self.player.active = true;
         self.player.streaming = streaming;

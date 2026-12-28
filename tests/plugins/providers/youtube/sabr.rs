@@ -62,7 +62,8 @@ async fn page_and_audio_failures_identify_the_stage_without_exposing_urls() {
         let url = "https://www.youtube.com/watch?v=abcdefghijk"
             .parse()
             .unwrap();
-        assert_eq!(page::fetch(&client, url).await.unwrap_err(), page_error);
+        let error = page::fetch(&client, url, &[]).await.unwrap_err();
+        assert_eq!(error, page_error);
         let PlaybackSource::Segments(stream) = source(client, &response()).unwrap().playback else {
             panic!("expected segmented media");
         };

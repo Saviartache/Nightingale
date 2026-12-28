@@ -201,6 +201,7 @@ pub enum Message {
     Removed(String, Result<(), String>),
     Player(Player),
     Resolved(u64, Result<PlaybackSource, String>),
+    Reopen(u64),
     Prepared(u64, Result<PlaybackSource, String>),
     Suggested(u64, Result<Vec<Track>, String>),
     Buffered(u64, bool),
