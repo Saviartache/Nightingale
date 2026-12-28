@@ -1,4 +1,5 @@
 use super::Site;
+use crate::network::{self, BodyError};
 use reqwest::{RequestBuilder, Url, header};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -18,23 +19,18 @@ pub(super) fn field<T: DeserializeOwned>(data: &str, key: &str) -> Result<T, Str
 }
 
 async fn receive(request: RequestBuilder, limit: usize) -> Result<String, String> {
-    let mut response = crate::network::get(request.timeout(Duration::from_secs(12)))
+    let response = network::get(request.timeout(Duration::from_secs(12)))
         .await
         .map_err(|_| UNAVAILABLE)?;
     if !response.status().is_success() {
         return Err(format!("{UNAVAILABLE} · HTTP {}", response.status()));
     }
-    let length = response.content_length().unwrap_or_default();
-    if length > limit as u64 {
-        return Err(LARGE.into());
-    }
-    let mut data = Vec::with_capacity(length as usize);
-    while let Some(chunk) = response.chunk().await.map_err(|_| UNAVAILABLE)? {
-        if chunk.len() > limit - data.len() {
-            return Err(LARGE.into());
-        }
-        data.extend_from_slice(&chunk);
-    }
+    let data = network::read_body(response, limit)
+        .await
+        .map_err(|error| match error {
+            BodyError::TooLarge => LARGE,
+            BodyError::Transport(_) => UNAVAILABLE,
+        })?;
     String::from_utf8(data).map_err(|_| INVALID.to_owned())
 }
 

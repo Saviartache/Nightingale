@@ -1,4 +1,5 @@
 use super::{ProviderRegistry, Storage, Track, decode, local_artwork};
+use crate::network::read_body;
 use reqwest::{Client, Url};
 use std::io::Read;
 use std::time::Duration;
@@ -81,22 +82,15 @@ async fn blocking(
 }
 
 async fn remote(client: &Client, url: Url, large: bool) -> Option<decode::Decoded> {
-    let mut response = client
+    let response = client
         .get(url)
         .timeout(Duration::from_secs(8))
         .send()
         .await
         .ok()?;
-    let len = response.content_length().unwrap_or_default();
-    if !response.status().is_success() || len > MAX_BYTES as u64 {
+    if !response.status().is_success() {
         return None;
     }
-    let mut bytes = Vec::with_capacity(len as usize);
-    while let Some(chunk) = response.chunk().await.ok()? {
-        if bytes.len() + chunk.len() > MAX_BYTES {
-            return None;
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = read_body(response, MAX_BYTES).await.ok()?;
     blocking(move || decode::image(&bytes, large)).await
 }

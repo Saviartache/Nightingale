@@ -147,13 +147,13 @@ async fn fetch(client: &Client, url: &Url, limit: usize) -> Result<Vec<u8>, Stri
         .get(url.clone())
         .header(header::ACCEPT_ENCODING, "identity")
         .timeout(Duration::from_secs(12));
-    let mut response = network::get(request).await.map_err(|_| FAILED)?;
+    let response = network::get(request).await.map_err(|_| FAILED)?;
     if response.status() != StatusCode::OK {
         return Err(format!("SoundCloud · HTTP {}", response.status().as_u16()));
     }
     let length = response.content_length();
     if response.url() != url
-        || length.is_some_and(|len| len == 0 || len > limit as u64)
+        || length == Some(0)
         || response
             .headers()
             .get_all(header::CONTENT_ENCODING)
@@ -162,13 +162,9 @@ async fn fetch(client: &Client, url: &Url, limit: usize) -> Result<Vec<u8>, Stri
     {
         return Err(FAILED.into());
     }
-    let mut bytes = Vec::with_capacity(length.unwrap_or_default() as usize);
-    while let Some(chunk) = response.chunk().await.map_err(|_| FAILED)? {
-        if chunk.len() > limit - bytes.len() {
-            return Err(FAILED.into());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = network::read_body(response, limit)
+        .await
+        .map_err(|_| FAILED)?;
     if bytes.is_empty() || length.is_some_and(|n| n != bytes.len() as u64) {
         return Err(FAILED.into());
     }

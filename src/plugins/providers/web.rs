@@ -1,3 +1,4 @@
+use crate::network::{BodyError, read_body};
 use reqwest::Response;
 
 #[cfg(any(
@@ -23,7 +24,7 @@ pub(crate) async fn fetch(
 }
 
 pub(super) async fn body(
-    mut response: Response,
+    response: Response,
     service: &str,
     limit: usize,
 ) -> Result<String, String> {
@@ -31,22 +32,12 @@ pub(super) async fn body(
     if !status.is_success() {
         return Err(format!("{service} · HTTP {status}"));
     }
-    let too_large = || format!("Превышен допустимый размер ответа {service}");
-    let expected = response.content_length().unwrap_or_default();
-    if expected > limit as u64 {
-        return Err(too_large());
-    }
-    let mut data = Vec::with_capacity(expected as usize);
-    while let Some(bytes) = response
-        .chunk()
+    let data = read_body(response, limit)
         .await
-        .map_err(|_| format!("Не удалось прочитать ответ {service}"))?
-    {
-        if bytes.len() > limit - data.len() {
-            return Err(too_large());
-        }
-        data.extend_from_slice(&bytes);
-    }
+        .map_err(|error| match error {
+            BodyError::TooLarge => format!("Превышен допустимый размер ответа {service}"),
+            BodyError::Transport(_) => format!("Не удалось прочитать ответ {service}"),
+        })?;
     String::from_utf8(data).map_err(|_| format!("Ответ {service} имеет неверную кодировку"))
 }
 

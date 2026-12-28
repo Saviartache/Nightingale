@@ -1,4 +1,5 @@
 use crate::{Services, Track};
+use nightingale::network::read_body;
 use reqwest::{Response, StatusCode, Url};
 use std::time::Duration;
 
@@ -46,18 +47,11 @@ pub(super) async fn fetch(services: &Services, provider: &str, raw: &str) -> Opt
     read(response).await
 }
 
-async fn read(mut response: Response) -> Option<Vec<u8>> {
-    let length = response.content_length().unwrap_or_default();
-    if response.status() != StatusCode::OK || length > MAX_BYTES as u64 {
+async fn read(response: Response) -> Option<Vec<u8>> {
+    if response.status() != StatusCode::OK {
         return None;
     }
-    let mut bytes = Vec::with_capacity(length as usize);
-    while let Some(chunk) = response.chunk().await.ok()? {
-        if chunk.len() > MAX_BYTES - bytes.len() {
-            return None;
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = read_body(response, MAX_BYTES).await.ok()?;
     let image = bytes.starts_with(b"\xff\xd8\xff")
         || bytes.starts_with(b"\x89PNG\r\n\x1a\n")
         || bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP");

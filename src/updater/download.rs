@@ -1,5 +1,5 @@
 use super::{Error, Prepared, Release, release};
-use crate::network;
+use crate::network::{self, BodyError};
 use reqwest::{Client, Response, StatusCode, Url, header};
 use sha2::{Digest, Sha256};
 use std::env::consts::{ARCH, OS};
@@ -26,18 +26,16 @@ async fn latest(client: &Client) -> Result<Vec<u8>, Error> {
         .get(LATEST)
         .header(header::ACCEPT, "application/vnd.github+json")
         .timeout(REQUEST_TIMEOUT);
-    let mut response = network::get(request).await?;
+    let response = network::get(request).await?;
     if response.status() != StatusCode::OK {
         return Err(Error::Network);
     }
-    let mut data = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if chunk.len() > METADATA_LIMIT - data.len() {
-            return Err(Error::Metadata);
-        }
-        data.extend_from_slice(&chunk);
-    }
-    Ok(data)
+    network::read_body(response, METADATA_LIMIT)
+        .await
+        .map_err(|error| match error {
+            BodyError::TooLarge => Error::Metadata,
+            BodyError::Transport(error) => error.into(),
+        })
 }
 
 fn asset_redirect(location: &str) -> Result<Url, Error> {
