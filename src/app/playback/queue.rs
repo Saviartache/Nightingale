@@ -127,6 +127,12 @@ impl Model {
         self.start(position, false, write)
     }
 
+    // Smart Queue yields to a request added while playback waits for its lookup.
+    fn start_waiting(&mut self) -> Option<Task<Message>> {
+        (self.player.continuation.waiting && self.step_queue(true, true))
+            .then(|| self.start(0, false, Write::Full))
+    }
+
     pub(super) fn enqueue_track(&mut self, index: usize, next: bool) -> Task<Message> {
         let Some(track) = self
             .rows()
@@ -159,6 +165,9 @@ impl Model {
             "Добавлено в конец очереди"
         };
         self.notify(Ok(message.into()));
+        if let Some(task) = self.start_waiting() {
+            return task;
+        }
         let save = if next {
             self.save(true)
         } else {
@@ -185,6 +194,9 @@ impl Model {
             "Очередь обновлена".into()
         };
         self.notify(Ok(message));
+        if let Some(task) = self.start_waiting() {
+            return task;
+        }
         Task::batch([self.persist(write), self.load_art(), self.prefetch()])
     }
 

@@ -79,7 +79,7 @@ async fn search_play_keeps_manual_entries_before_and_after_the_selection() {
 
     let _ = model.update(Message::Player(Player::Play(1)));
     assert_eq!(model.player.queue.current(), Some(&found));
-    assert!(model.player.queue.upcoming(true).is_none());
+    assert_eq!(model.player.queue.upcoming(true), Some(&next));
     assert_eq!(
         model.player.queue.tracks,
         [current.clone(), found.clone(), next.clone()]

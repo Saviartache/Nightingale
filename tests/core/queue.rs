@@ -337,8 +337,11 @@ fn search_keeps_multiple_play_next_requests_across_shuffle_and_removals() {
         assert!(list.advance(true));
         assert_eq!(list.current(), Some(&song(id)));
     }
+    assert_eq!(list.upcoming(true), Some(&song("later")));
+    assert!(list.advance(true));
+    assert_eq!(list.current(), Some(&song("later")));
+    assert!(list.context.is_none());
     assert!(list.upcoming(true).is_none());
-    assert_eq!(list.tracks.last(), Some(&song("later")));
 }
 
 #[test]

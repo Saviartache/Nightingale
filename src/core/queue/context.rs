@@ -8,7 +8,8 @@ pub struct Context {
     pub slot: Option<usize>,
     // At this rank, Previous crosses back into the visible queue.
     pub boundary: Option<usize>,
-    // Search follows visible history and explicit Play Next requests only up to this rank.
+    // Search follows visible history and explicit Play Next requests up to this rank.
+    // Later rows wait until the results run out.
     pub search_end: Option<usize>,
 }
 
@@ -200,11 +201,19 @@ impl Queue {
         if let Some(rank) = list.destination_rank(forward, wrap, eligible) {
             return Some(Destination::Catalog(rank));
         }
-        if forward && context.search_end.is_some() {
-            return None;
+        if forward && let Some(end) = context.search_end {
+            return self.deferred_rank(end, available).map(Destination::Visible);
         }
         self.destination_rank(forward, wrap, available)
             .map(Destination::Visible)
+    }
+
+    // Requests held back by a search start right after its last visible rank.
+    fn deferred_rank(&self, end: usize, available: impl Fn(&Track) -> bool) -> Option<usize> {
+        (end + 1..self.tracks.len()).find(|&rank| {
+            self.slot(rank)
+                .is_some_and(|slot| available(&self.tracks[slot]))
+        })
     }
 
     // Reuse an entire played cycle on repeat. A matching first ID alone is
@@ -244,7 +253,14 @@ impl Queue {
         available: impl Fn(&Track) -> bool,
     ) -> bool {
         let rank = match destination {
-            Destination::Visible(rank) => return self.move_to_rank(rank),
+            Destination::Visible(rank) => {
+                if self.search_end().is_some_and(|end| rank > end) {
+                    self.leave_catalog();
+                    // The saved context may hold no slot to compare, so force a full rewrite.
+                    self.slot_revision = self.slot_revision.wrapping_add(1);
+                }
+                return self.move_to_rank(rank);
+            }
             Destination::Catalog(rank) => rank,
         };
         let Some(context) = self.context.as_ref() else {

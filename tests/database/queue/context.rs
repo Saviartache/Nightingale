@@ -60,7 +60,7 @@ async fn startup_compacts_the_search_boundary_with_the_played_rows() {
 }
 
 #[tokio::test]
-async fn search_keeps_play_next_but_skips_the_manual_tail_after_restore_and_cascade() {
+async fn search_keeps_play_next_and_defers_the_manual_tail_after_restore_and_cascade() {
     let (_temp, storage) = storage();
     let db = Database::open(&storage).unwrap();
     for shuffled in [false, true] {
@@ -88,8 +88,7 @@ async fn search_keeps_play_next_but_skips_the_manual_tail_after_restore_and_casc
         assert!(queue.advance(true));
         assert_eq!(queue.upcoming(true), Some(&song(2)));
         assert!(queue.advance(true));
-        assert!(queue.upcoming(true).is_none());
-        assert!(queue.tracks.contains(&song(8)));
+        assert_eq!(queue.upcoming(true), Some(&song(8)));
     }
 }
 

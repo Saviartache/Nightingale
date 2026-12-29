@@ -39,7 +39,8 @@ impl Model {
         };
         let provider = self.catalog.page.service_id().map(str::to_owned);
         let player = &mut self.player;
-        let search = matches!(self.catalog.page, Page::Search(_));
+        // Albums and artists opened from the results keep the search priority.
+        let search = matches!(self.catalog.page, Page::Search(_) | Page::Browse(..));
         let resume = search
             && player.active
             && !player.playing

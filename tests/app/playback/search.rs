@@ -18,6 +18,15 @@ fn selection(index: usize) -> (tempfile::TempDir, Model) {
     (temp, model)
 }
 
+// Leaves nothing behind the selection, so the search has no queue to fall back to.
+fn last_result() -> (tempfile::TempDir, Model) {
+    let (temp, mut model) = selection(3);
+    while model.player.queue.tracks.len() > 2 {
+        model.player.queue.remove(2);
+    }
+    (temp, model)
+}
+
 fn started(model: &mut Model) {
     model.player.active = true;
     model.player.playing = true;
@@ -29,7 +38,7 @@ fn next(model: &mut Model) {
 }
 
 #[tokio::test]
-async fn search_skips_the_old_queue_for_preload_next_and_end_even_after_navigation() {
+async fn search_plays_to_its_end_before_the_old_queue_even_after_navigation() {
     let (_temp, mut model) = selection(1);
     started(&mut model);
     assert!(model.player.ahead.matches(&track(6)));
@@ -40,12 +49,45 @@ async fn search_skips_the_old_queue_for_preload_next_and_end_even_after_navigati
     let _ = model.audio(model.native.revision(), PlaybackEvent::Ended);
     assert_eq!(model.player.queue.current(), Some(&track(7)));
     started(&mut model);
-    assert!(model.player.queue.upcoming(true).is_none());
+    assert!(model.player.ahead.matches(&track(1)));
+    for id in [1, 2, 3] {
+        let _ = model.audio(model.native.revision(), PlaybackEvent::Ended);
+        assert_eq!(model.player.queue.current(), Some(&track(id)));
+        assert!(model.player.queue.context.is_none());
+        started(&mut model);
+    }
+    assert_eq!(model.player.queue.tracks, [0, 5, 6, 7, 1, 2, 3].map(track));
     let _ = model.audio(model.native.revision(), PlaybackEvent::Ended);
     assert!(!model.player.active && !model.player.starting());
-    assert_eq!(model.player.queue.tracks, [0, 5, 6, 7, 1, 2, 3].map(track));
-    let _ = model.player_action(Player::SelectQueued(4));
-    assert_eq!(model.player.queue.upcoming(true), Some(&track(2)));
+}
+
+#[tokio::test]
+async fn an_album_opened_from_search_plays_before_the_queue_and_repeats_alone() {
+    for repeat in [Repeat::Off, Repeat::All] {
+        let (_temp, mut model) = selection(0);
+        model.player.queue = Queue::restore((0..3).map(track).collect(), 0);
+        model.player.queue.repeat = repeat;
+        model.catalog.page = Page::Browse(
+            "test",
+            CatalogItem {
+                kind: CatalogKind::Album,
+                id: "album".into(),
+                title: "Album".into(),
+                subtitle: String::new(),
+                year: None,
+            },
+        );
+        let _ = model.player_action(Player::Play(2));
+        let next_ids = match repeat {
+            Repeat::Off => [7, 1, 2],
+            _ => [7, 4, 5],
+        };
+        for id in next_ids {
+            started(&mut model);
+            let _ = model.audio(model.native.revision(), PlaybackEvent::Ended);
+            assert_eq!(model.player.queue.current(), Some(&track(id)));
+        }
+    }
 }
 
 #[tokio::test]
@@ -60,7 +102,7 @@ async fn search_reuses_a_pending_selection_without_losing_or_playing_other_reque
         assert_eq!(model.player.queue.current(), Some(&track(id)));
     }
     assert_eq!(model.player.queue.tracks, [0, 2, 5, 3, 6, 1].map(track));
-    assert!(model.player.queue.upcoming(true).is_none());
+    assert_eq!(model.player.queue.upcoming(true), Some(&track(1)));
     let _ = model.player_action(Player::Key(MediaKey::Previous));
     assert_eq!(model.player.queue.current(), Some(&track(3)));
     next(&mut model);
@@ -81,7 +123,7 @@ async fn repeat_all_wraps_the_search_without_entering_the_old_queue() {
 
 #[tokio::test]
 async fn next_on_the_last_search_result_stops_without_smart_queue() {
-    let (_temp, mut model) = selection(3);
+    let (_temp, mut model) = last_result();
     started(&mut model);
     model.player.position = 10_000;
     assert!(model.can_skip(true));
@@ -93,9 +135,9 @@ async fn next_on_the_last_search_result_stops_without_smart_queue() {
 }
 
 #[tokio::test]
-async fn next_and_end_use_one_smart_lookup_instead_of_the_old_queue() {
+async fn next_and_end_use_one_smart_lookup_once_the_queue_is_empty() {
     for (manual, preplanned) in [(true, false), (true, true), (false, true)] {
-        let (_temp, mut model) = selection(3);
+        let (_temp, mut model) = last_result();
         model.config.smart_queue = true;
         model.config.search_artists = false;
         if preplanned {
@@ -129,7 +171,7 @@ async fn next_and_end_use_one_smart_lookup_instead_of_the_old_queue() {
 
 #[tokio::test]
 async fn a_late_search_page_takes_precedence_over_prefetched_recommendations() {
-    let (_temp, mut model) = selection(3);
+    let (_temp, mut model) = last_result();
     model.config.smart_queue = true;
     model.player.position = 50_000;
     started(&mut model);
@@ -150,8 +192,8 @@ async fn a_late_search_page_takes_precedence_over_prefetched_recommendations() {
 }
 
 #[tokio::test]
-async fn suggestions_respect_requests_deferred_while_the_lookup_was_running() {
-    let (_temp, mut model) = selection(3);
+async fn a_request_added_during_the_smart_lookup_starts_instead_of_suggestions() {
+    let (_temp, mut model) = last_result();
     model.config.smart_queue = true;
     started(&mut model);
     next(&mut model);
@@ -160,7 +202,9 @@ async fn suggestions_respect_requests_deferred_while_the_lookup_was_running() {
     model.catalog.page = Page::Favorites;
     model.catalog.tracks = vec![track(8)];
     let _ = model.player_action(Player::Append(0));
-    let _ = model.suggested(ticket, Ok(vec![track(8), track(9)]));
-    assert_eq!(model.player.queue.current(), Some(&track(9)));
-    assert_eq!(model.player.queue.tracks.last(), Some(&track(8)));
+    assert_eq!(model.player.queue.current(), Some(&track(8)));
+    assert!(model.player.starting() && !model.player.searching());
+    let _ = model.suggested(ticket, Ok(vec![track(9)]));
+    assert_eq!(model.player.queue.current(), Some(&track(8)));
+    assert!(!model.player.queue.tracks.contains(&track(9)));
 }

@@ -128,6 +128,29 @@ async fn search_appends_preserve_the_boundary_even_after_going_back() {
 }
 
 #[tokio::test]
+async fn leaving_a_search_for_the_queue_drops_the_saved_context_without_a_slot() {
+    let (_temp, mut model) = ready();
+    model.player.queue = Queue::default();
+    let list = Queue::restore(vec![song(1)], 0);
+    model.player.queue.play_search(list, None, false);
+    model.player.queue.push(song(8));
+    model.player.queue.insert_next(song(7));
+    assert!(model.player.queue.advance(true));
+    model.player.queue.remove(0);
+    assert!(model.player.queue.context.as_ref().unwrap().slot.is_none());
+    run_save(&mut model, Write::Full).await;
+    while model.player.queue.current() != Some(&song(8)) {
+        let before = model.player.queue.tracks.len();
+        assert!(model.player.queue.advance(true));
+        let write = Write::step(&model.player.queue, before);
+        run_save(&mut model, write).await;
+    }
+    let (queue, _) = model.db.playback(false).await.unwrap();
+    assert_eq!(queue.current(), Some(&song(8)));
+    assert!(queue.context.is_none());
+}
+
+#[tokio::test]
 async fn completed_tracks_coalesce_as_appends_even_if_the_user_goes_back_during_save() {
     let (_temp, mut model) = ready();
     let list = std::mem::take(&mut model.player.queue);
