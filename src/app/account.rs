@@ -1,8 +1,9 @@
 use super::{Dialog, Message, Model, Task};
-use crate::plugins::providers::Call;
+use crate::plugins::providers::{Call, PlaybackAccess};
 use crate::storage::{AccountGrant, Storage};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+mod access;
 mod sessions;
 
 #[cfg(all(test, feature = "yandex"))]
@@ -17,6 +18,10 @@ pub enum Action {
     Stored(&'static str, u64, Result<(), String>),
     Cancel(&'static str, u64),
     SignOut(&'static str),
+    CheckPlayback(&'static str),
+    Access(&'static str, bool, Result<PlaybackAccess, String>),
+    RefusalHelp(&'static str),
+    Replay,
 }
 
 struct Attempt {
@@ -31,11 +36,16 @@ pub(super) struct Login {
     revision: u64,
     requests: BTreeMap<&'static str, Attempt>,
     grants: BTreeMap<&'static str, AccountGrant>,
+    checking: BTreeSet<&'static str>,
 }
 
 impl Login {
     pub(super) fn pending(&self, id: &str) -> bool {
         self.requests.contains_key(id)
+    }
+
+    pub(super) fn checking(&self, id: &str) -> bool {
+        self.checking.contains(id)
     }
 
     pub(super) fn restoring(&self, id: &str) -> bool {
@@ -83,7 +93,10 @@ impl Model {
         let mut restored = false;
         let id = match action {
             Action::Stored(id, epoch, result) => return self.stored(id, epoch, result),
-            Action::SignOut(id) => id,
+            Action::CheckPlayback(id) => return self.check_playback(id, true),
+            Action::Access(id, again, result) => return self.playback_checked(id, again, result),
+            Action::Replay => return self.replay(),
+            Action::SignOut(id) | Action::RefusalHelp(id) => id,
             Action::Checked(id, revision, _) | Action::Cancel(id, revision) => {
                 let Some(attempt) = self.login.requests.get(id) else {
                     return Task::none();
@@ -110,6 +123,9 @@ impl Model {
         let name = provider.name();
         match action {
             Action::OAuth => Task::perform(account.open_oauth(), |r| {
+                Message::Notice(r.map(|_| String::new()))
+            }),
+            Action::RefusalHelp(_) => Task::perform(account.open_refusal_help(), |r| {
                 Message::Notice(r.map(|_| String::new()))
             }),
             Action::SignIn => {
@@ -144,7 +160,9 @@ impl Model {
                 self.notify(Ok(format!("{name} · выход выполнен")));
                 self.set_provider(id, false)
             }
-            Action::Stored(..) => unreachable!(),
+            Action::Stored(..) | Action::CheckPlayback(_) | Action::Access(..) | Action::Replay => {
+                unreachable!()
+            }
         }
     }
 

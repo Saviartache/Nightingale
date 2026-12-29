@@ -8,6 +8,8 @@ mod navigation;
 mod past;
 #[path = "playback/prefetch.rs"]
 mod prefetch;
+#[path = "playback/refused.rs"]
+mod refused;
 #[path = "playback/search.rs"]
 mod search;
 #[path = "playback/unavailable.rs"]

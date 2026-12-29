@@ -81,6 +81,10 @@ impl Model {
         Task::none()
     }
 
+    pub(in crate::app) fn play_current(&mut self) -> Task<Message> {
+        self.set_playing(MediaKey::Play)
+    }
+
     fn set_playing(&mut self, key: MediaKey) -> Task<Message> {
         if self.player.starting() {
             if key == MediaKey::Play {

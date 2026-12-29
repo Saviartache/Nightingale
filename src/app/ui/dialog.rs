@@ -1,3 +1,4 @@
+mod refusal;
 mod track;
 
 use super::super::quality::Selection;
@@ -24,6 +25,7 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
                 .on_backdrop(Msg::Dialog(None))
         }
         Dialog::Account(id, token) => account(model, id, token),
+        Dialog::Refused(id, refusal) => refusal::view(model, id, *refusal),
         Dialog::Playlist => playlist(model, lang.new_playlist(), Library::Create),
         Dialog::SmartPlaylist => playlist(model, lang.new_smart_playlist(), Library::CreateSmart),
         Dialog::Artists => form(model, catalog::artists(model))
@@ -72,7 +74,8 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
         .tone(Tone::Caution)
         .on_enter(action(Library::Restore)),
     };
-    if matches!(model.notice, Some((true, _))) {
+    // The refusal dialog already explains the notice behind it.
+    if matches!(model.notice, Some((true, _))) && !matches!(dialog, Dialog::Refused(..)) {
         modal = modal.frame_action(lang.dismiss_error(), Msg::Dismiss);
     }
     // The character frame sits farther inside the panel vertically than horizontally.

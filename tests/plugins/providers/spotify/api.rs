@@ -6,11 +6,19 @@ fn connected() -> Connected {
     session.set_user_attribute("type", "premium");
     Connected {
         session,
+        access: Arc::default(),
         catalog: tokio::sync::Mutex::new(oauth::Token::fixture()),
     }
 }
 
 impl SpotifyProvider {
+    pub(in super::super) fn connected_api() -> (Self, Api) {
+        let (provider, confirm) = Self::with_test_login();
+        confirm();
+        let api = provider.api.clone();
+        (provider, api)
+    }
+
     pub(crate) fn with_test_login() -> (Self, impl Fn()) {
         let provider = Self::new(Client::new());
         let api = provider.api.clone();
@@ -34,7 +42,7 @@ async fn logout_and_free_accounts_cannot_enable_the_service() {
     let revision = api.state().revision;
     assert!(api.install(revision, free).is_err());
     assert!(!api.signed_in());
-    assert!(api.session().is_err());
+    assert!(api.user().is_err());
     assert!(api.get("/v1/me", &[]).await.is_err());
 }
 

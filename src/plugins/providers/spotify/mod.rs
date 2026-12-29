@@ -1,5 +1,8 @@
+mod access;
 mod api;
 mod catalog;
+mod check;
+mod key;
 mod links;
 mod oauth;
 mod stream;
@@ -9,8 +12,8 @@ mod stream;
 mod tests;
 
 use super::{
-    Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderAccount, ProviderBadge,
-    ProviderCapabilities, web,
+    Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, PlaybackAccess, ProviderAccount,
+    ProviderBadge, ProviderCapabilities, Refusal, web,
 };
 use crate::core::{PlaybackSource, Track};
 use api::Api;
@@ -165,7 +168,13 @@ impl MusicProvider for SpotifyProvider {
             if checked(&track)?.kind != "track" {
                 return Err("Для воспроизведения выберите трек Spotify".into());
             }
-            stream::source(self.api.session()?, &track.id, track.duration_ms)
+            let user = self.api.user()?;
+            stream::source(
+                user.session.clone(),
+                user.access.clone(),
+                &track.id,
+                track.duration_ms,
+            )
         })
     }
 }

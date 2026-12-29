@@ -4,7 +4,7 @@ mod saved;
 use super::super::pkce::{self, REDIRECT, random};
 use super::web;
 use reqwest::{Client, Url, header};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -37,8 +37,19 @@ impl Error {
     }
 }
 
+/// What earlier starts found out about playback on this account.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct Marks {
+    /// Spotify has given this account a song key.
+    pub given: bool,
+    /// The user already knows that playback is closed.
+    pub told: bool,
+}
+
 pub(super) struct Token {
     pub access: String,
+    pub marks: Marks,
     client_id: String,
     refresh: String,
     expires: Instant,
@@ -63,7 +74,8 @@ impl Token {
         if self.expires > Instant::now() && rejected != Some(&header) {
             return Ok(header);
         }
-        let fresh = renew(client, &self.client_id, &self.refresh).await?;
+        let mut fresh = renew(client, &self.client_id, &self.refresh).await?;
+        fresh.marks = self.marks;
         #[cfg(feature = "desktop")]
         self.replace(fresh).await?;
         #[cfg(not(feature = "desktop"))]
@@ -71,6 +83,16 @@ impl Token {
             *self = fresh;
         }
         Ok(self.header()?)
+    }
+
+    pub async fn mark(&mut self, marks: Marks) -> Result<(), String> {
+        if self.marks == marks {
+            return Ok(());
+        }
+        self.marks = marks;
+        #[cfg(feature = "desktop")]
+        self.save_again().await?;
+        Ok(())
     }
 }
 
@@ -143,6 +165,7 @@ fn decode(raw: &str, client_id: &str, old: Option<&str>) -> Result<Token, String
     let ttl = value.expires_in.min(3600);
     Ok(Token {
         access: value.access_token,
+        marks: Marks::default(),
         client_id: client_id.into(),
         refresh: refresh.into(),
         expires: Instant::now() + Duration::from_secs(ttl - (ttl / 10).min(60)),

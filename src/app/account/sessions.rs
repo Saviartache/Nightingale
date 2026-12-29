@@ -93,7 +93,8 @@ impl Model {
         } else {
             Task::none()
         };
-        Task::batch([enable, save, play])
+        let check = self.check_playback(id, false);
+        Task::batch([enable, save, play, check])
     }
 
     pub(super) fn stored(

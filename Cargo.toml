@@ -35,7 +35,7 @@ catalog = ["storage", "dep:image", "dep:lofty", "dep:rusqlite", "dep:sha2"]
 soundcloud = ["catalog", "dep:open", "dep:roxmltree"]
 spotify = [
     "catalog", "dep:open", "dep:base64", "dep:getrandom", "dep:httparse", "dep:librespot-core",
-    "dep:librespot-playback", "dep:rustls",
+    "dep:librespot-metadata", "dep:librespot-playback", "dep:rustls",
 ]
 youtube = ["catalog", "dep:base64", "dep:flate2", "dep:open"]
 hitmo = ["catalog", "dep:open"]
@@ -82,6 +82,7 @@ base64 = { version = "0.23.1", optional = true }
 getrandom = { version = "0.4.4", optional = true }
 httparse = { version = "1.10.1", optional = true }
 librespot-core = { package = "spotatui-librespot-core", version = "=0.8.10", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
+librespot-metadata = { package = "spotatui-librespot-metadata", version = "=0.8.10", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 librespot-playback = { package = "spotatui-librespot-playback", version = "=0.8.10", default-features = false, features = ["rustls-tls-native-roots"], optional = true }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs"], optional = true }
 open = { version = "5.4.5", optional = true }

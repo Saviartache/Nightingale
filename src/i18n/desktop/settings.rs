@@ -13,6 +13,9 @@ labels! {
     waiting_for_browser: "Ожидаем подтверждения входа в браузере", "Waiting for sign-in confirmation in your browser";
     cancel: "Отменить", "Cancel";
     checking: "Проверяем…", "Checking…";
+    playback_closed: "Вход выполнен, но сервис не даёт этому аккаунту слушать музыку в Nightingale",
+        "Signed in, but the service doesn’t let this account play music in Nightingale";
+    check_again: "Проверить", "Check again";
     sign_out: "Выйти", "Sign out";
     sign_in: "Войти", "Sign in";
     address: "Адрес", "Address";

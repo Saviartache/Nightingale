@@ -74,6 +74,37 @@ async fn spotify_dialog_shows_only_the_optional_client_id_and_frame_actions() {
     }
 }
 
+#[cfg(feature = "spotify")]
+#[tokio::test]
+async fn refusal_dialog_offers_only_what_can_help() {
+    use crate::plugins::providers::Refusal;
+
+    let renderer = renderer().await;
+    let (_temp, mut model) = model();
+    model.notice = Some((true, "Ошибка".into()));
+    for language in crate::i18n::Language::ALL {
+        model.config.language = language;
+        let dialog = Dialog::Refused("spotify", Refusal::Account);
+        assert!(matches!(
+            frame_actions(&renderer, show(&model, &dialog, 0.0)).as_slice(),
+            [
+                Msg::Dialog(Some(Dialog::Account("spotify", _))),
+                Msg::Account(account::Action::RefusalHelp("spotify")),
+                Msg::Dialog(None)
+            ]
+        ));
+        let dialog = Dialog::Refused("spotify", Refusal::Now);
+        assert!(matches!(
+            frame_actions(&renderer, show(&model, &dialog, 0.0)).as_slice(),
+            [
+                Msg::Account(account::Action::Replay),
+                Msg::Account(account::Action::RefusalHelp("spotify")),
+                Msg::Dialog(None)
+            ]
+        ));
+    }
+}
+
 #[tokio::test]
 async fn address_dialog_keeps_the_current_value_and_resets_only_from_the_frame() {
     use preferences::Action::ApplyBaseUrl;

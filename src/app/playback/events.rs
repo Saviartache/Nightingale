@@ -80,7 +80,23 @@ impl Model {
         next
     }
 
+    // Another attempt or the next track of the service would meet the same refusal,
+    // so the track, its position and the queue stay as they are.
+    fn refused(&mut self) -> Option<Task<Message>> {
+        let track = self.player.queue.current()?;
+        let provider = self.providers.find(&track.provider)?;
+        let refusal = provider.account()?.refusal(track)?;
+        let id = provider.id();
+        self.stop();
+        Some(Task::batch([self.save(false), self.refuse(id, refusal)]))
+    }
+
     fn failed(&mut self, error: String) -> Task<Message> {
+        if self.player.streaming
+            && let Some(task) = self.refused()
+        {
+            return task;
+        }
         let result = if self.player.playing {
             self.retry(error)
         } else {

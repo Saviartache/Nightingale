@@ -132,5 +132,9 @@ mod app {
             "вход отменён" => "sign-in canceled",
             "выход выполнен" => "signed out",
             "вход выполнен" => "signed in",
+            "воспроизведение доступно" => "playback is available",
+            "воспроизведение закрыто для этого аккаунта" => "playback is closed for this account",
+            "сервис временно не отдаёт треки" => "the service isn’t providing tracks right now",
+            "Не удалось проверить воспроизведение. Повторите позже" => "Couldn’t check playback. Try again later",
     }
 }

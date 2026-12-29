@@ -94,15 +94,24 @@ fn providers(model: &Model) -> View<'_> {
         let account = service.account();
         let restoring = model.login.restoring(id);
         let waiting = pending && (restoring || account.is_some_and(|a| a.browser_sign_in()));
+        let closed = account.is_some_and(|a| a.playback_closed());
         let hint = if restoring {
             lang.restoring_login()
         } else if waiting {
             lang.waiting_for_browser()
+        } else if closed {
+            lang.playback_closed()
         } else {
             lang.provider(service.description())
         };
         let title = row![
             Label::title(lang.provider(service.name())).width(Fill),
+            (closed && !pending).then(|| {
+                let check = Msg::Account(crate::app::account::Action::CheckPlayback(id));
+                Button::secondary(lang.check_again())
+                    .hug()
+                    .on_press_maybe((!model.login.checking(id)).then_some(check))
+            }),
             account.map(|account| {
                 if waiting {
                     return Button::secondary(lang.cancel())

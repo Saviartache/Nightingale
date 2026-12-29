@@ -3091,6 +3091,7 @@ dependencies = [
  "sha2 0.11.3",
  "souvlaki",
  "spotatui-librespot-core",
+ "spotatui-librespot-metadata",
  "spotatui-librespot-playback",
  "tempfile",
  "tokio",

@@ -29,6 +29,7 @@ translations! {
     "Spotify не подтвердил доступ к плееру. Проверьте подписку Premium" => "Spotify didn’t authorize playback. Check your Premium subscription",
     "Spotify не подтвердил доступ. Войдите заново" => "Spotify didn’t authorize access. Sign in again",
     "Spotify не смог воспроизвести трек" => "Spotify couldn’t play the track",
+    "Spotify отказал в воспроизведении" => "Spotify refused playback",
     "Spotify ограничил доступ к этому разделу" => "Spotify restricted access to this section",
     "В этом списке Spotify больше 500 записей" => "This Spotify list contains more than 500 tracks",
     "Войдите в Spotify с подпиской" => "Sign in with a Spotify subscription",

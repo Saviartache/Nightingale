@@ -3,7 +3,7 @@ use crate::core::engine::PlaybackEvent;
 use crate::core::{PlaybackSource, Track};
 use crate::downloads::{Bulk, DownloadEvent};
 use crate::platform::MediaKey;
-use crate::plugins::providers::{CatalogItem, CatalogKind};
+use crate::plugins::providers::{CatalogItem, CatalogKind, Refusal};
 use std::{path::PathBuf, sync::Arc};
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -59,6 +59,7 @@ pub enum RemotePage {
 pub enum Dialog {
     Update(String),
     Account(&'static str, String),
+    Refused(&'static str, Refusal),
     Artists,
     Playlist,
     SmartPlaylist,

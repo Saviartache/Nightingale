@@ -41,7 +41,7 @@ use crate::core::Track;
 use crate::database::Database;
 pub use contract::{
     ArtistTracks, AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider,
-    ProviderAccount, ProviderBadge, ProviderCapabilities, ProviderEvent,
+    PlaybackAccess, ProviderAccount, ProviderBadge, ProviderCapabilities, ProviderEvent, Refusal,
 };
 pub use direct::DirectProvider;
 #[cfg(feature = "hitmo")]

@@ -49,6 +49,18 @@ async fn remembers_only_refresh_grants_and_updates_both_when_the_catalog_rotates
     let saved = read(&grant.load().await.unwrap());
     assert_eq!(saved["catalog"], "updated");
     assert_eq!(saved["playback"], "other-refresh");
+    let marks = Marks {
+        given: false,
+        told: true,
+    };
+    catalog.mark(marks).await.unwrap();
+    let saved = read(&grant.load().await.unwrap());
+    assert_eq!(saved["marks"]["told"], true);
+    assert_eq!(saved["catalog"], "updated");
+    // Records of earlier versions have no marks.
+    let old = format!(r#"{{"client_id":"{ID}","catalog":"a","playback":null}}"#);
+    let old: saved::Saved<'_> = serde_json::from_str(&old).unwrap();
+    assert_eq!(old.marks, Marks::default());
     // A second grant with the same client ID must be rejected before any HTTP request.
     assert!(matches!(
         Token::restore(&Client::new(), &grant, ID).await,

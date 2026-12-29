@@ -1,9 +1,14 @@
 use crate::core::Track;
 use crate::plugins::providers::{CatalogItem, CatalogKind};
+use librespot_core::SpotifyId;
 use reqwest::Url;
 
 pub(super) fn valid_id(id: &str) -> bool {
     id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+pub(super) fn track_id(uri: &str) -> Option<SpotifyId> {
+    SpotifyId::from_base62(uri.strip_prefix("spotify:track:")?).ok()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

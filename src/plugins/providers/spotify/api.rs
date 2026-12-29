@@ -1,4 +1,5 @@
-use super::{Call, ProviderAccount, oauth, web};
+use super::{Call, PlaybackAccess, ProviderAccount, Refusal, access::Access, links, oauth, web};
+use crate::core::{Track, engine::retry::retry_after};
 use crate::i18n::Language;
 use librespot_core::{Session, SessionConfig, authentication::Credentials};
 use reqwest::{Client, StatusCode, Url, header};
@@ -15,10 +16,13 @@ pub(super) const LOGIN: &str = "Войдите в Spotify с подпиской"
 const CANCELLED: &str = "Вход отменён";
 const INVALID: &str = "Spotify вернул некорректный ответ";
 const OFFLINE: &str = "Не удалось подключиться к Spotify";
+// A longer rest is reported instead of holding up the page.
+const SHORT_REST: Duration = Duration::from_secs(5);
 
-struct Connected {
-    session: Session,
-    catalog: tokio::sync::Mutex<oauth::Token>,
+pub(super) struct Connected {
+    pub session: Session,
+    pub access: Arc<Access>,
+    pub catalog: tokio::sync::Mutex<oauth::Token>,
 }
 
 #[derive(Default)]
@@ -51,7 +55,7 @@ impl Api {
         state.revision
     }
 
-    fn user(&self) -> Result<Arc<Connected>, String> {
+    pub fn user(&self) -> Result<Arc<Connected>, String> {
         self.state()
             .user
             .as_ref()
@@ -60,16 +64,18 @@ impl Api {
             .ok_or_else(|| LOGIN.into())
     }
 
-    pub fn session(&self) -> Result<Session, String> {
-        Ok(self.user()?.session.clone())
+    pub fn ensure_current(&self, user: &Arc<Connected>) -> Result<(), String> {
+        if Arc::ptr_eq(&self.user()?, user) {
+            Ok(())
+        } else {
+            Err(CANCELLED.into())
+        }
     }
 
     pub async fn get(&self, path: &str, query: &[(&str, &str)]) -> Result<Value, String> {
         let user = self.user()?;
         let response = fetch(&self.client, &user.catalog, path, query).await;
-        if !Arc::ptr_eq(&self.user()?, &user) {
-            return Err(CANCELLED.into());
-        }
+        self.ensure_current(&user)?;
         if matches!(response, Err(oauth::Error::Revoked)) {
             self.revoke(&user);
         }
@@ -163,6 +169,26 @@ impl ProviderAccount for Api {
             user.session.shutdown();
         }
     }
+
+    fn refusal(&self, track: &Track) -> Option<Refusal> {
+        let id = links::track_id(&track.id)?;
+        self.user().ok()?.access.refusal(id)
+    }
+
+    fn playback_closed(&self) -> bool {
+        self.user().is_ok_and(|user| user.access.closed())
+    }
+
+    fn check_playback(&self, again: bool) -> Option<Call<'static, PlaybackAccess>> {
+        Some(Box::pin(super::check::playback(self.clone(), again)))
+    }
+
+    fn open_refusal_help(&self) -> Call<'static, ()> {
+        Box::pin(async {
+            let url = "https://github.com/librespot-org/librespot/issues/1649";
+            web::open(Url::parse(url).unwrap()).await
+        })
+    }
 }
 
 pub(super) fn premium(session: &Session) -> bool {
@@ -226,7 +252,11 @@ async fn attach(
         session.shutdown();
         return Err("Для каталога и плеера выберите один аккаунт Spotify".into());
     }
-    Ok(Connected { session, catalog })
+    Ok(Connected {
+        session,
+        access: Arc::default(),
+        catalog,
+    })
 }
 
 async fn listen(config: SessionConfig, access: String) -> Result<Session, String> {
@@ -274,7 +304,8 @@ async fn fetch(
 ) -> Result<Value, oauth::Error> {
     let url = endpoint(path, query)?;
     let mut rejected = None;
-    for _ in 0..2 {
+    let mut rested = false;
+    loop {
         let auth = token
             .lock()
             .await
@@ -288,7 +319,8 @@ async fn fetch(
             .await
             .map_err(|_| OFFLINE.to_owned())?;
         match response.status() {
-            StatusCode::UNAUTHORIZED => rejected = Some(auth),
+            StatusCode::UNAUTHORIZED if rejected.is_none() => rejected = Some(auth),
+            StatusCode::UNAUTHORIZED => return Err(oauth::Error::Revoked),
             StatusCode::FORBIDDEN if path == "/v1/me" => {
                 return Err(oauth::Error::Request(
                     "Нет доступа к каталогу Spotify. Укажите свой Client ID при входе".into(),
@@ -300,6 +332,11 @@ async fn fetch(
                 ));
             }
             StatusCode::TOO_MANY_REQUESTS => {
+                if let Some(rest) = retry_after(&response).filter(|&t| !rested && t <= SHORT_REST) {
+                    rested = true;
+                    sleep(rest).await;
+                    continue;
+                }
                 return Err(oauth::Error::Request(
                     "Лимит запросов Spotify исчерпан. Повторите позже".into(),
                 ));
@@ -311,5 +348,4 @@ async fn fetch(
             }
         }
     }
-    Err(oauth::Error::Revoked)
 }

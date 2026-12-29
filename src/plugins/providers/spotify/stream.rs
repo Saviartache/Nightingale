@@ -1,4 +1,6 @@
+use super::access::{Access, Answer};
 use super::api::{LOGIN, premium};
+use super::{key, links};
 use crate::core::{Packets, PcmSource, PcmStream, PlaybackSource};
 use librespot_core::{Session, SpotifyId, SpotifyUri};
 use librespot_playback::{
@@ -15,26 +17,28 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 use tokio::sync::{Mutex, mpsc};
+use tokio::task::JoinHandle;
 
 #[cfg(test)]
 #[path = "../../../../tests/plugins/providers/spotify/stream.rs"]
 mod tests;
 
 const FAILED: &str = "Spotify не смог воспроизвести трек";
+const REFUSED: &str = "Spotify отказал в воспроизведении";
 const MAX_SAMPLES: usize = 16_384;
 const _: () = assert!(SAMPLE_RATE == 44_100 && NUM_CHANNELS == 2);
 type Block = Result<Vec<f32>, String>;
 
 pub(super) fn source(
     session: Session,
+    access: Arc<Access>,
     uri: &str,
     duration_ms: u64,
 ) -> Result<PlaybackSource, String> {
-    let id = uri.strip_prefix("spotify:track:").ok_or(super::INVALID)?;
-    let id = SpotifyId::from_base62(id).map_err(|_| super::INVALID)?;
     let stream = Stream {
         session,
-        track: SpotifyUri::Track { id },
+        access,
+        track: links::track_id(uri).ok_or(super::INVALID)?,
         duration_ms,
         lane: Arc::default(),
     };
@@ -45,7 +49,8 @@ pub(super) fn source(
 #[derive(Clone)]
 struct Stream {
     session: Session,
-    track: SpotifyUri,
+    access: Arc<Access>,
+    track: SpotifyId,
     duration_ms: u64,
     lane: Arc<Mutex<()>>,
 }
@@ -86,35 +91,98 @@ impl Stream {
             let _ = tx.send(Err(message)).await;
             return;
         }
-        let sink = Audio::new(&tx);
+        self.access.begin();
+        let mut answer = Answer::Given;
+        if self.access.closed() {
+            answer = self.settle(&tx).await;
+        }
+        // Repeated requests can still bring a key, so a silent start gets a second try.
+        for _ in 0..2 {
+            if answer != Answer::Given {
+                break;
+            }
+            let (end, cleanup) = self.decode(&tx, offset).await;
+            if end == End::Silent {
+                let _ = cleanup.await;
+                answer = self.settle(&tx).await;
+                continue;
+            }
+            tokio::spawn(async move {
+                let _ = cleanup.await;
+                drop(lane);
+            });
+            if end == End::Complete {
+                return;
+            }
+            break;
+        }
+        let message = match answer {
+            Answer::Refused => REFUSED,
+            _ => FAILED,
+        };
+        let _ = tx.send(Err(message.into())).await;
+    }
+
+    async fn settle(&self, tx: &mpsc::Sender<Block>) -> Answer {
+        let answer = async {
+            match key::locate(&self.session, self.track).await {
+                Ok(target) => {
+                    let request = || key::request(&self.session, target);
+                    self.access.settle(self.track, request).await
+                }
+                Err(answer) => answer,
+            }
+        };
+        tokio::select! {
+            biased;
+            _ = tx.closed() => Answer::Unclear,
+            answer = answer => answer,
+        }
+    }
+
+    async fn decode(&self, tx: &mpsc::Sender<Block>, offset: u32) -> (End, JoinHandle<()>) {
+        let sink = Audio::new(tx);
         let samples = sink.samples.clone();
         let config = PlayerConfig {
             bitrate: Bitrate::Bitrate320,
             ditherer: None,
             ..Default::default()
         };
-        let player = Player::new(config, self.session, Box::new(NoOpVolume), move || {
+        let session = self.session.clone();
+        let player = Player::new(config, session, Box::new(NoOpVolume), move || {
             Box::new(sink)
         });
         let events = player.get_player_event_channel();
-        let request = player.load(self.track, true, offset);
+        let request = player.load(SpotifyUri::Track { id: self.track }, true, offset);
         let remaining = self.duration_ms.saturating_sub(u64::from(offset));
-        monitor(tx, events, request, samples, remaining).await;
+        let end = monitor(tx, events, request, &samples, remaining).await;
+        if samples.load(Ordering::Relaxed) != 0 {
+            self.access.accept();
+        }
         // Player::drop joins both the decoder and pending loader threads.
-        tokio::task::spawn_blocking(move || drop((player, lane)));
+        (end, tokio::task::spawn_blocking(move || drop(player)))
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum End {
+    /// Played to the end, or no longer needed.
+    Complete,
+    Broken,
+    /// Failed before the first sample.
+    Silent,
+}
+
 async fn monitor(
-    tx: mpsc::Sender<Block>,
+    tx: &mpsc::Sender<Block>,
     mut events: PlayerEventChannel,
     request: u64,
-    samples: Arc<AtomicU64>,
+    samples: &AtomicU64,
     remaining: u64,
-) {
+) -> End {
     loop {
         let event = tokio::select! {
-            _ = tx.closed() => return,
+            _ = tx.closed() => return End::Complete,
             event = events.recv() => event,
         };
         let Some(event) = event else { break };
@@ -127,7 +195,7 @@ async fn monitor(
                 let count = samples.load(Ordering::Relaxed);
                 let ms = count * 1000 / u64::from(SAMPLES_PER_SECOND);
                 if count != 0 && ms + 2000 >= remaining {
-                    return;
+                    return End::Complete;
                 }
                 break;
             }
@@ -137,7 +205,11 @@ async fn monitor(
             _ => {}
         }
     }
-    let _ = tx.send(Err(FAILED.into())).await;
+    if samples.load(Ordering::Relaxed) == 0 {
+        End::Silent
+    } else {
+        End::Broken
+    }
 }
 
 struct Audio {

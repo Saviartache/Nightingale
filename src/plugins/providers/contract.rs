@@ -122,6 +122,23 @@ fn unsupported<T>() -> Call<'static, T> {
     Box::pin(async { Err("Операция недоступна у провайдера".into()) })
 }
 
+/// Why a service with a valid sign-in kept a recording to itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// This account cannot play outside the service's own apps.
+    Account,
+    /// The account has played before, so the refusal should pass.
+    Now,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaybackAccess {
+    /// Nothing certain, or nothing new to report.
+    Unknown,
+    Open,
+    Closed,
+}
+
 pub trait ProviderAccount: Send + Sync {
     #[cfg(feature = "desktop")]
     fn remember(&self, grant: crate::storage::AccountGrant) -> Call<'static, ()>;
@@ -137,6 +154,22 @@ pub trait ProviderAccount: Send + Sync {
         self.sign_in(token)
     }
     fn sign_out(&self);
+    /// Why the latest attempt to play this recording failed, if the service refused it.
+    fn refusal(&self, _track: &Track) -> Option<Refusal> {
+        None
+    }
+    /// The sign-in is valid, but the service does not let this account play.
+    fn playback_closed(&self) -> bool {
+        false
+    }
+    /// Check playback without starting it. An automatic check reports a closed account
+    /// only once. Asking `again` discards the previous verdict and always reports.
+    fn check_playback(&self, _again: bool) -> Option<Call<'static, PlaybackAccess>> {
+        None
+    }
+    fn open_refusal_help(&self) -> Call<'static, ()> {
+        unsupported()
+    }
 }
 
 pub trait MusicProvider: Send + Sync {

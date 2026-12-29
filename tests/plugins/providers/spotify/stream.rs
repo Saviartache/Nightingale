@@ -8,10 +8,14 @@ fn track() -> SpotifyUri {
     SpotifyUri::from_uri(URI).unwrap()
 }
 
+fn open(session: &Session, uri: &str) -> Result<PlaybackSource, String> {
+    source(session.clone(), Arc::default(), uri, 42_000)
+}
+
 #[tokio::test]
 async fn accepts_only_canonical_tracks_and_rechecks_access_before_playing() {
     let session = Session::new(SessionConfig::default(), None);
-    assert!(source(session.clone(), URI, 42_000).is_err());
+    assert!(open(&session, URI).is_err());
     session.set_user_attribute("type", "premium");
     for bad in [
         "spotify:track:short",
@@ -22,9 +26,9 @@ async fn accepts_only_canonical_tracks_and_rechecks_access_before_playing() {
         "spotify:episode:1301WleyT98MSxVHPZCA6M",
         "spotify:local:artist:album:title:90",
     ] {
-        assert!(source(session.clone(), bad, 42_000).is_err(), "{bad}");
+        assert!(open(&session, bad).is_err(), "{bad}");
     }
-    let playback = source(session.clone(), URI, 42_000).unwrap();
+    let playback = open(&session, URI).unwrap();
     assert!(!format!("{playback:?}").contains(URI));
     let PlaybackSource::Pcm(stream) = playback else {
         panic!("expected native PCM");
@@ -34,7 +38,7 @@ async fn accepts_only_canonical_tracks_and_rechecks_access_before_playing() {
     assert!(stream.0.start(u64::MAX).is_err());
     session.shutdown();
     assert!(stream.0.start(0).is_err());
-    assert!(source(session, URI, 42_000).is_err());
+    assert!(open(&session, URI).is_err());
 }
 
 #[tokio::test]
@@ -43,7 +47,8 @@ async fn superseded_and_signed_out_seeks_never_launch_a_decoder() {
     session.set_user_attribute("type", "premium");
     let stream = Stream {
         session,
-        track: track(),
+        access: Arc::default(),
+        track: links::track_id(URI).unwrap(),
         duration_ms: 20_000,
         lane: Arc::default(),
     };
@@ -83,7 +88,9 @@ async fn final_pcm_survives_end_of_track_and_player_cleanup() {
     ] {
         events.send(event).unwrap();
     }
-    monitor(tx, incoming, 17, sink.samples.clone(), 186).await;
+    let end = monitor(&tx, incoming, 17, &sink.samples, 186).await;
+    assert_eq!(end, End::Complete);
+    drop(tx);
     assert_eq!(rx.recv().await.unwrap().unwrap(), vec![0.25; 16_384]);
     assert_eq!(rx.recv().await.unwrap().unwrap(), [0.75, -0.5]);
     assert!(rx.recv().await.is_none());
@@ -105,7 +112,7 @@ async fn rejects_raw_invalid_or_non_stereo_audio() {
 }
 
 #[tokio::test]
-async fn unavailable_disconnected_and_truncated_streams_report_failure() {
+async fn failures_before_and_after_the_first_sample_are_told_apart() {
     for event in [
         Some(PlayerEvent::Unavailable {
             play_request_id: 1,
@@ -117,15 +124,16 @@ async fn unavailable_disconnected_and_truncated_streams_report_failure() {
         }),
         None,
     ] {
-        let (tx, mut rx) = mpsc::channel(1);
-        let (events, incoming) = mpsc::unbounded_channel();
-        if let Some(event) = event {
-            events.send(event).unwrap();
+        for (samples, expected) in [(0, End::Silent), (1024, End::Broken)] {
+            let (tx, _rx) = mpsc::channel(1);
+            let (events, incoming) = mpsc::unbounded_channel();
+            if let Some(event) = event.clone() {
+                events.send(event).unwrap();
+            }
+            drop(events);
+            let samples = AtomicU64::new(samples);
+            assert_eq!(monitor(&tx, incoming, 1, &samples, 30_000).await, expected);
         }
-        drop(events);
-        monitor(tx, incoming, 1, Arc::new(AtomicU64::new(1024)), 30_000).await;
-        assert!(rx.recv().await.unwrap().is_err());
-        assert!(rx.recv().await.is_none());
     }
 }
 
@@ -161,7 +169,8 @@ async fn dropping_a_full_receiver_cancels_both_writer_and_monitor() {
     let (tx, mut rx) = mpsc::channel(1);
     let (_events, incoming) = mpsc::unbounded_channel();
     let mut sink = Audio::new(&tx);
-    let events = tokio::spawn(monitor(tx, incoming, 1, sink.samples.clone(), 0));
+    let samples = sink.samples.clone();
+    let events = tokio::spawn(async move { monitor(&tx, incoming, 1, &samples, 0).await });
     let writer = tokio::task::spawn_blocking(move || {
         let packet = AudioPacket::Samples(vec![0.25; 3 * 16_384]);
         sink.write(packet, &mut Converter::new(None))
@@ -169,7 +178,7 @@ async fn dropping_a_full_receiver_cancels_both_writer_and_monitor() {
     tokio::time::timeout(Duration::from_secs(2), async {
         assert!(rx.recv().await.unwrap().is_ok());
         drop(rx);
-        events.await.unwrap();
+        assert_eq!(events.await.unwrap(), End::Complete);
         assert!(writer.await.unwrap().is_err());
     })
     .await

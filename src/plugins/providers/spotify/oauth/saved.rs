@@ -1,4 +1,4 @@
-use super::{Client, Error, INVALID, Token, renew};
+use super::{Client, Error, INVALID, Marks, Token, renew};
 use crate::storage::AccountGrant;
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
@@ -11,10 +11,12 @@ pub(super) struct State {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Saved<'a> {
+pub(super) struct Saved<'a> {
     client_id: &'a str,
     catalog: &'a str,
     playback: Option<&'a str>,
+    #[serde(default)]
+    pub(super) marks: Marks,
 }
 
 impl Drop for Token {
@@ -34,6 +36,7 @@ impl Token {
             client_id: &self.client_id,
             catalog: &self.refresh,
             playback: self.saved.playback.as_ref().map(|s| s.as_str()),
+            marks: self.marks,
         };
         let bytes = Zeroizing::new(serde_json::to_vec(&saved).map_err(|_| INVALID)?);
         grant.save(bytes).await?;
@@ -45,10 +48,17 @@ impl Token {
         let changed = fresh.refresh != self.refresh;
         fresh.saved = std::mem::take(&mut self.saved);
         *self = fresh;
-        if changed && let Some(grant) = self.saved.grant.clone() {
-            self.save(grant).await?;
+        if changed {
+            self.save_again().await?;
         }
         Ok(())
+    }
+
+    pub(super) async fn save_again(&mut self) -> Result<(), String> {
+        match self.saved.grant.clone() {
+            Some(grant) => self.save(grant).await,
+            None => Ok(()),
+        }
     }
 
     pub(in super::super) async fn restore(
@@ -68,7 +78,8 @@ impl Token {
         {
             return Err(Error::Revoked);
         }
-        let token = renew(client, info.client_id, info.catalog).await?;
+        let mut token = renew(client, info.client_id, info.catalog).await?;
+        token.marks = info.marks;
         let player = match info.playback {
             Some(refresh) => Some(renew(client, player_id, refresh).await?),
             None => None,
