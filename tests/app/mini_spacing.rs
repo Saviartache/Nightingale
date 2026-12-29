@@ -60,35 +60,30 @@ async fn missing_artwork_centers_the_note_in_the_whole_cover() {
 }
 
 #[tokio::test]
-async fn focused_band_has_inset_rail_and_keeps_its_label_outside() {
+async fn curve_has_inset_edges_and_keeps_the_frequency_outside() {
     let renderer = renderer().await;
     let (_temp, mut model) = model();
     model.equalizer_focus = Some(4);
     for size in [MINI_SIZE, MINI_MIN_SIZE] {
         let (window, area) = opened(size);
-        let (label, boxes) = measure(&renderer, view(&model, &window), area, "500");
-        let focus = boxes
-            .iter()
-            .find(|r| {
-                (r.center_x() - label.center_x()).abs() < 0.1
-                    && r.width < gap::XL
-                    && r.height > r.width
-                    && r.y + r.height <= label.y - gap::XS
-            })
-            .expect("narrow focus above the frequency");
+        let bounds = |label| measure(&renderer, view(&model, &window), area, label).0;
+        let label = bounds("500");
+        let (top, zero) = (bounds("+12 дБ").y, bounds("0 дБ").center_y());
         let click = |y| {
             let target = Target("500 Hz", Some(Point::new(label.center_x(), y)));
             interact(&renderer, view(&model, &window), target, Button::Left, area)
         };
-        for edge in [focus.y, focus.y + focus.height - gap::XS] {
-            let (_, captured, messages) = click(edge + gap::XS / 2.0);
+        for outside in [top - gap::XS / 2.0, label.center_y()] {
+            let (_, captured, messages) = click(outside);
             assert!(!captured && messages.is_empty());
         }
-        assert!(matches!(
-            click(focus.y + gap::XS + 1.0).2.as_slice(),
-            [Msg::Equalizer(Eq::Gain(4, 12))]
-        ));
-        let target = Target("500 Hz", Some(focus.center()));
+        for (y, gain) in [(top + 1.0, 12), (zero, 0)] {
+            assert!(matches!(
+                click(y).2.as_slice(),
+                [Msg::Equalizer(Eq::Gain(4, db))] if *db == gain
+            ));
+        }
+        let target = Target("500 Hz", Some(Point::new(label.center_x(), top + gap::XS)));
         let (_, captured, messages) = interact(
             &renderer,
             view(&model, &window),
