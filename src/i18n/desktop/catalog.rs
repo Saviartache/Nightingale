@@ -19,6 +19,7 @@ labels! {
     picking: "Подбор…", "Finding music…";
     smart: "Смарт", "Smart";
     find_artist: "Найти артиста", "Find artist";
+    download_artist: "Скачать всё", "Download all";
     find_album: "Найти альбом", "Find album";
     save_album: "Сохранить альбом как плейлист", "Save album as a playlist";
     add_album: "Добавить альбом в плейлист", "Add album to a playlist";

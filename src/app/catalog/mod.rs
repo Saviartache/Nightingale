@@ -10,7 +10,7 @@ pub(super) use filters::{Filter, PlaylistFilters};
 use query::fetch;
 pub(super) use query::lookup;
 pub(super) use rule::{Rule, Sort};
-pub(super) use search::{Matches, Search};
+pub(super) use search::{Matches, Search, validate_tracks};
 use std::collections::HashSet;
 use std::time::Duration;
 pub(super) use tabs::Tabs;
@@ -211,7 +211,7 @@ impl Model {
     }
 }
 
-async fn bounded<T>(
+pub(super) async fn bounded<T>(
     work: impl Future<Output = Result<T, String>>,
     seconds: u64,
 ) -> Result<T, String> {

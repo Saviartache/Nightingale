@@ -125,6 +125,11 @@ async fn artist_switches_between_tracks_and_clickable_releases() {
     model.catalog.page = Page::Browse("hitmo", artist);
     model.catalog.items.push(("hitmo", album.clone()));
     model.catalog.tracks = songs();
+    #[cfg(feature = "hitmo")]
+    assert!(matches!(
+        press(&renderer, &model, model.config.language.download_artist()),
+        Msg::Transfer(Transfer::Collect)
+    ));
     let tracks = press(&renderer, &model, "Треки  2");
     assert!(matches!(tracks, Msg::ShowTracks(true)));
     let _ = model.update(tracks);

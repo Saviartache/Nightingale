@@ -1,5 +1,10 @@
+mod artist;
+mod list;
+
 use super::*;
-use crate::downloads::{Download, DownloadEvent, Status};
+use crate::downloads::{Bulk, CAPACITY, Download, DownloadEvent};
+pub use artist::Found;
+pub(super) use list::{Group, List};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -52,7 +57,7 @@ impl Model {
         let mut seen = HashSet::new();
         self.ordered_rows()
             .filter(|track| self.can_download(track) && seen.insert(track.id.as_str()))
-            .take(quality::MAX_TRACKS + 1)
+            .take(CAPACITY + 1)
             .cloned()
             .collect()
     }
@@ -62,6 +67,20 @@ impl Model {
             Transfer::Pause(id) => self.manager.pause(id),
             Transfer::Resume(id) => self.manager.resume(id),
             Transfer::Cancel(id) => self.manager.cancel(id),
+            Transfer::All(action) => {
+                let result = self.manager.all(action);
+                if result.is_ok() && action == Bulk::Cancel {
+                    self.dialog = None;
+                }
+                result
+            }
+            Transfer::ClearComplete => {
+                self.downloads.clear_complete();
+                return self.show_from_top();
+            }
+            Transfer::Collect => return self.collect_artist(),
+            Transfer::Collected(result) => return self.artist_collected(result),
+            Transfer::Artist(result) => return self.choose_artist(result),
             Transfer::Queue(index) => {
                 let tracks = self.download_tracks(index);
                 return self.choose_quality(std::future::ready(Ok(tracks)));
@@ -89,6 +108,11 @@ impl Model {
         Task::none()
     }
 
+    fn show_from_top(&mut self) -> Task<Message> {
+        self.catalog.first = 0;
+        self.scroll_catalog()
+    }
+
     fn enqueue(&mut self, jobs: Vec<Download>) -> Result<(), String> {
         let count = jobs.len();
         if jobs
@@ -104,12 +128,7 @@ impl Model {
 
     pub(super) fn download_event(&mut self, event: DownloadEvent) -> Task<Message> {
         match event {
-            DownloadEvent::Progress(progress) => {
-                if self.downloads.len() >= 512 {
-                    self.downloads.retain(|_, p| p.status != Status::Complete);
-                }
-                self.downloads.insert(progress.id.clone(), progress);
-            }
+            DownloadEvent::Progress(progress) => self.downloads.insert(progress),
             DownloadEvent::Removed(id) => {
                 self.downloads.remove(&id);
             }

@@ -1,4 +1,3 @@
-use crate::core::engine::Recovery;
 use crate::i18n::Language;
 
 labels! {
@@ -40,12 +39,19 @@ labels! {
     provider_disabled: "Провайдер отключён", "Provider disabled";
     queued: "В очереди", "Queued";
     paused: "Приостановлено", "Paused";
+    downloading: "Скачивается", "Downloading";
+    failed: "Не удалось", "Failed";
+    awaiting_retry: "Ждут повтора", "Waiting to retry";
+    retry_failed: "Повторить неудавшиеся", "Retry failed";
+    pause_all: "Приостановить все", "Pause all";
+    resume_all: "Продолжить все", "Resume all";
+    clear_complete: "Убрать завершённые", "Clear finished";
+    cancel_downloads: "Отменить все загрузки", "Cancel all downloads";
 }
 
 impl Language {
-    pub(crate) fn retrying(self, attempt: usize, error: &str) -> String {
+    pub(crate) fn retrying(self, attempt: usize, total: usize, error: &str) -> String {
         let label = self.pick("Повтор", "Retry");
-        let total = Recovery::ATTEMPTS;
         format!("{label} {attempt}/{total} · {}", self.message(error))
     }
 

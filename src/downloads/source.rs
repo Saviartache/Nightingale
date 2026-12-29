@@ -2,7 +2,10 @@ use crate::core::{PlaybackSource, Segments, Track, supports_format};
 use crate::network::{public_url, stream_url};
 use crate::plugins::providers::{AudioSource, MusicProvider};
 
-use super::{Context, Download, Job};
+use super::{Context, Download, Failure, Job};
+
+const FORBIDDEN: &str = "Провайдер не разрешает скачивание";
+const NO_AUDIO: &str = "Нет разрешённого аудиофайла в поддерживаемом формате";
 
 impl Download {
     pub(crate) async fn sources(
@@ -11,7 +14,7 @@ impl Download {
     ) -> Result<Vec<AudioSource>, String> {
         let caps = provider.capabilities();
         if !caps.download || provider.id() != track.provider {
-            return Err("Провайдер не разрешает скачивание".into());
+            return Err(FORBIDDEN.into());
         }
         let mut sources = provider.downloads(track).await.map_err(|error| {
             if caps.temporary_urls
@@ -47,7 +50,7 @@ impl Download {
             }
         });
         if sources.is_empty() {
-            return Err("Нет разрешённого аудиофайла в поддерживаемом формате".into());
+            return Err(NO_AUDIO.into());
         }
         Ok(sources)
     }
@@ -57,7 +60,7 @@ impl Job {
     pub(super) async fn resolve(
         &mut self,
         ctx: &Context,
-    ) -> Result<(String, Option<Segments>), String> {
+    ) -> Result<(String, Option<Segments>), Failure> {
         if ctx.providers.is_disabled(&self.spec.track.provider) {
             return Err("Провайдер отключён в настройках".into());
         }
@@ -69,7 +72,13 @@ impl Job {
         if !provider.capabilities().temporary_urls {
             return Err("Провайдер не выдаёт временные ссылки".into());
         }
-        let sources = Download::sources(provider, track.clone()).await?;
+        let sources =
+            Download::sources(provider, track.clone())
+                .await
+                .map_err(|error| match error.as_str() {
+                    FORBIDDEN | NO_AUDIO => Failure::from(error),
+                    _ => Failure::transient(error),
+                })?;
         let auto = track.format.is_empty();
         let selected = sources
             .into_iter()
@@ -79,7 +88,7 @@ impl Job {
             self.spec.track.format = selected.format;
             self.spec.track.quality = selected.quality;
             self.spec.validate()?;
-            self.save(ctx).await?;
+            ctx.save([&*self]).await?;
         }
         let url = selected.download.ok_or("Загрузка недоступна")?;
         let segments = match selected.playback {

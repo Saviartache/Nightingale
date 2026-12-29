@@ -2,7 +2,7 @@ use reqwest::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_RANGE, ETAG, IF
 use reqwest::{Client, Response, StatusCode};
 use tokio::time::{Duration, timeout};
 
-use super::Job;
+use super::{Failure, Job};
 use crate::core::{Chunk, Segments};
 use crate::network;
 
@@ -78,7 +78,7 @@ pub(super) async fn open(
     job: &Job,
     size: u64,
     url: &str,
-) -> Result<Source, String> {
+) -> Result<Source, Failure> {
     let request = || client.get(url).header(ACCEPT_ENCODING, "identity");
     let previous = job.etag.as_ref().filter(|_| size > 0 && size <= MAX_BYTES);
     let initial = if let Some(tag) = previous {
@@ -106,7 +106,7 @@ pub(super) async fn open(
             let range = header(&response, CONTENT_RANGE).ok_or(INVALID)?;
             (size, Some(range_total(range, size, length).ok_or(INVALID)?))
         }
-        status => return Err(format!("Не удалось получить аудио · HTTP {status}")),
+        _ => return Err(Failure::status(&response, job.spec.url.is_none())),
     };
     if total.is_some_and(|n| n == 0 || n > MAX_BYTES) {
         return Err(SIZE.into());
@@ -123,8 +123,8 @@ fn header(response: &Response, name: reqwest::header::HeaderName) -> Option<&str
     response.headers().get(name)?.to_str().ok()
 }
 
-fn network_error(error: reqwest::Error) -> String {
-    error.without_url().to_string()
+fn network_error(error: reqwest::Error) -> Failure {
+    Failure::transient(error.without_url().to_string())
 }
 
 fn range_total(value: &str, offset: u64, length: Option<u64>) -> Option<u64> {

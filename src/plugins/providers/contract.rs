@@ -31,6 +31,14 @@ pub struct CatalogPage {
     pub tracks: Vec<Track>,
 }
 
+/// Everything a service offers by one artist, without repeated recordings.
+#[derive(Clone, Debug, Default)]
+pub struct ArtistTracks {
+    pub tracks: Vec<Track>,
+    /// Releases that could not be read.
+    pub skipped: usize,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ProviderBadge<'a> {
     pub name: &'a str,
@@ -71,6 +79,8 @@ pub struct ProviderCapabilities {
     pub playlists: bool,
     pub playback: bool,
     pub download: bool,
+    /// `artist_tracks` can collect a complete artist for downloading.
+    pub artist_downloads: bool,
     pub events: bool,
     pub filtering: bool,
 }
@@ -208,6 +218,9 @@ pub trait MusicProvider: Send + Sync {
     }
     /// Return the complete discography or album in service order, or fail explicitly.
     fn browse(&self, _item: CatalogItem) -> Call<'_, CatalogPage> {
+        unsupported()
+    }
+    fn artist_tracks(&self, _id: String) -> Call<'_, ArtistTracks> {
         unsupported()
     }
     fn recommendations(&self) -> Call<'_, Vec<Track>> {

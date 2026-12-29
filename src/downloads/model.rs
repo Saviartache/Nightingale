@@ -2,13 +2,14 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tokio::time::Instant;
 
 use crate::core::{Track, supports_format};
 use crate::network::public_url;
 use crate::plugins::providers::DirectProvider;
 use crate::storage::{Storage, hex};
 
-use super::Context;
+use super::{Context, Failure};
 
 #[derive(Clone, Debug)]
 pub enum DownloadEvent {
@@ -24,6 +25,8 @@ pub enum Status {
     Queued,
     Running,
     Paused,
+    /// Waiting for an automatic attempt, counted from one.
+    Retrying(usize, String),
     Failed(String),
     Complete,
 }
@@ -124,6 +127,13 @@ pub(super) struct Job {
     pub paused: bool,
     pub etag: Option<String>,
     pub ready: Option<String>,
+    /// The last failure. Paused jobs with an error wait for a manual retry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip)]
+    attempts: usize,
+    #[serde(skip)]
+    pub retry_at: Option<Instant>,
 }
 
 impl Job {
@@ -133,6 +143,65 @@ impl Job {
             paused: false,
             etag: None,
             ready: None,
+            error: None,
+            attempts: 0,
+            retry_at: None,
+        }
+    }
+
+    /// Validates a job before it enters the queue. Returns whether it had to be paused.
+    pub fn admit(&mut self, ctx: &Context) -> Result<bool, String> {
+        self.spec.validate()?;
+        let provider = &self.spec.track.provider;
+        if self.spec.url.is_some()
+            && ctx
+                .providers
+                .registered_remote()
+                .any(|p| p.id() == provider && p.capabilities().temporary_urls)
+        {
+            return Err("Временная ссылка не может храниться в очереди".into());
+        }
+        let suspend = !self.paused && ctx.providers.is_disabled(provider);
+        if suspend {
+            self.hold();
+        }
+        Ok(suspend)
+    }
+
+    pub fn queue(&mut self) {
+        self.reset(false);
+    }
+
+    pub fn hold(&mut self) {
+        self.reset(true);
+    }
+
+    fn reset(&mut self, paused: bool) {
+        self.paused = paused;
+        self.error = None;
+        self.attempts = 0;
+        self.retry_at = None;
+    }
+
+    pub fn fail(&mut self, failure: Failure, now: Instant) {
+        self.retry_at = failure.delay(self.attempts).map(|delay| now + delay);
+        self.paused = self.retry_at.is_none();
+        self.attempts += 1;
+        self.error = Some(failure.message);
+    }
+
+    pub fn failed(&self) -> bool {
+        self.paused && self.error.is_some()
+    }
+
+    pub fn status(&self) -> Status {
+        match &self.error {
+            Some(error) if self.paused => Status::Failed(error.clone()),
+            Some(error) if self.retry_at.is_some() => {
+                Status::Retrying(self.attempts, error.clone())
+            }
+            _ if self.paused => Status::Paused,
+            _ => Status::Queued,
         }
     }
 
@@ -143,11 +212,6 @@ impl Job {
     pub fn part(&self, storage: &Storage) -> Result<PathBuf, String> {
         let digest = hex(&Sha256::digest(self.id()));
         storage.resolve(&format!("downloads/{digest}.part"))
-    }
-
-    pub async fn save(&self, context: &Context) -> Result<(), String> {
-        let data = serde_json::to_string(self).map_err(|e| e.to_string())?;
-        context.db.put_download(self.id().to_owned(), data).await
     }
 
     pub fn progress(&self, status: Status, downloaded: u64) -> Progress {

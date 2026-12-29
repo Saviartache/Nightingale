@@ -6,13 +6,18 @@ use tempfile::NamedTempFile;
 use super::Database;
 
 impl Database {
-    pub async fn put_download(&self, id: String, data: String) -> Result<(), String> {
+    pub async fn put_downloads(&self, records: Vec<(String, String)>) -> Result<(), String> {
         self.run(move |db, _| {
-            db.prepare_cached(
+            let tx = db.transaction()?;
+            let mut stmt = tx.prepare_cached(
                 "INSERT INTO downloads(id, data) VALUES (?1, ?2)
                  ON CONFLICT(id) DO UPDATE SET data=excluded.data",
-            )?
-            .execute([id, data])?;
+            )?;
+            for record in records {
+                stmt.execute(record)?;
+            }
+            drop(stmt);
+            tx.commit()?;
             Ok(())
         })
         .await
@@ -29,9 +34,18 @@ impl Database {
     }
 
     pub async fn remove_download(&self, id: String) -> Result<(), String> {
+        self.remove_downloads(vec![id]).await
+    }
+
+    pub async fn remove_downloads(&self, ids: Vec<String>) -> Result<(), String> {
         self.run(move |db, _| {
-            db.prepare_cached("DELETE FROM downloads WHERE id=?")?
-                .execute([id])?;
+            let tx = db.transaction()?;
+            let mut stmt = tx.prepare_cached("DELETE FROM downloads WHERE id=?")?;
+            for id in ids {
+                stmt.execute([id])?;
+            }
+            drop(stmt);
+            tx.commit()?;
             Ok(())
         })
         .await

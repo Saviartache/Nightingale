@@ -2,8 +2,9 @@ use std::collections::{HashMap, VecDeque};
 
 use futures::{FutureExt, StreamExt, future::BoxFuture, stream::FuturesUnordered};
 use tokio::sync::{mpsc, watch};
+use tokio::time::{Instant, sleep_until};
 
-use super::{CAPACITY, Command, Context, Download, DownloadEvent, Job, Status, files, transfer};
+use super::{Command, Context, DownloadEvent, Failure, Job, Status, files, transfer};
 use crate::core::Track;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -13,18 +14,28 @@ pub(super) enum Stop {
     Shutdown,
 }
 
-pub(super) type Outcome = Result<Option<(Track, u64)>, String>;
+pub(super) type Outcome = Result<Option<(Track, u64)>, Failure>;
 
-struct Active {
-    provider: String,
-    control: watch::Sender<Option<Stop>>,
+pub(super) struct Active {
+    pub provider: String,
+    pub control: watch::Sender<Option<Stop>>,
+}
+
+impl Active {
+    /// An earlier request, such as a cancellation, takes precedence.
+    pub fn stop(&self, stop: Stop) {
+        self.control.send_modify(|current| {
+            current.get_or_insert(stop);
+        });
+    }
 }
 
 #[derive(Default)]
-struct Scheduler {
+pub(super) struct Scheduler {
     limit: usize,
-    waiting: VecDeque<Job>,
-    active: HashMap<String, Active>,
+    pub waiting: VecDeque<Job>,
+    pub active: HashMap<String, Active>,
+    pub cooldowns: HashMap<String, Instant>,
     running: FuturesUnordered<BoxFuture<'static, (Job, Outcome)>>,
 }
 
@@ -38,17 +49,12 @@ pub(super) async fn run(
         ..Scheduler::default()
     };
     for data in context.db.downloads().await? {
-        let job = serde_json::from_str(&data).map_err(|_| "Повреждена запись загрузки".to_owned());
-        let result = match job {
-            Ok(job) => scheduler.add(context, job, false).await,
-            Err(error) => Err(error),
-        };
-        if let Err(error) = result {
+        if let Err(error) = scheduler.restore(context, &data).await {
             context.emit(DownloadEvent::Error(error)).await?;
         }
     }
     loop {
-        scheduler.fill(context);
+        let wake = scheduler.fill(context);
         let result = tokio::select! {
             command = commands.recv() => match command.unwrap_or(Command::Shutdown) {
                 Command::Shutdown => break,
@@ -59,21 +65,21 @@ pub(super) async fn run(
                 Command::Add(batch) => scheduler.enqueue(context, batch).await,
                 Command::Resume(id) => scheduler.control(context, &id, None).await,
                 Command::Pause(id) => scheduler.control(context, &id, Some(Stop::Pause)).await,
-                Command::PauseProvider(id) => scheduler.pause_provider(context, id).await,
+                Command::PauseProvider(id) => scheduler.suspend(context, Some(id)).await,
                 Command::Cancel(id) => scheduler.control(context, &id, Some(Stop::Cancel)).await,
+                Command::All(action) => scheduler.bulk(context, action).await,
             },
             Some((job, result)) = scheduler.running.next(), if !scheduler.running.is_empty() => {
                 scheduler.finish(context, job, result).await
             }
+            () = due(wake) => continue,
         };
         if let Err(error) = result {
             context.emit(DownloadEvent::Error(error)).await?;
         }
     }
     for active in scheduler.active.values() {
-        active.control.send_modify(|stop| {
-            stop.get_or_insert(Stop::Shutdown);
-        });
+        active.stop(Stop::Shutdown);
     }
     while let Some((job, result)) = scheduler.running.next().await {
         scheduler.finish(context, job, result).await?;
@@ -81,47 +87,41 @@ pub(super) async fn run(
     Ok(())
 }
 
+async fn due(wake: Option<Instant>) {
+    match wake {
+        Some(instant) => sleep_until(instant).await,
+        None => std::future::pending().await,
+    }
+}
+
 impl Scheduler {
-    async fn add(&mut self, ctx: &mut Context, mut job: Job, persist: bool) -> Result<(), String> {
-        if self.active.contains_key(job.id()) || self.waiting.iter().any(|j| j.id() == job.id()) {
-            return Ok(());
+    async fn restore(&mut self, ctx: &mut Context, data: &str) -> Result<(), String> {
+        let mut job: Job = serde_json::from_str(data).map_err(|_| "Повреждена запись загрузки")?;
+        if job.admit(ctx)? {
+            ctx.save([&job]).await?;
         }
-        if self.waiting.len() + self.active.len() >= CAPACITY {
-            return Err("Очередь загрузок заполнена".into());
-        }
-        job.spec.validate()?;
-        if job.spec.url.is_some()
-            && ctx
-                .providers
-                .registered_remote()
-                .any(|p| p.id() == job.spec.track.provider && p.capabilities().temporary_urls)
-        {
-            return Err("Временная ссылка не может храниться в очереди".into());
-        }
-        let suspend = !job.paused && ctx.providers.is_disabled(&job.spec.track.provider);
-        if persist || suspend {
-            job.paused |= suspend;
-            job.save(ctx).await?;
-        }
-        let status = if job.paused {
-            Status::Paused
-        } else {
-            Status::Queued
-        };
-        ctx.progress(&job, status).await?;
+        ctx.progress(&job, job.status()).await?;
         self.waiting.push_back(job);
         Ok(())
     }
 
-    fn fill(&mut self, ctx: &Context) {
+    /// Starts every ready job that fits and returns the time when the next one becomes ready.
+    fn fill(&mut self, ctx: &Context) -> Option<Instant> {
+        let now = Instant::now();
+        self.cooldowns.retain(|_, until| *until > now);
         while self.running.len() < self.limit {
-            let Some(index) = self.waiting.iter().position(|job| {
-                !job.paused && !ctx.providers.is_disabled(&job.spec.track.provider)
-            }) else {
-                break;
-            };
-            let Some(mut job) = self.waiting.remove(index) else {
-                break;
+            let ready = |job| self.ready_at(ctx, job, now) == Some(now);
+            let Some(mut job) = self
+                .waiting
+                .iter()
+                .position(ready)
+                .and_then(|index| self.waiting.remove(index))
+            else {
+                return self
+                    .waiting
+                    .iter()
+                    .filter_map(|job| self.ready_at(ctx, job, now))
+                    .min();
             };
             let (sender, receiver) = watch::channel(None);
             self.active.insert(
@@ -138,63 +138,16 @@ impl Scheduler {
             };
             self.running.push(future.boxed());
         }
+        None
     }
 
-    async fn enqueue(&mut self, ctx: &mut Context, batch: Vec<Download>) -> Result<(), String> {
-        for spec in batch {
-            self.add(ctx, Job::new(spec), true).await?;
+    fn ready_at(&self, ctx: &Context, job: &Job, now: Instant) -> Option<Instant> {
+        let provider = &job.spec.track.provider;
+        if job.paused || ctx.providers.is_disabled(provider) {
+            return None;
         }
-        Ok(())
-    }
-
-    async fn pause_provider(&mut self, ctx: &mut Context, id: &str) -> Result<(), String> {
-        for active in self.active.values().filter(|a| a.provider == id) {
-            active.control.send_modify(|stop| {
-                stop.get_or_insert(Stop::Pause);
-            });
-        }
-        for job in &mut self.waiting {
-            if !job.paused && job.spec.track.provider == id {
-                job.paused = true;
-                job.save(ctx).await?;
-                ctx.progress(job, Status::Paused).await?;
-            }
-        }
-        Ok(())
-    }
-
-    async fn control(
-        &mut self,
-        ctx: &mut Context,
-        id: &str,
-        stop: Option<Stop>,
-    ) -> Result<(), String> {
-        if let Some(active) = self.active.get(id) {
-            if stop.is_some() {
-                active.control.send_replace(stop);
-            }
-            return Ok(());
-        }
-        let Some(index) = self.waiting.iter().position(|j| j.id() == id) else {
-            return Ok(());
-        };
-        let job = &mut self.waiting[index];
-        if stop == Some(Stop::Cancel) {
-            cancel(ctx, job).await?;
-            self.waiting.remove(index);
-            return Ok(());
-        }
-        if stop.is_none() && ctx.providers.is_disabled(&job.spec.track.provider) {
-            return Err("Для продолжения загрузки включите провайдер в настройках".into());
-        }
-        job.paused = stop.is_some();
-        job.save(ctx).await?;
-        let status = if job.paused {
-            Status::Paused
-        } else {
-            Status::Queued
-        };
-        ctx.progress(job, status).await
+        let cooldown = self.cooldowns.get(provider).copied();
+        Some(now.max(job.retry_at.max(cooldown).unwrap_or(now)))
     }
 
     async fn finish(
@@ -207,28 +160,38 @@ impl Scheduler {
             .active
             .remove(job.id())
             .and_then(|a| *a.control.borrow());
-        if let Ok(Some((track, size))) = result {
-            ctx.db.remove_download(job.id().into()).await?;
-            let mut progress = job.progress(Status::Complete, size);
-            progress.total = Some(size);
-            ctx.emit(DownloadEvent::Progress(progress)).await?;
-            return ctx.emit(DownloadEvent::Completed(track)).await;
+        let failure = match result {
+            Ok(Some((track, size))) => {
+                ctx.db.remove_download(job.id().into()).await?;
+                let mut progress = job.progress(Status::Complete, size);
+                progress.total = Some(size);
+                ctx.emit(DownloadEvent::Progress(progress)).await?;
+                return ctx.emit(DownloadEvent::Completed(track)).await;
+            }
+            Ok(None) => None,
+            Err(failure) => Some(failure),
+        };
+        match (stop, failure) {
+            (Some(Stop::Shutdown), _) => return Ok(()),
+            (Some(Stop::Cancel), _) => return cancel(ctx, &job).await,
+            (None, Some(failure)) => {
+                let now = Instant::now();
+                if let Some(wait) = failure.cooldown() {
+                    let provider = job.spec.track.provider.clone();
+                    self.cooldowns.insert(provider, now + wait);
+                }
+                job.fail(failure, now);
+            }
+            _ => job.hold(),
         }
-        match stop {
-            Some(Stop::Shutdown) => return Ok(()),
-            Some(Stop::Cancel) => return cancel(ctx, &job).await,
-            _ => {}
-        }
-        let status = result.err().map_or(Status::Paused, Status::Failed);
-        job.paused = true;
-        job.save(ctx).await?;
-        ctx.progress(&job, status).await?;
+        let saved = ctx.save([&job]).await;
+        ctx.progress(&job, job.status()).await?;
         self.waiting.push_back(job);
-        Ok(())
+        saved
     }
 }
 
-async fn cancel(ctx: &mut Context, job: &Job) -> Result<(), String> {
+pub(super) async fn cancel(ctx: &mut Context, job: &Job) -> Result<(), String> {
     files::remove_part(&job.part(&ctx.storage)?).await?;
     ctx.db.remove_download(job.id().into()).await?;
     ctx.emit(DownloadEvent::Removed(job.id().into())).await

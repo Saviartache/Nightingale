@@ -73,7 +73,7 @@ impl SearchQuery {
     }
 }
 
-pub(super) fn validate_tracks(id: &str, tracks: &[Track]) -> Result<(), String> {
+pub(in crate::app) fn validate_tracks(id: &str, tracks: &[Track]) -> Result<(), String> {
     if tracks.iter().any(|t| {
         t.provider != id
             || t.source_id.is_empty()

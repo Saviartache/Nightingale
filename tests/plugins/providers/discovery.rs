@@ -1,4 +1,4 @@
-use super::{Database, Error, Probe, YouTubeMusicProvider};
+use super::{Database, Download, Error, Probe, YouTubeMusicProvider};
 use nightingale::plugins::providers::{CatalogKind, HitmoProvider};
 
 pub(super) async fn home(mut probe: Probe) -> Result<(), Box<dyn Error>> {
@@ -36,6 +36,36 @@ pub(super) async fn home(mut probe: Probe) -> Result<(), Box<dyn Error>> {
         return Err("Missing or unrelated Home recommendations".into());
     }
     println!("Verified {} unheard songs by a saved artist", picks.len());
+    Ok(())
+}
+
+/// The track list and the albums overlap only partially, so both have to be complete.
+pub(super) async fn artist(mut probe: Probe) -> Result<(), Box<dyn Error>> {
+    probe
+        .registry
+        .register(HitmoProvider::new(probe.client.clone()))?;
+    let service = probe.registry.get("hitmo")?;
+    let (_, artist) = probe
+        .registry
+        .catalog_link("https://music.hitmo.net/artists/4443713")
+        .ok_or("Unknown artist link")?;
+    let page = service.browse(artist.clone()).await?;
+    let found = service.artist_tracks(artist.id).await?;
+    let ids: std::collections::HashSet<_> = found.tracks.iter().map(|t| &t.id).collect();
+    if found.skipped > 0 || ids.len() != found.tracks.len() || ids.len() <= page.tracks.len() {
+        return Err("Incomplete artist collection".into());
+    }
+    println!(
+        "Collected {} tracks, the artist page lists {}",
+        ids.len(),
+        page.tracks.len()
+    );
+    let mut bookmark = service.bookmark(&found.tracks[0]);
+    bookmark.format.clear();
+    bookmark.quality.clear();
+    bookmark.artwork = None;
+    let saved = probe.download(Download::temporary(bookmark)?).await?;
+    println!("Downloaded {} · {}", saved.title, saved.format);
     Ok(())
 }
 

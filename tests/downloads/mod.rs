@@ -1,4 +1,5 @@
 mod recovery;
+mod retry;
 mod temporary;
 
 use super::Download;

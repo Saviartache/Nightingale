@@ -10,7 +10,8 @@ use super::recovery::setup;
 #[path = "segments.rs"]
 mod segments;
 
-struct Expiring(AtomicUsize);
+#[derive(Default)]
+pub(super) struct Expiring(AtomicUsize);
 
 fn temporary_url(revision: usize) -> String {
     if cfg!(feature = "youtube") {
@@ -20,7 +21,7 @@ fn temporary_url(revision: usize) -> String {
     }
 }
 
-fn track() -> Track {
+pub(super) fn track() -> Track {
     Track {
         id: "catalog:1".into(),
         source_id: "1".into(),

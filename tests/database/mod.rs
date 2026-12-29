@@ -113,7 +113,9 @@ async fn persistent_queue_and_playlist_restore_preserve_order_and_duplicates() {
     db.add_to_playlist(pid, track().id).await.unwrap();
     assert!(db.add_to_playlist(pid, "missing".into()).await.is_err());
     db.record_playback(track()).await.unwrap();
-    db.put_download("id".into(), "{}".into()).await.unwrap();
+    db.put_downloads(vec![("id".into(), "{}".into())])
+        .await
+        .unwrap();
     db.backup().await.unwrap();
     db.delete_playlist(pid).await.unwrap();
     db.save_playback(Queue::default(), 0).await.unwrap();

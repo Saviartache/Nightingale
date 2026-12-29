@@ -40,8 +40,8 @@ pub use crate::config::LOCAL_LIBRARY;
 use crate::core::Track;
 use crate::database::Database;
 pub use contract::{
-    AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderAccount,
-    ProviderBadge, ProviderCapabilities, ProviderEvent,
+    ArtistTracks, AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider,
+    ProviderAccount, ProviderBadge, ProviderCapabilities, ProviderEvent,
 };
 pub use direct::DirectProvider;
 #[cfg(feature = "hitmo")]

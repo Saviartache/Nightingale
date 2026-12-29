@@ -58,6 +58,10 @@ async fn run() -> Result<(), Box<dyn Error>> {
     if mode.as_deref() == Some("--home") {
         return timeout(Duration::from_secs(30), discovery::home(probe)).await?;
     }
+    #[cfg(feature = "hitmo")]
+    if mode.as_deref() == Some("--artist") {
+        return timeout(Duration::from_secs(120), discovery::artist(probe)).await?;
+    }
     if mode.as_deref() == Some("--services") {
         #[cfg(all(feature = "soundcloud", feature = "spotify"))]
         return timeout(Duration::from_secs(540), services::check(probe)).await?;

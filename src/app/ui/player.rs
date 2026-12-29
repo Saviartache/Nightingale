@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::equalizer::Action;
+use crate::core::engine::Recovery;
 use crate::core::queue::Repeat;
 use crate::platform::MediaKey;
 use uikit::widgets::media::{Mode, Transport, queue, tracks};
@@ -88,9 +89,12 @@ pub(super) fn subtitle<'a>(
 ) -> View<'a> {
     let lang = model.config.language;
     match current {
-        _ if let Some((attempt, error)) = model.player.retrying() => {
-            Ellipsis::new(lang.retrying(attempt, error), size, LabelTone::Accent).into()
-        }
+        _ if let Some((attempt, error)) = model.player.retrying() => Ellipsis::new(
+            lang.retrying(attempt, Recovery::ATTEMPTS, error),
+            size,
+            LabelTone::Accent,
+        )
+        .into(),
         _ if model.player.starting() => {
             let status = if model.player.searching() {
                 lang.picking_track()

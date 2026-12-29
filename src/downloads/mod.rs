@@ -1,3 +1,5 @@
+mod control;
+mod failure;
 mod files;
 mod model;
 mod response;
@@ -18,10 +20,14 @@ use crate::network::Filters;
 use crate::plugins::providers::ProviderRegistry;
 use crate::storage::Storage;
 
+pub use control::Bulk;
+use failure::Failure;
+pub use failure::RETRIES;
 use model::Job;
 pub use model::{Download, DownloadEvent, Progress, Status};
 
-const CAPACITY: usize = 512;
+/// Unfinished downloads, including paused and failed ones.
+pub const CAPACITY: usize = 4096;
 
 #[derive(Clone, Debug)]
 pub struct DownloadManager(mpsc::Sender<Command>);
@@ -34,6 +40,7 @@ enum Command {
     PauseProvider(&'static str),
     Resume(String),
     Cancel(String),
+    All(Bulk),
     Shutdown,
 }
 
@@ -50,6 +57,18 @@ struct Context {
 impl Context {
     async fn emit(&mut self, event: DownloadEvent) -> Result<(), String> {
         self.events.send(event).await.map_err(|e| e.to_string())
+    }
+
+    async fn save(&self, jobs: impl IntoIterator<Item = &Job>) -> Result<(), String> {
+        let records = jobs
+            .into_iter()
+            .map(|job| Ok((job.id().to_owned(), serde_json::to_string(job)?)))
+            .collect::<Result<Vec<_>, serde_json::Error>>()
+            .map_err(|e| e.to_string())?;
+        if records.is_empty() {
+            return Ok(());
+        }
+        self.db.put_downloads(records).await
     }
 
     async fn progress(&mut self, job: &Job, status: Status) -> Result<(), String> {
@@ -119,6 +138,10 @@ impl DownloadManager {
 
     pub fn cancel(&self, id: String) -> Result<(), String> {
         self.send(Command::Cancel(id))
+    }
+
+    pub fn all(&self, action: Bulk) -> Result<(), String> {
+        self.send(Command::All(action))
     }
 
     pub fn shutdown(&self) -> Result<(), String> {

@@ -2,7 +2,6 @@ mod services;
 
 use super::*;
 use crate::app::service_order::SHORTCUTS;
-use crate::downloads::Status;
 use uikit::widgets::Sidebar;
 use uikit::widgets::settings::heading;
 
@@ -159,11 +158,7 @@ fn navigation<'a>(model: &Model, symbol: char, page: Page, name: &'a str) -> Vie
     let count = match page {
         Page::Queue => model.player.queue.tracks.len(),
         Page::Library => model.catalog.playlists.len(),
-        Page::Downloads => model
-            .downloads
-            .values()
-            .filter(|progress| matches!(progress.status, Status::Running | Status::Queued))
-            .count(),
+        Page::Downloads => model.downloads.active(),
         _ => 0,
     };
     Button::navigation(symbol, name, active && !model.catalog.lyrics_open, count)

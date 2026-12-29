@@ -27,7 +27,7 @@ pub(super) fn download(s: &Services, track: Track) -> Result<Download, String> {
 
 pub(super) async fn progress(s: &Services, item: Progress) {
     let state = match item.status {
-        Status::Queued => "queued",
+        Status::Queued | Status::Retrying(..) => "queued",
         Status::Running => "running",
         Status::Paused => "paused",
         Status::Failed(error) => {

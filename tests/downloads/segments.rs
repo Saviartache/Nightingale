@@ -181,7 +181,7 @@ async fn filter_veto_precedes_segment_reads_and_file_writes() {
     let mut job = Job::new(Download::temporary(track()).unwrap());
     let (_sender, stop) = watch::channel(None);
     let error = transfer::run(&mut ctx, &mut job, stop).await.unwrap_err();
-    assert!(error.contains("фильтрации"));
+    assert!(error.message.contains("фильтрации"));
     assert!(!job.part(&ctx.storage).unwrap().exists());
     assert_eq!(recording.calls.load(Ordering::Relaxed), 0);
 }

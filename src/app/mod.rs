@@ -32,7 +32,7 @@ use crate::core::Track;
 use crate::core::engine::NativePlaybackEngine;
 use crate::core::queue::Queue;
 use crate::database::Database;
-use crate::downloads::{DownloadManager, Progress};
+use crate::downloads::DownloadManager;
 use crate::network::Filters;
 use crate::platform::MediaSession;
 use crate::plugins::providers::{CatalogItem, CatalogKind, ProviderRegistry};
@@ -109,7 +109,8 @@ pub(crate) struct Model {
     login: account::Login,
     native: NativePlaybackEngine,
     manager: DownloadManager,
-    downloads: BTreeMap<String, Progress>,
+    downloads: transfers::List,
+    collecting: bool,
     catalog: Catalog,
     player: Playback,
     lyrics: lyrics::State,

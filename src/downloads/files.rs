@@ -6,7 +6,7 @@ use lofty::file::FileType;
 use lofty::probe::Probe;
 use tokio::fs;
 
-use super::{Context, Job, response::MAX_BYTES};
+use super::{Context, Failure, Job, response::MAX_BYTES};
 use crate::{core::Track, library, storage};
 
 pub(super) async fn part_size(path: &Path) -> Result<u64, String> {
@@ -45,20 +45,24 @@ pub(super) async fn existing(ctx: &Context, job: &Job) -> Result<Option<(Track, 
     Ok(None)
 }
 
-pub(super) async fn publish(ctx: &Context, job: &mut Job) -> Result<(Track, u64), String> {
+pub(super) async fn publish(ctx: &Context, job: &mut Job) -> Result<(Track, u64), Failure> {
     let part = job.part(&ctx.storage)?;
     let track = job.spec.track.clone();
     let size = part_size(&part).await?;
     if size != 0 {
-        let digest = inspect(part.clone(), track.format.clone()).await?;
+        // A damaged copy must be received again instead of being checked forever.
+        let ready = job.ready.take();
+        let digest = inspect(part.clone(), track.format.clone())
+            .await
+            .map_err(Failure::transient)?;
         if job.spec.sha256.as_ref().is_some_and(|s| s != &digest)
-            || job.ready.as_ref().is_some_and(|s| s != &digest)
+            || ready.is_some_and(|s| s != digest)
         {
-            return Err("Контрольная сумма SHA-256 не совпадает".into());
+            return Err(Failure::transient("Контрольная сумма SHA-256 не совпадает"));
         }
         // Recover a crash between the filesystem rename and the SQLite registration.
         job.ready = Some(digest);
-        job.save(ctx).await?;
+        ctx.save([&*job]).await?;
     }
     let digest = job.ready.as_ref().ok_or("Загруженный файл отсутствует")?;
     if job.spec.sha256.as_ref().is_some_and(|s| s != digest) {
@@ -78,7 +82,7 @@ pub(super) async fn publish(ctx: &Context, job: &mut Job) -> Result<(Track, u64)
         fs::rename(&part, &path).await.map_err(|e| e.to_string())?;
     } else {
         job.ready = None;
-        return Err("Файл удалён. Возобновите загрузку.".into());
+        return Err(Failure::transient("Файл удалён. Возобновите загрузку."));
     }
     let track = library::register(&ctx.storage, &ctx.db, track, path).await?;
     Ok((track, previous.max(size)))

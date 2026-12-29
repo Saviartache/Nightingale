@@ -6,7 +6,7 @@ use tokio::sync::watch;
 
 use super::response::{self, MAX_BYTES, Source};
 use super::scheduler::{Outcome, Stop};
-use super::{Context, DownloadEvent, Job, Status, files};
+use super::{Context, DownloadEvent, Failure, Job, Status, files};
 
 type Control = watch::Receiver<Option<Stop>>;
 
@@ -28,7 +28,7 @@ pub(super) async fn run(ctx: &mut Context, job: &mut Job, mut stop: Control) -> 
     files::publish(ctx, job).await.map(Some)
 }
 
-async fn open(ctx: &mut Context, job: &mut Job) -> Result<Source, String> {
+async fn open(ctx: &mut Context, job: &mut Job) -> Result<Source, Failure> {
     let (url, segments) = job.resolve(ctx).await?;
     let provider = &job.spec.track.provider;
     if ctx.filters.enabled(provider) {
@@ -41,7 +41,7 @@ async fn open(ctx: &mut Context, job: &mut Job) -> Result<Source, String> {
     }
     let size = files::part_size(&job.part(&ctx.storage)?).await?;
     match segments {
-        Some(segments) => Source::segments(segments),
+        Some(segments) => Ok(Source::segments(segments)?),
         None => response::open(&ctx.client, job, size, &url).await,
     }
 }
@@ -51,7 +51,7 @@ async fn download(
     job: &mut Job,
     mut source: Source,
     stop: &mut Control,
-) -> Result<bool, String> {
+) -> Result<bool, Failure> {
     ctx.storage.ensure_dir("downloads")?;
     let file = OpenOptions::new()
         .create(true)
@@ -66,7 +66,7 @@ async fn download(
     }
     if job.etag != source.etag {
         job.etag = source.etag.take();
-        job.save(ctx).await?;
+        ctx.save([&*job]).await?;
     }
     let mut writer = BufWriter::with_capacity(128 * 1024, file);
     let mut size = source.offset;
@@ -79,9 +79,17 @@ async fn download(
                 writer.flush().await.map_err(|e| e.to_string())?;
                 return Ok(false);
             }
-            data = source.chunk(size) => data?,
+            data = source.chunk(size) => data,
         };
-        let Some(chunk) = chunk else { break };
+        let chunk = match chunk {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => break,
+            Err(error) => {
+                // Keep the received prefix so the next attempt can continue from it.
+                writer.flush().await.map_err(|e| e.to_string())?;
+                return Err(Failure::transient(error));
+            }
+        };
         let chunk = chunk.as_ref();
         size += chunk.len() as u64;
         if size > source.total.unwrap_or(MAX_BYTES) {
@@ -98,7 +106,7 @@ async fn download(
     }
     writer.flush().await.map_err(|e| e.to_string())?;
     if size == 0 || source.total.is_some_and(|expected| size != expected) {
-        return Err("Получен неполный файл".into());
+        return Err(Failure::transient("Получен неполный файл"));
     }
     writer
         .get_ref()

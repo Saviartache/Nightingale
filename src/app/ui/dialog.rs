@@ -3,6 +3,7 @@ mod track;
 use super::super::quality::Selection;
 use super::*;
 use crate::app::catalog::Filter;
+use crate::downloads::Bulk;
 use std::sync::Arc;
 use uikit::keyboard::{Modifiers, key::Named};
 use uikit::widgets::{Choice, Modal, column};
@@ -52,6 +53,10 @@ pub(super) fn show<'a>(model: &'a Model, dialog: &'a Dialog, radius: f32) -> Vie
             .title(lang.clear_history())
             .tone(Tone::Danger)
             .on_enter(action(Library::ClearHistory)),
+        Dialog::CancelDownloads => form(model, Space::new())
+            .title(format!("{}?", lang.cancel_downloads()))
+            .tone(Tone::Danger)
+            .on_enter(Msg::Transfer(Transfer::All(Bulk::Cancel))),
         Dialog::Remove(track) => form(
             model,
             Ellipsis::new(&track.title, size::TITLE, LabelTone::Normal),

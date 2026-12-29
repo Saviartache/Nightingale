@@ -286,10 +286,10 @@ fn retry_status_is_translated_with_its_error() {
     use crate::i18n::Language;
     let error = "Соединение с источником прервано";
     assert_eq!(
-        Language::Ru.retrying(2, error),
+        Language::Ru.retrying(2, Recovery::ATTEMPTS, error),
         format!("Повтор 2/5 · {error}")
     );
-    let english = Language::En.retrying(2, error);
+    let english = Language::En.retrying(2, Recovery::ATTEMPTS, error);
     assert!(english.starts_with("Retry 2/5 · "));
     assert!(!english.contains(error));
 }

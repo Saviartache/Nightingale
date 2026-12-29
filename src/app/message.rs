@@ -1,7 +1,7 @@
 use super::{Bootstrap, catalog::Results};
 use crate::core::engine::PlaybackEvent;
 use crate::core::{PlaybackSource, Track};
-use crate::downloads::DownloadEvent;
+use crate::downloads::{Bulk, DownloadEvent};
 use crate::platform::MediaKey;
 use crate::plugins::providers::{CatalogItem, CatalogKind};
 use std::{path::PathBuf, sync::Arc};
@@ -70,6 +70,7 @@ pub enum Dialog {
     Remove(Box<Track>),
     DeletePlaylist(i64),
     ClearHistory,
+    CancelDownloads,
     Restore,
     Link,
     Quality(Arc<super::quality::Selection>, Option<usize>),
@@ -135,6 +136,12 @@ pub enum Transfer {
     Pause(String),
     Resume(String),
     Cancel(String),
+    All(Bulk),
+    ClearComplete,
+    /// Collect everything by the artist on the open page.
+    Collect,
+    Collected(Result<(Vec<Track>, usize), String>),
+    Artist(Result<super::transfers::Found, String>),
 }
 
 #[derive(Clone)]

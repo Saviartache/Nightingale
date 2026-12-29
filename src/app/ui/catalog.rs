@@ -143,6 +143,14 @@ fn header(model: &Model) -> View<'_> {
     if let Page::Browse(id, item) = page {
         header = header.push(discovery::summary(model, id, item));
     }
+    if model.downloadable_artist().is_some() {
+        let collect = Msg::Transfer(Transfer::Collect);
+        header = header.push(
+            Button::secondary(model.config.language.download_artist())
+                .hug()
+                .on_press_maybe((!model.collecting).then_some(collect)),
+        );
+    }
     if model.row_count() > 0 && (model.catalog.items.is_empty() || model.catalog.show_tracks) {
         header = header.push(track_actions(model));
     }

@@ -50,7 +50,7 @@ async fn plugin_veto_stops_the_download_before_the_transfer() {
     let mut job = Job::new(Download::direct("https://example.org/song.wav").unwrap());
     let (_sender, stop) = watch::channel(None);
     let error = transfer::run(&mut ctx, &mut job, stop).await.unwrap_err();
-    assert_eq!(error, "Источник заблокирован правилами фильтрации");
+    assert_eq!(error.message, "Источник заблокирован правилами фильтрации");
     assert!(!job.part(&ctx.storage).unwrap().exists());
     assert!(!ctx.storage.root.join("downloads").exists());
 }
@@ -139,7 +139,7 @@ async fn disabled_provider_pauses_recovered_direct_downloads_before_network_acce
         .unwrap();
     ctx.providers.apply_disabled(&["direct".into()].into());
     let job = Job::new(Download::direct("https://example.org/song.wav").unwrap());
-    job.save(&ctx).await.unwrap();
+    ctx.save([&job]).await.unwrap();
     let (manager, stream) = DownloadManager::new(
         ctx.storage,
         ctx.db.clone(),
@@ -175,7 +175,7 @@ async fn recovered_paused_job_can_be_cancelled_without_network() {
     ctx.storage.ensure_dir("downloads").unwrap();
     fs::write(&part, &wav()[..32]).unwrap();
     job.paused = true;
-    job.save(&ctx).await.unwrap();
+    ctx.save([&job]).await.unwrap();
     let (manager, stream) = DownloadManager::new(
         ctx.storage,
         ctx.db.clone(),
@@ -238,7 +238,7 @@ async fn crash_after_atomic_rename_finishes_registration_without_network() {
     ctx.storage.ensure_dir("music").unwrap();
     fs::write(ctx.storage.resolve(&relative).unwrap(), &audio).unwrap();
     job.ready = Some(digest);
-    job.save(&ctx).await.unwrap();
+    ctx.save([&job]).await.unwrap();
     let (manager, stream) = DownloadManager::new(
         ctx.storage,
         ctx.db.clone(),

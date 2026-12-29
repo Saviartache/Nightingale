@@ -1,3 +1,5 @@
+mod artist;
+
 use super::*;
 use crate::core::PlaybackSource;
 use crate::plugins::providers::ProviderRegistry;

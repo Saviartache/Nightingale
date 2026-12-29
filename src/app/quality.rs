@@ -1,9 +1,7 @@
 use crate::core::Track;
-use crate::downloads::Download;
+use crate::downloads::{CAPACITY, Download};
 use crate::i18n::Language;
 use crate::plugins::providers::ProviderRegistry;
-
-pub(super) const MAX_TRACKS: usize = 512;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Quality {
@@ -36,8 +34,8 @@ impl Selection {
         providers: ProviderRegistry,
         tracks: Vec<Track>,
     ) -> Result<Self, String> {
-        if tracks.is_empty() || tracks.len() > MAX_TRACKS {
-            return Err(format!("Выберите от 1 до {MAX_TRACKS} треков"));
+        if tracks.is_empty() || tracks.len() > CAPACITY {
+            return Err(format!("Выберите от 1 до {CAPACITY} треков"));
         }
         let group = tracks.len() > 1;
         let mut items = Vec::with_capacity(tracks.len());

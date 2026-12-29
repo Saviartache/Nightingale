@@ -42,7 +42,7 @@ pub(super) fn rank(rows: &mut [Album], query: &str) {
 }
 
 impl Album {
-    fn item(&self, kind: CatalogKind) -> Result<CatalogItem, String> {
+    pub(super) fn item(&self, kind: CatalogKind) -> Result<CatalogItem, String> {
         let expected = match kind {
             CatalogKind::Artist => "artists",
             CatalogKind::Album => "albums",
@@ -197,7 +197,7 @@ impl Site {
         })
     }
 
-    async fn discography(&self, id: u64, data: &str) -> Result<Vec<Album>, String> {
+    pub(super) async fn discography(&self, id: u64, data: &str) -> Result<Vec<Album>, String> {
         if field::<u64>(data, r#""artistId":"#)? != id {
             return Err(INVALID.into());
         }
@@ -205,6 +205,15 @@ impl Site {
         Pages::first(data, r#""list":"#)?
             .complete(self, &path, "getArtistItemAllReleaseList", id)
             .await
+    }
+
+    pub(super) async fn album(&self, id: u64, item: CatalogItem) -> Result<CatalogPage, String> {
+        let url = self.url(&format!("/album/{id}"));
+        let data = self.page(url).await?.ok_or(MISSING)?;
+        let selected = (valid_text(&item.title)
+            && (item.subtitle.is_empty() || valid_text(&item.subtitle)))
+        .then_some(item);
+        self.album_data(id, &data, selected).await
     }
 
     pub(super) async fn album_data(
@@ -271,7 +280,7 @@ impl Site {
     }
 }
 
-fn verify(data: &str, entity: &str, id: u64) -> Result<(), String> {
+pub(super) fn verify(data: &str, entity: &str, id: u64) -> Result<(), String> {
     let source: Source = field(data, r#""source":"#)?;
     if source.entity != entity || source.id != id {
         return Err(INVALID.into());

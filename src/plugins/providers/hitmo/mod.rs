@@ -1,3 +1,4 @@
+mod artist;
 mod catalog;
 mod media;
 mod pages;
@@ -8,8 +9,8 @@ mod transport;
 mod tests;
 
 use super::{
-    AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider, ProviderBadge,
-    ProviderCapabilities, validate_base_url,
+    ArtistTracks, AudioSource, Call, CatalogItem, CatalogKind, CatalogPage, MusicProvider,
+    ProviderBadge, ProviderCapabilities, validate_base_url,
 };
 use crate::core::Track;
 use reqwest::{Client, Url};
@@ -135,6 +136,7 @@ impl MusicProvider for HitmoProvider {
             metadata: true,
             playback: true,
             download: true,
+            artist_downloads: true,
             filtering: true,
             temporary_urls: true,
             ..Default::default()
@@ -197,16 +199,13 @@ impl MusicProvider for HitmoProvider {
             let site = self.site();
             match item.kind {
                 CatalogKind::Artist => site.artist(id, item.title).await,
-                CatalogKind::Album => {
-                    let url = site.url(&format!("/album/{id}"));
-                    let data = site.page(url).await?.ok_or(transport::MISSING)?;
-                    let selected = (valid_text(&item.title)
-                        && (item.subtitle.is_empty() || valid_text(&item.subtitle)))
-                    .then_some(item);
-                    site.album_data(id, &data, selected).await
-                }
+                CatalogKind::Album => site.album(id, item).await,
             }
         })
+    }
+
+    fn artist_tracks(&self, id: String) -> Call<'_, ArtistTracks> {
+        Box::pin(async move { self.site().artist_tracks(identifier(&id)?).await })
     }
 
     fn search(&self, query: String, offset: usize, limit: usize) -> Call<'_, Vec<Track>> {
